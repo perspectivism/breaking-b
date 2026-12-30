@@ -7,7 +7,7 @@ namespace BreakingB.Catalog;
 
 public sealed record SearchBody
 {
-    [Description("A code, part of one, or words from its description; at most 100 characters.")]
+    [Description("A code, part of one, words from its description, or all of it; at most 12,000 characters.")]
     public string Q { get; init; } = string.Empty;
 
     [Description("The date of service; today when omitted.")]
@@ -18,7 +18,7 @@ public sealed record SearchBody
 }
 
 public sealed record SearchResponse(
-    [property: Description("At most 20, the best matches: the exact code, codes that start with the text, codes of the CMS service groups it is an everyday name of, such as \"office visit\", descriptions that start with it, descriptions with its words, codes whose service group has its words, near spellings, then matches by meaning alone. Each kind is in code order, except those of service groups, which stay together by group, and those by meaning, closest first.")] IReadOnlyList<SearchItem> Items,
+    [property: Description("At most 20, the best matches: the exact code, codes that start with the text, codes of the CMS service groups it is an everyday name of, such as \"office visit\", descriptions that start with it, descriptions with its words, codes whose service group has its words, near spellings, then matches by meaning alone; for several words, those by meaning come before near spellings. Each kind is in code order, except those of service groups, which stay together by group, and those by meaning, closest first.")] IReadOnlyList<SearchItem> Items,
     [property: Description("Always null in this version: more says whether anything was left out.")] string? Next)
 {
     [Description("Whether more matched than the items listed: another word narrows the search.")]
@@ -99,9 +99,17 @@ public static partial class Descriptions
 /// Search of the codes and modifiers loaded for a date (SRCH-01, SRCH-03): exact and prefix matches of the
 /// code, then full-text and trigram matches of its descriptions. Semantic matching joins them in the Ai module.
 /// </summary>
-public sealed class SearchService(NpgsqlDataSource database)
+public sealed partial class SearchService(NpgsqlDataSource database)
 {
-    public const int LongestQuery = 100;
+    /// <summary>The longest search: a whole description, of which CMS's longest is 10,001 characters, a laboratory panel's.</summary>
+    public const int LongestQuery = 12_000;
+
+    // Spellings are compared by the opening of a search only: comparing thousands of characters with every description
+    // takes seconds. Its words, and whether a description starts with it, are looked for in full.
+    private const int LongestOpening = 100;
+
+    /// <summary>Whether the search is longer than anyone types: a description pasted whole.</summary>
+    internal static bool Pasted(string q) => q.Length > LongestOpening;
 
     /// <summary>The dataset code search reads.</summary>
     public const string CodeDataset = "hcpcs";
@@ -116,18 +124,20 @@ public sealed class SearchService(NpgsqlDataSource database)
     /// The matches in the order a person reads them (SRCH-02): the exact code, codes that start with the text, those of the
     /// service groups it is an everyday name of (<see cref="ServiceGroups"/>), descriptions that start with it, as CMS's name
     /// the item first ("Walker, folding"), those that only have its words, codes whose service group has them, near
-    /// spellings, then matches by meaning alone. Codes run in order within each kind, so a family stays together, and a
+    /// spellings, then matches by meaning alone; for several words, near spellings come last (<see cref="Loose"/>). Codes run in order within each kind, so a family stays together, and a
     /// service group's codes stay under its name; the ones by meaning stay closest first. Which matches are listed is
     /// decided before, by how well they match.
     /// </summary>
     public static IReadOnlyList<SearchItem> InReadingOrder(IReadOnlyList<SearchItem> items, string q)
     {
         var meant = items.Where(i => i.Matched == "meaning").ToList();
+        var loose = meant.Count == 0 ? [] : items.Where(i => Loose(i, q)).ToList();
         return
         [
-            .. items.Except(meant).OrderBy(Kind).ThenBy(i => i.Matched == "group" ? ServiceGroups.Rank(i.MedicareGroup, q) : 0)
+            .. items.Except(meant).Except(loose).OrderBy(Kind).ThenBy(i => i.Matched == "group" ? ServiceGroups.Rank(i, q) : 0)
                 .ThenBy(i => i.MedicareGroup, StringComparer.Ordinal).ThenBy(i => i.Code, StringComparer.Ordinal),
             .. meant,
+            .. loose.OrderBy(i => i.Code, StringComparer.Ordinal),
         ];
 
         int Kind(SearchItem item) => item.Matched switch
@@ -141,8 +151,21 @@ public sealed class SearchService(NpgsqlDataSource database)
         };
     }
 
+    /// <summary>
+    /// Whether a match is only a near spelling of a search of several words. It may be like one of them alone, as every neck
+    /// brace is like "cervical rfa", so a match by the meaning of them all is better.
+    /// </summary>
+    public static bool Loose(SearchItem item, string q) => item.Matched == "similar" && q.Trim().Contains(' ', StringComparison.Ordinal);
+
     /// <summary>Whether a match is of a service group the search is an everyday name of, so it stays ahead of matches by words or meaning.</summary>
     public static bool Leads(SearchItem item, string q) => ServiceGroups.Leads(item, q);
+
+    /// <summary>
+    /// Whether a search says an everyday name and nothing else, and found codes by it: that answers it, so matches by
+    /// meaning would only add codes of other things.
+    /// </summary>
+    public static bool Answered(SearchResponse found, string q) =>
+        ServiceGroups.Besides(q) is null && found.Items.Any(i => ServiceGroups.Leads(i, q));
 
     /// <summary>
     /// CMS's codes for the date; with <paramref name="levelOne"/>, Level I codes by the descriptions of the CPT files an
@@ -153,7 +176,7 @@ public sealed class SearchService(NpgsqlDataSource database)
     public async Task<SearchResponse> CodesAsync(string q, DateOnly date, bool levelOne)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        q = q.Trim();
+        q = XRay().Replace(q.Trim(), "x-ray");
         await using var connection = await database.OpenConnectionAsync();
         var cms = await connection.QueryAsync<Found>(Sql("ref.hcpcs_code", "code"), Parameters(q, date));
         var licensed = levelOne ? await connection.QueryAsync<LevelOne>(LevelOneSql, Parameters(q, date)) : [];
@@ -191,7 +214,7 @@ public sealed class SearchService(NpgsqlDataSource database)
         // Near spellings of an everyday name are of other things: "per visit" for "er visit".
         return Response(
             Close([
-                .. grouped.Select(i => (Item: i, i.Matched, Score: (double)-ServiceGroups.Rank(i.MedicareGroup, q))),
+                .. grouped.Select(i => (Item: i, i.Matched, Score: (double)-ServiceGroups.Rank(i, q))),
                 .. described.Where(d => d.Matched != "similar" || !named || grouped.Length == 0),
             ])
                 .OrderBy(r => Array.IndexOf(tiers, r.Matched)).ThenByDescending(r => r.Score).ThenBy(r => r.Item.MedicareGroup, StringComparer.Ordinal)
@@ -280,7 +303,7 @@ public sealed class SearchService(NpgsqlDataSource database)
     {
         string Ranked(string query, string said, string prefix) =>
             $"ts_rank({words}, {query}) + word_similarity({said}, coalesce({string.Join(", ", texts)}, '')) + CASE WHEN {string.Join(" OR ", texts.Select(t => $"{t} ILIKE {prefix} || '%'"))} THEN 2 ELSE 0 END";
-        return $"coalesce((SELECT max(4 + {Ranked("to_tsquery('english', j.query)", "j.said", "j.said")}) FROM unnest(@said::text[], @queries::text[]) j(said, query) WHERE {words} @@ to_tsquery('english', j.query)), {Ranked(Asked, "@q", "@prefix")})";
+        return $"coalesce((SELECT max(4 + {Ranked("to_tsquery('english', j.query)", "j.said", "j.said")}) FROM unnest(@said::text[], @queries::text[]) j(said, query) WHERE {words} @@ to_tsquery('english', j.query)), {Ranked(Asked, "@opening", "@prefix")})";
     }
 
     /// <param name="levelOne">Whether the caller is served CPT content (CPT-10): the CPT modifiers Breaking B prices with are then listed too.</param>
@@ -331,7 +354,7 @@ public sealed class SearchService(NpgsqlDataSource database)
               SELECT 1 AS tier, {serving} AND c.{key} = upper(@q)
               UNION ALL SELECT 2, {serving} AND c.{key} LIKE upper(@prefix) || '%'
               UNION ALL SELECT 3, {serving} AND c.search_words @@ {Asked}
-              UNION ALL SELECT 4, {serving} AND coalesce(c.long_description, c.short_description, '') %> @q),
+              UNION ALL SELECT 4, {serving} AND coalesce(c.long_description, c.short_description, '') %> @opening),
             found AS (SELECT DISTINCT ON (code) * FROM candidate ORDER BY code, tier),
             best AS (
               SELECT code, long_description, short_description, tier,
@@ -340,7 +363,7 @@ public sealed class SearchService(NpgsqlDataSource database)
             SELECT code AS Code, long_description AS Long, short_description AS Short,
               (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched, score::float8 AS Score,
               to_tsvector('english', coalesce(long_description, '')) @@ {Asked}
-                OR coalesce(long_description, '') %> @q AS LongMatched
+                OR coalesce(long_description, '') %> @opening AS LongMatched
             FROM best ORDER BY tier, score DESC, code
             """;
     }
@@ -366,8 +389,8 @@ public sealed class SearchService(NpgsqlDataSource database)
           SELECT count(DISTINCT code) < {Read} AND numnode({Asked}) > 0 AS roomy FROM worded),
         candidate AS (
           SELECT * FROM worded
-          UNION ALL SELECT 4, {UploadedColumns} AND body %> @q AND (SELECT roomy FROM room)
-          UNION ALL SELECT 4, {CmsColumns} AND {CmsText} %> @q AND (SELECT roomy FROM room)),
+          UNION ALL SELECT 4, {UploadedColumns} AND body %> @opening AND (SELECT roomy FROM room)
+          UNION ALL SELECT 4, {CmsColumns} AND {CmsText} %> @opening AND (SELECT roomy FROM room)),
         best AS (
           SELECT code, min(tier) AS tier, max({Score("search_words", "body")}) AS score,
             bool_or(ama) FILTER (WHERE tier > 2) AS ama
@@ -379,7 +402,7 @@ public sealed class SearchService(NpgsqlDataSource database)
           CROSS JOIN LATERAL (
             SELECT d.body FROM (VALUES (a.long, true), (a.medium, true), (a.short, true), (c.long, false), (c.short, false)) d(body, ama)
             WHERE d.body IS NOT NULL AND (b.ama IS NULL OR d.ama = b.ama)
-            ORDER BY ts_rank(to_tsvector('english', d.body), {Asked}) + word_similarity(@q, d.body) DESC, length(d.body) DESC LIMIT 1) m
+            ORDER BY ts_rank(to_tsvector('english', d.body), {Asked}) + word_similarity(@opening, d.body) DESC, length(d.body) DESC LIMIT 1) m
         ORDER BY b.tier, b.score DESC, b.code
         """;
 
@@ -418,7 +441,7 @@ public sealed class SearchService(NpgsqlDataSource database)
           n.name AS MedicareGroup, {Narrowed("c.search_words", "concat_ws(' ', c.long_description, c.short_description)")} AS Narrowed
         FROM named n JOIN ref.hcpcs_code c ON c.code = n.code AND c.release_id = ANY (ARRAY(SELECT id FROM release)) AND c.service_dates @> @date::date
         WHERE @about::text IS NULL OR concat_ws(' ', c.long_description, c.short_description) ~* @about
-        ORDER BY Narrowed DESC, n.place, n.name, c.code LIMIT {Read}
+        ORDER BY Narrowed DESC, n.place, coalesce(concat_ws(' ', c.long_description, c.short_description) ~* @usual::text, false) DESC, n.name, c.code LIMIT {Read}
         """;
 
     /// <summary>The Level I ones, for a caller served them, with the descriptions of <see cref="LevelOneSql"/>; a code without one is not in effect.</summary>
@@ -432,12 +455,12 @@ public sealed class SearchService(NpgsqlDataSource database)
         FROM (SELECT * FROM named WHERE code < 'A') b {LevelOneDescriptions}
         WHERE coalesce(a.long, a.medium, a.short, c.long, c.short) IS NOT NULL
           AND (@about::text IS NULL OR concat_ws(' ', a.long, a.medium, a.short, c.long, c.short) ~* @about)
-        ORDER BY Narrowed DESC, b.place, b.name, b.code LIMIT {Read}
+        ORDER BY Narrowed DESC, b.place, coalesce(concat_ws(' ', a.long, a.medium, a.short, c.long, c.short) ~* @usual::text, false) DESC, b.name, b.code LIMIT {Read}
         """;
 
     /// <summary>The parameters of <see cref="GroupSql"/>.</summary>
     internal static object GroupParameters(string q, DateOnly date) =>
-        new { words = ServiceGroups.Asked(string.Join(" or ", Joined(q).Select(j => j.Said).Prepend(q))), groups = ServiceGroups.Of(q).ToArray(), about = ServiceGroups.About(q), besides = ServiceGroups.Besides(q), settled = ServiceGroups.Settled(q), typing = ServiceGroups.Typing(q), date, levelOne = LevelOneDatasets };
+        new { words = ServiceGroups.Asked(string.Join(" or ", Joined(q).Select(j => j.Said).Prepend(q))), groups = ServiceGroups.Of(q).ToArray(), about = ServiceGroups.About(q), usual = ServiceGroups.UsualOf(q), besides = ServiceGroups.Besides(q), settled = ServiceGroups.Settled(q), typing = ServiceGroups.Typing(q), date, levelOne = LevelOneDatasets };
 
     /// <summary>The datasets whose files describe Level I codes (CPT-02).</summary>
     public static readonly string[] LevelOneDatasets = ["clinical-lab", "physician-fee-schedule"];
@@ -547,7 +570,7 @@ public sealed class SearchService(NpgsqlDataSource database)
             CASE WHEN code = upper(@q) THEN 1
               WHEN code LIKE upper(@prefix) || '%' THEN 2
               WHEN to_tsvector('english', description) @@ {Asked} THEN 3
-              WHEN description %> @q THEN 4 END AS tier,
+              WHEN description %> @opening THEN 4 END AS tier,
             {Score("to_tsvector('english', description)", "description")} AS score
           FROM dental)
         SELECT code AS Code, NULL AS Long, description AS Short, (ARRAY['exact', 'prefix', 'words', 'similar'])[tier] AS Matched,
@@ -568,6 +591,7 @@ public sealed class SearchService(NpgsqlDataSource database)
         return new
         {
             q,
+            opening = Pasted(q) ? q[..LongestOpening] : q,
             joined = joined.Count > 0 ? string.Join(" | ", joined.Select(j => $"({j.Query})")) : null,
             said = joined.Select(j => j.Said).ToArray(),
             queries = joined.Select(j => j.Query).ToArray(),
@@ -592,6 +616,10 @@ public sealed class SearchService(NpgsqlDataSource database)
 
         bool Alone(string word) => Small.Contains(word) || named.Contains(word, StringComparer.OrdinalIgnoreCase);
     }
+
+    // Every description writes "X-ray", so a search that writes it as one word, or as two, says that.
+    [GeneratedRegex(@"\bx ?rays?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex XRay();
 
     private static readonly HashSet<string> Small = new(["a", "and", "for", "of", "the", "with"], StringComparer.OrdinalIgnoreCase);
 

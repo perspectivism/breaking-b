@@ -22,6 +22,7 @@ type Channels = Schemas['CptChannels'];
 
 interface Shown {
   readonly foundry: boolean | null;
+  readonly web: boolean | null;
   readonly aiUse: readonly Schemas['AiUseBody'][];
   readonly placesOnly: boolean;
   readonly does: string;
@@ -105,6 +106,16 @@ interface Shown {
             />
             <label for="serve-foundry">Let your Microsoft Foundry models use CPT content</label>
           </div>
+          <div class="check">
+            <input
+              id="serve-web-lookup"
+              type="checkbox"
+              [disabled]="busy()"
+              [checked]="shown().web"
+              (change)="web.set($any($event.target).checked)"
+            />
+            <label for="serve-web-lookup">Let web lookup use CPT content</label>
+          </div>
         }
         <p class="hint">Untick any place where your license does not allow CPT codes.</p>
         @if (shown().aiUse.length > 0) {
@@ -165,6 +176,8 @@ export class LicensesPage {
   private readonly allowed = signal<readonly string[]>([]);
   /** Let the Foundry models use CPT content: on unless unticked, as in setup (CPT-05, ADR 0067). */
   protected readonly foundry = signal(true);
+  /** Let web lookup use CPT content, in the same way. */
+  protected readonly web = signal(true);
   /** A new CPT license ends every AI use confirmed under the one before, so it is asked for again. */
   private readonly newLicense = computed(() => this.chosenIds().includes('ama'));
   /** What the button confirms for AI (CPT-05): each use on, and not confirmed under the license in force. */
@@ -173,6 +186,7 @@ export class LicensesPage {
       ? [
           ...(this.newLicense() && this.foundry() ? ['foundry'] : []),
           ...(this.serve().mcp === true ? ['mcp'] : []),
+          ...(this.newLicense() && this.web() ? ['web_search'] : []),
         ]
           .filter((d) => this.newLicense() || !this.allowed().includes(d))
           .map((d) => ({ destination: d, confirmed: this.aiStatements()[d] ?? '' }))
@@ -249,9 +263,10 @@ export class LicensesPage {
     return this.cptOn() ? `${held} You can still change where CPT content is shown.` : held;
   });
 
-  /** The choices above the button and what it does; "foundry" is null when that choice is not offered. */
+  /** The choices above the button and what it does; "foundry" and "web" are null when those are not offered. */
   private readonly now = computed((): Shown => ({
     foundry: this.newLicense() ? this.foundry() : null,
+    web: this.newLicense() ? this.web() : null,
     aiUse: this.aiUse(),
     placesOnly: this.placesOnly(),
     does: this.does(),
@@ -292,6 +307,7 @@ export class LicensesPage {
     if (before) {
       this.serve.set({ ...this.channels() });
       this.foundry.set(true);
+      this.web.set(true);
     } else if (!channelNames.some((c) => this.serve()[c.key] === true)) {
       this.serve.set({ ...everyChannel });
     }
@@ -406,7 +422,7 @@ export class LicensesPage {
   private async readAgain(): Promise<void> {
     try {
       const [body, cpt] = await firstValueFrom(forkJoin([this.api.licenses(), this.api.cpt()]));
-      const [before, foundry] = [this.chosen(), this.foundry()];
+      const [before, foundry, web] = [this.chosen(), this.foundry(), this.web()];
       const held = this.licenses().some((l) => l.id === 'ama' && l.holds);
       this.showCpt(cpt);
       this.show(body);
@@ -418,6 +434,7 @@ export class LicensesPage {
           .map((l) => l.id),
       );
       this.foundry.set(foundry);
+      this.web.set(web);
       if (!held && this.licenses().some((l) => l.id === 'ama' && l.holds)) {
         this.serve.set({ ...cpt.channels });
       }
@@ -445,5 +462,6 @@ export class LicensesPage {
     this.licenses.set([...body.licenses].sort((a, b) => at(a) - at(b)));
     this.chosenIds.set([]);
     this.foundry.set(true);
+    this.web.set(true);
   }
 }

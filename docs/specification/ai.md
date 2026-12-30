@@ -130,7 +130,7 @@ Optional, paid, off by default, and never for uploaded data.
 
 As built in B10:
 
-- **Turning it on.** Setup and Settings show the backend's terms; an Admin turns web lookup on by confirming their ID (`ai.webLookupTerms`). A release with another backend has another ID, so web lookup turns off until an Admin confirms again.
+- **Turning it on.** Setup and Settings show the backend's terms; turning AI on ticks web lookup, and saving with it ticked confirms their ID (`ai.webLookupTerms`). A release with another backend has another ID, so web lookup turns off until an Admin confirms again.
 - **Eligibility** comes from pricing the request: a description when the loaded code set lacks the code; a rate where the engine offers a supplied rate and no load, or the code is not loaded; a code from a phrase. Everything else is _not eligible_ with the line's own reason, such as "Load data" or "Medicare does not pay".
 - **Fields sent:** the phrase, or the code and year; for a rate also the state, contractor and locality resolved from the ZIP code, the setting and the modifiers. A numeric (Level I) modifier makes the lookup Level I content, sent only under the web search line of the AI use of CPT attestation. Never the ZIP code. Only a physician fee schedule rate is asked for in a setting, an ambulatory surgical center's being the facility one; other payment systems' rates have none ([ADR 0038](../adr/0038-asc-pricing.md)).
 - **Search.** One call with only those fields. Candidate pages are the `url_citation` annotations and `action.sources` of the reply; its text is discarded. The reply's `tool_usage.web_search.num_requests` goes in the ledger.

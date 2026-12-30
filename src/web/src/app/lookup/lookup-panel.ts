@@ -65,7 +65,16 @@ const outcomeNames: Readonly<Record<string, string>> = {
     <section class="lookup" [attr.aria-labelledby]="id">
       @if (outcome(); as o) {
         <h3 [id]="id">Web lookup results</h3>
-        @for (l of o.lines; track l.line) {
+        @if (approved()) {
+          @for (f of failures(); track $index) {
+            <p>
+              <app-status kind="caution"
+                >{{ outcomeName(f.status) }}{{ f.reason ? ': ' + f.reason : '' }}</app-status
+              >
+            </p>
+          }
+        }
+        @for (l of approved() ? [] : o.lines; track l.line) {
           <h4>Line {{ l.line }}</h4>
           <ul>
             @for (f of l.fields; track f.field) {
@@ -162,7 +171,7 @@ const outcomeNames: Readonly<Record<string, string>> = {
             }
           </div>
         }
-        @if (o.externalFindings.length === 0) {
+        @if (o.externalFindings.length === 0 && !(approved() && failures().length > 0)) {
           <p class="hint">Nothing was found.</p>
         }
       } @else if (preview(); as p) {
@@ -227,6 +236,9 @@ const outcomeNames: Readonly<Record<string, string>> = {
           </p>
         } @else {
           <div class="actions">
+            <button type="button" (click)="closed.emit()">
+              {{ approval() === null ? 'Cancel' : 'Not now' }}
+            </button>
             <button
               type="button"
               class="primary"
@@ -235,15 +247,14 @@ const outcomeNames: Readonly<Record<string, string>> = {
             >
               Approve and look up
             </button>
-            <button type="button" (click)="closed.emit()">
-              {{ approval() === null ? 'Cancel' : 'Not now' }}
-            </button>
           </div>
         }
       }
       <div role="status">
         @if (busy()) {
-          <p class="hint">{{ preview() ? 'Looking up…' : 'Preparing the preview…' }}</p>
+          <p class="hint">
+            {{ preview() || approved() ? 'Looking up…' : 'Preparing the preview…' }}
+          </p>
         }
         @if (problem()) {
           <p>
@@ -258,6 +269,8 @@ export class LookupPanel implements OnInit {
   /** The priced request, for description and rate lookups. */
   readonly request = input<Schemas['PriceRequestBody'] | null>(null);
   readonly items = input.required<readonly Item[]>();
+  /** The person approved exactly these items where they are shown, so the lookup runs at once, without a preview. */
+  readonly approved = input(false);
   /**
    * A lookup an agent asked for (MCP-01): its preview and status come from the approval, approving confirms it as
    * listed, and the agent reads the outcome with the approval ID.
@@ -317,9 +330,16 @@ export class LookupPanel implements OnInit {
     });
   });
 
-  // After the inputs are set: an agent's lookup reads its approval, any other asks for the preview.
+  /** What did not work in a lookup without a preview. */
+  protected readonly failures = computed(() =>
+    (this.outcome()?.lines ?? [])
+      .flatMap((l) => l.fields)
+      .filter((f) => f.status !== 'found' && f.status !== 'noMatch'),
+  );
+
+  // After the inputs are set: an agent's lookup reads its approval, any other asks for the preview unless approved.
   ngOnInit(): void {
-    this.ask(false);
+    this.ask(this.approved());
   }
 
   protected fieldName(field: string): string {
@@ -398,7 +418,7 @@ export class LookupPanel implements OnInit {
     }
     this.busy.set(true);
     this.problem.set('');
-    const items = approved ? this.chosen() : [...this.items()];
+    const items = approved && !this.approved() ? this.chosen() : [...this.items()];
     this.api.lookup({ approved, request: this.request(), items }).subscribe({
       next: (response) => {
         this.busy.set(false);

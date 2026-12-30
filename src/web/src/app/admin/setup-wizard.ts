@@ -276,8 +276,8 @@ const followEvery = 3000;
                     MCP server.
                   </li>
                   <li>
-                    AI programs you connect through MCP, and Microsoft Foundry models if you connect
-                    them, can receive CPT codes.
+                    AI programs you connect through MCP, and Microsoft Foundry models and web lookup
+                    if you turn AI on, can receive CPT codes.
                   </li>
                   <li>
                     Breaking B uses Medicare's own lists of the codes and modifiers that change what
@@ -815,11 +815,11 @@ export class SetupWizard {
   }
 
   /**
-   * The AI destinations that would receive CPT content: Foundry, also when it is connected only later, so nobody is
-   * asked again then, and MCP when its channel is on.
+   * The AI destinations that would receive CPT content: Foundry and web lookup, also when they are turned on only later,
+   * so nobody is asked again then, and MCP when its channel is on.
    */
   protected aiDestinations(): readonly string[] {
-    return ['foundry', ...(this.channels().mcp === true ? ['mcp'] : [])];
+    return ['foundry', ...(this.channels().mcp === true ? ['mcp'] : []), 'web_search'];
   }
 
   protected useAiCpt(on: boolean): void {

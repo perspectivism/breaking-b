@@ -156,7 +156,7 @@ export class CodeSearch {
   readonly loadSays = input('');
   private readonly loadAsked = signal(false);
   protected readonly showsAdded = signal(false);
-  /** Search with Foundry was chosen: the phrase and the local matches, which stay first (AI-04). */
+  /** Search with Foundry was chosen: the phrase and the local matches, whose descriptions it keeps (AI-04). */
   readonly lookupRequested = output<{
     readonly phrase: string;
     readonly items: readonly Schemas['SearchItem'][];

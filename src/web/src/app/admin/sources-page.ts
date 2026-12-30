@@ -180,10 +180,10 @@ const origins: Readonly<Partial<Record<string, string>>> = {
                       >
                     </p>
                     <div class="actions">
+                      <button type="button" (click)="forget(s)">Cancel</button>
                       <button type="button" class="primary" (click)="locate(s, true)">
                         Approve and search
                       </button>
-                      <button type="button" (click)="forget(s)">Cancel</button>
                     </div>
                   }
                 </div>
@@ -222,8 +222,8 @@ const origins: Readonly<Partial<Record<string, string>>> = {
                 ></textarea>
               </div>
               <div class="actions">
-                <button type="button" class="primary" (click)="move(s, draft.text)">Move</button>
                 <button type="button" (click)="cancel(s, 'move')">Cancel</button>
+                <button type="button" class="primary" (click)="move(s, draft.text)">Move</button>
               </div>
             } @else {
               <div class="field">
@@ -236,10 +236,10 @@ const origins: Readonly<Partial<Record<string, string>>> = {
                 ></textarea>
               </div>
               <div class="actions">
+                <button type="button" (click)="cancel(s, 'edit')">Cancel</button>
                 <button type="button" class="primary" (click)="save(s, draft.text)">
                   Save for approval
                 </button>
-                <button type="button" (click)="cancel(s, 'edit')">Cancel</button>
               </div>
             }
           } @else {

@@ -972,6 +972,14 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await Expect(models).ToHaveCountAsync(0);
         await foundry.CheckAsync();
         await Expect(models).ToBeVisibleAsync();
+        // And web lookup's, whether or not it is on yet.
+        var lookup = page.GetByLabel("Let web lookup use CPT content");
+        var searches = page.GetByText("I confirm that sending CPT content to the web search service", new() { Exact = false });
+        await Expect(searches).ToBeVisibleAsync();
+        await lookup.UncheckAsync();
+        await Expect(searches).ToHaveCountAsync(0);
+        await lookup.CheckAsync();
+        await Expect(searches).ToBeVisibleAsync();
         await page.GetByLabel("MCP server", new() { Exact = false }).UncheckAsync();
         await Expect(statement).ToHaveCountAsync(0);
         await page.GetByLabel("MCP server", new() { Exact = false }).CheckAsync();
@@ -1055,7 +1063,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
         await page.UnrouteAsync("**/api/v1/catalog/loads");
         await page.SetViewportSizeAsync(375, 720);
         await Expect(accept).ToBeFocusedAsync();
-        Assert.Equal("foundry,mcp", await page.EvaluateAsync<string>("async () => (await (await fetch('/api/v1/admin/cpt')).json()).ai.map(a => a.destination).sort().join(',')"));
+        Assert.Equal("foundry,mcp,web_search", await page.EvaluateAsync<string>("async () => (await (await fetch('/api/v1/admin/cpt')).json()).ai.map(a => a.destination).sort().join(',')"));
         await Expect(dental.GetByText("Accepted by you", new() { Exact = false })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Accepted." })).ToBeVisibleAsync();
         await Cpt.ServesEverywhereAsync(page);
@@ -2011,7 +2019,7 @@ public sealed class OneButtonSetupTests(SetupScreenTests.App web) : IClassFixtur
         // With the load ended, the bar puts the next step first: nobody needs to wait for the rest.
         await Expect(admin.GetByText("Accept the licenses above to start pricing.", new() { Exact = false })).ToBeVisibleAsync();
         // It says where CPT codes will show, AI programs included, and lists what that confirms with the license (CPT-05).
-        await Expect(admin.GetByText("AI programs you connect through MCP, and Microsoft Foundry models if you connect them, can receive CPT codes.", new() { Exact = false })).ToBeVisibleAsync();
+        await Expect(admin.GetByText("AI programs you connect through MCP, and Microsoft Foundry models and web lookup if you turn AI on, can receive CPT codes.", new() { Exact = false })).ToBeVisibleAsync();
         await admin.GetByRole(AriaRole.Region, new() { Name = "CPT codes and descriptions" }).GetByText("Read the license and what you confirm").ClickAsync();
         await Expect(admin.GetByText("I confirm that sending CPT content to MCP clients is permitted under that license.")).ToBeVisibleAsync();
         await admin.StillAsync();
@@ -2289,7 +2297,7 @@ internal static class Cpt
 
     /// <summary>Foundry too, though none is connected: connecting one later asks nothing again (CPT-05).</summary>
     public static async Task AllowsAiAsync(IPage page) =>
-        Assert.Equal("foundry,mcp", await page.EvaluateAsync<string>("async () => (await (await fetch('/api/v1/admin/cpt')).json()).ai.map(a => a.destination).sort().join(',')"));
+        Assert.Equal("foundry,mcp,web_search", await page.EvaluateAsync<string>("async () => (await (await fetch('/api/v1/admin/cpt')).json()).ai.map(a => a.destination).sort().join(',')"));
 
     public static async Task ServesEverywhereAsync(IPage page) =>
         Assert.Equal("archivedFiles,exports,mcp,rest,web", await page.EvaluateAsync<string>(

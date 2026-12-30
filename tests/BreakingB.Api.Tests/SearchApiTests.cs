@@ -191,7 +191,34 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
     public async Task Empty_or_long_search_is_refused(string q)
     {
         Assert.Equal(HttpStatusCode.BadRequest, (await api.As("searcher").Post("/api/v1/codes/search", new { q })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await api.As("searcher").Post("/api/v1/codes/search", new { q = new string('a', 101) })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.As("searcher").Post("/api/v1/codes/search", new { q = new string('a', 12_001) })).StatusCode);
+    }
+
+    // CMS's descriptions run to thousands of characters, and a person may paste one whole.
+    [Theory]
+    [Trait("Req", "SRCH-01")]
+    [InlineData(400)]
+    [InlineData(10_000)]
+    public async Task A_whole_description_finds_its_code(int length)
+    {
+        var description = string.Concat(Enumerable.Range(0, length).Select(i => $"synthetic part{i % 400} "))[..length].Trim();
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT release_id, service_dates, 'V9201', NULL, @description, added, '{}', artifact_id, 'h.txt', 9201 FROM ref.hcpcs_code WHERE code = 'E0100'
+            """,
+            new { description });
+        try
+        {
+            var response = await api.As("searcher").Post("/api/v1/codes/search", new { q = description, date = "2026-05-01" });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("V9201", (await response.JsonAsync()).GetProperty("items")[0].GetProperty("code").GetString());
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM ref.hcpcs_code WHERE code = 'V9201'");
+        }
     }
 
     [Fact]

@@ -42,7 +42,8 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
         var found = await text.CodesAsync(q, date, levelOne);
 
         // A code looked up as one, such as a value read from a file, may hold anything: it never goes to Foundry (WS-05).
-        if (byCode || !HasWords(q))
+        // An everyday name that found its group is answered already.
+        if (byCode || !HasWords(q) || SearchService.Answered(found, q))
         {
             return found;
         }
@@ -166,16 +167,17 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
 
     /// <summary>
     /// Exact and prefix matches keep the lead, as do the codes of a service group asked for by an everyday name; the rest
-    /// are ranked by both lists, each code once.
+    /// are ranked by both lists, each code once, before the near spellings of a search of several words.
     /// </summary>
     internal static IReadOnlyList<SearchItem> Fuse(IReadOnlyList<SearchItem> text, IReadOnlyList<Near> near, string q)
     {
         var lead = text.Where(i => i.Matched is "exact" or "prefix" || SearchService.Leads(i, q)).ToList();
+        var loose = text.Where(i => SearchService.Loose(i, q)).ToList();
         var scores = new Dictionary<string, (double Score, SearchItem Item)>();
         void Add(SearchItem item, int rank) =>
             scores[item.Code] = scores.TryGetValue(item.Code, out var seen) ? (seen.Score + Score(rank), seen.Item) : (Score(rank), item);
 
-        foreach (var (item, rank) in text.Except(lead).Select((item, rank) => (item, rank)))
+        foreach (var (item, rank) in text.Except(lead).Except(loose).Select((item, rank) => (item, rank)))
         {
             Add(item, rank);
         }
@@ -185,7 +187,7 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
             Add(row.Item, rank);
         }
 
-        return [.. lead.Concat(scores.Values.OrderByDescending(s => s.Score).ThenBy(s => s.Item.Code, StringComparer.Ordinal).Select(s => s.Item)).Take(SearchService.Most)];
+        return [.. lead.Concat(scores.Values.OrderByDescending(s => s.Score).ThenBy(s => s.Item.Code, StringComparer.Ordinal).Select(s => s.Item)).Concat(loose.Where(i => !scores.ContainsKey(i.Code))).Take(SearchService.Most)];
     }
 
     /// <summary>A rank's share in reciprocal rank fusion, counted from 0.</summary>

@@ -173,6 +173,92 @@ public sealed class ServiceGroupTests(ServiceGroupTests.Factory api) : IClassFix
         Assert.Equal("E0135", SemanticSearch.Fuse(text, near, "office")[0].Code);
     }
 
+    // CMS's groups hold every part of the spine and its descriptions abbreviate the part, so a name says how they write it.
+    [Theory]
+    [Trait("Req", "SRCH-01")]
+    [InlineData("cervical rfa", new[] { "V9101" })]
+    [InlineData("RFA cervical facet", new[] { "V9101" })]
+    [InlineData("cervical radiofrequency ablation", new[] { "V9101" })]
+    [InlineData("thoracic medial branch rfa", new[] { "V9101" })]
+    [InlineData("low back nerve ablation", new[] { "V9102" })]
+    [InlineData("rfa", new[] { "V9101", "V9102" })]
+    [InlineData("facet denervation", new[] { "V9101", "V9102" })]
+    [InlineData("medial branch block", new[] { "V9103", "V9104" })]
+    [InlineData("cervical medial branch block", new[] { "V9103" })]
+    [InlineData("lumbar mbb", new[] { "V9104" })]
+    [InlineData("esi", new[] { "V9105" })]
+    [InlineData("lumbar epidural steroid injection", new[] { "V9105" })]
+    [InlineData("partial nail avulsion", new[] { "V9106" })]
+    [InlineData("ingrown toenail", new[] { "V9106", "V9107" })]
+    [InlineData("tsh", new[] { "V9108" })]
+    [InlineData("liver rfa", new string[0])]
+    [InlineData("mri knee", new[] { "V9111" })]
+    [InlineData("left knee mri", new[] { "V9111" })]
+    [InlineData("shoulder mri", new[] { "V9112" })]
+    [InlineData("cervical spine mri", new[] { "V9113" })]
+    [InlineData("ekg", new[] { "V9115", "V9114" })]
+    [InlineData("stitches", new[] { "V9116" })]
+    [InlineData("suture removal", new string[0])]
+    [InlineData("cervical fusion", new[] { "V9117" })]
+    public async Task Everyday_names_of_procedures_and_tests_list_the_codes_as_CMS_describes_them(string q, string[] codes)
+    {
+        const string Release = "SELECT release_id FROM ref.service_group LIMIT 1";
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            $"""
+            CREATE TEMP TABLE named_codes AS SELECT * FROM (VALUES
+              ('V9101', 'Synthetic destroy cerv/thor facet', 'Destruction by Neurolytic Agent - Back'), ('V9102', 'Synthetic destroy lumb/sac facet', 'Destruction by Neurolytic Agent - Back'),
+              ('V9103', 'Synthetic inj f jnt c/t', 'Nerve Block Injection - Back'), ('V9104', 'Synthetic inj f jnt l/s', 'Nerve Block Injection - Back'),
+              ('V9105', 'Synthetic interlaminar lmbr/sac', 'Nerve Block Injection - Back'), ('V9106', 'Synthetic avulsion of a nail', 'Nail Procedure'),
+              ('V9107', 'Synthetic wedge of a nail fold', 'Nail Procedure'), ('V9108', 'Synthetic thyroid stim hormone', 'Clinical Chemistry'),
+              ('V9109', 'Synthetic assay of iron', 'Clinical Chemistry'), ('V9111', 'Synthetic mri jnt lwr', 'MRI/MRA - Lower Extremity'),
+              ('V9112', 'Synthetic mri joint upr', 'MRI/MRA - Other'), ('V9113', 'Synthetic mri neck spine', 'MRI/MRA - Spine'),
+              ('V9114', 'Synthetic ecg algorithm', 'Electrocardiogram'), ('V9115', 'Synthetic electrocardiogram tracing', 'Electrocardiogram'),
+              ('V9116', 'Synthetic rpr of a wound', 'Wound Repair - All Levels'), ('V9117', 'Synthetic arthrd crv', 'Arthrodesis - Spine'),
+              ('V9118', 'Synthetic revision of a cerv disc', 'Arthrodesis - Spine')) v(code, long, family);
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT c.release_id, c.service_dates, v.code, NULL, v.long, c.added, '{"{}"}', c.artifact_id, 'h.txt', substr(v.code, 2)::int FROM ref.hcpcs_code c, named_codes v WHERE c.code = 'E0100';
+            INSERT INTO ref.service_group (release_id, service_dates, code, category, subcategory, family, not_applicable, artifact_id, source_member, source_row)
+            SELECT g.release_id, g.service_dates, v.code, 'Synthetic', 'Synthetic Subcategory', v.family, '{"{}"}', g.artifact_id, 'g.csv', substr(v.code, 2)::int
+            FROM ref.service_group g, named_codes v WHERE g.code = 'G0380' AND g.release_id = ({Release});
+            DROP TABLE named_codes;
+            """);
+        try
+        {
+            Assert.Equal(codes, (await SearchAsync(q)).Where(i => i.Matched == "group").Select(i => i.Code));
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM ref.service_group WHERE code LIKE 'V91%'; DELETE FROM ref.hcpcs_code WHERE code LIKE 'V91%'");
+        }
+    }
+
+    // An everyday name alone is answered by its group; another word beside it, or a name of no loaded code, may still need meaning.
+    [Fact]
+    [Trait("Req", "SRCH-03")]
+    public void An_everyday_name_that_found_its_group_needs_no_matches_by_meaning()
+    {
+        var found = new SearchResponse([SearchService.Item("G2212", "Synthetic", null, "group", true) with { MedicareGroup = Established }], null) { More = false };
+        Assert.True(SearchService.Answered(found, "office visit"));
+        Assert.False(SearchService.Answered(found, "office visit prolonged"));
+        Assert.False(SearchService.Answered(found, "office"));
+        Assert.False(SearchService.Answered(found with { Items = [] }, "office visit"));
+    }
+
+    // "Cervical rfa" is spelled like every neck brace; what means the same as all its words comes first.
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "SRCH-03")]
+    public void Near_spellings_of_several_words_come_after_matches_by_meaning()
+    {
+        static SearchItem Item(string code, string matched) => SearchService.Item(code, $"Synthetic {code}", null, matched, true);
+        SearchItem[] text = [Item("L0140", "similar"), Item("E0849", "similar")];
+        SemanticSearch.Near[] near = [new(Item("G2212", "meaning"), 0.1)];
+        Assert.Equal(["G2212", "E0849", "L0140"], SearchService.InReadingOrder(SemanticSearch.Fuse(text, near, "neck burn"), "neck burn").Select(i => i.Code));
+        // One word may be a slip of the finger, so its near spellings stay first.
+        Assert.Equal(["E0849", "L0140", "G2212"], SearchService.InReadingOrder(SemanticSearch.Fuse(text, near, "cervicl"), "cervicl").Select(i => i.Code));
+    }
+
     [Fact]
     [Trait("Req", "SRCH-01")]
     public void A_search_that_is_no_everyday_name_is_looked_for_in_the_groups_names()

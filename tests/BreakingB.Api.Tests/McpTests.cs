@@ -311,7 +311,7 @@ public sealed class McpTests(McpTests.Factory api) : IClassFixture<McpTests.Fact
             ["Synthetic ground transport long CMS", "Synthetic transport short CMS"],
             transport.GetProperty("descriptions").EnumerateArray().Select(d => $"{d.GetProperty("text").GetString()} {d.GetProperty("type").GetString()} {d.GetProperty("source").GetString()}"));
 
-        var refused = await client.CallToolAsync("search_codes", Arguments(new { q = new string('x', 101) }), cancellationToken: Http.Cancel);
+        var refused = await client.CallToolAsync("search_codes", Arguments(new { q = new string('x', 12_001) }), cancellationToken: Http.Cancel);
         Assert.True(refused.IsError);
     }
 

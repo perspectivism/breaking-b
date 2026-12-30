@@ -107,8 +107,8 @@ function labelOf(setting: Setting): string {
 }
 
 /**
- * The AI section of first-run setup and Settings (ADM-10, ADM-11, AI-04): AI on or off; web lookup, only with the
- * search backend's terms shown and confirmed here; the usage limits; how long web findings are kept; and, with Entra
+ * The AI section of first-run setup and Settings (ADM-10, ADM-11, AI-04): AI on or off; web lookup, ticked with AI and
+ * only with the search backend's terms shown and confirmed here; the usage limits; how long web findings are kept; and, with Entra
  * sign-in and Foundry connected, the programs that may run paid lookups (IAM-02). Without Foundry it says how to
  * connect it.
  */
@@ -173,8 +173,8 @@ function labelOf(setting: Setting): string {
         help with data changes
       </label>
     </div>
-    <!-- What else turning AI on takes, where the page asks for it. -->
-    <ng-content />
+    <!-- Each use of CPT codes the page asks about, under what it belongs to. -->
+    <ng-content select="[cptWithAi]" />
     <div class="check">
       <input
         [id]="prefix() + '-web'"
@@ -187,12 +187,10 @@ function labelOf(setting: Setting): string {
         >Web lookup of missing codes and published rates (paid)</label
       >
     </div>
-    @if (a.webLookup) {
-      <p class="hint">
-        CPT codes are looked up only once an Admin allows web search under Administration → CPT
-        content.
-      </p>
-    }
+    <p class="hint">
+      Breaking B shows each lookup and asks before sending it. Microsoft charges for each search.
+    </p>
+    <ng-content select="[cptInWebLookup]" />
     <section class="terms" [attr.aria-labelledby]="prefix() + '-terms'">
       <h3 [id]="prefix() + '-terms'">Web lookup terms: {{ terms().backend }}</h3>
       <p>{{ terms().text }}</p>
@@ -318,9 +316,16 @@ export class AiSettingsForm {
     this.value.set({ ...this.value(), ...change });
   }
 
-  /** Web lookup needs AI on, so turning AI off turns it off too. */
+  /** Web lookup as it was when AI was unticked, so that ticking AI again puts it back. */
+  private webBefore = true;
+
+  /** Web lookup needs AI on: it is ticked with AI, unless it was unticked before, and off without it. */
   protected setEnabled(on: boolean): void {
-    this.set(on ? { enabled: true } : { enabled: false, webLookup: false, webLookupTerms: null });
+    if (!on) {
+      this.webBefore = this.value().webLookup === true;
+    }
+    this.set({ enabled: on });
+    this.setWebLookup(on && this.webBefore);
   }
 
   protected readonly label = labelOf;

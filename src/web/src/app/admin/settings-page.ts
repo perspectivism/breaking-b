@@ -6,6 +6,7 @@ import { Fold } from '../shared/fold';
 import { ReadFailed } from '../shared/read-failed';
 import { AdminApi, refusal } from './admin-api';
 import { AiSettingsForm } from './ai-settings';
+import { CptUse } from './cpt-use';
 import { durationOf, hoursOf } from './duration';
 import { Leave } from './leave';
 import { MeaningStateLine } from './meaning-state';
@@ -45,6 +46,10 @@ const rowNames = {
 type Section = keyof typeof rowNames;
 const sections = Object.keys(rowNames) as Section[];
 
+/** The destinations for CPT content (CPT-05) that belong to the features on in these settings. */
+const cptUses = (ai: Schemas['AiSettings'] | undefined): readonly string[] =>
+  ai?.enabled !== true ? [] : ai.webLookup === true ? ['foundry', 'web_search'] : ['foundry'];
+
 const names = (rows: readonly Section[]): string =>
   new Intl.ListFormat('en-US').format(rows.map((r) => rowNames[r]));
 
@@ -62,7 +67,7 @@ interface Saved {
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [AiSettingsForm, Fold, Leave, MeaningStateLine, ReadFailed, RouterLink, Status],
+  imports: [AiSettingsForm, CptUse, Fold, Leave, MeaningStateLine, ReadFailed, RouterLink, Status],
   styleUrl: './admin.scss',
   styles: `
     // The screen's one button, along the bottom of the window while the settings scroll (DSN-02).
@@ -247,23 +252,27 @@ interface Saved {
         </ng-container>
         @if (terms(); as t) {
           <app-ai-settings [(value)]="ai" [terms]="t" [connected]="connected()">
-            @if (cptLine(); as line) {
-              <div class="check">
-                <input
-                  id="ai-cpt"
-                  type="checkbox"
-                  aria-describedby="ai-cpt-confirms"
-                  [checked]="withCpt()"
-                  (change)="cptChosen.set($any($event.target).checked)"
-                />
-                <label for="ai-cpt">Use CPT codes with AI</label>
-              </div>
-              <div class="hint" id="ai-cpt-confirms">
-                Without this, AI cannot answer about CPT codes. Saving with it ticked confirms:
-                <ul>
-                  <li>{{ line }}</li>
-                </ul>
-              </div>
+            @if (cptLines()['foundry']; as line) {
+              <app-cpt-use
+                cptWithAi
+                name="ai-cpt"
+                text="Use CPT codes with AI"
+                without="Without this, AI cannot answer about CPT codes."
+                [statement]="line"
+                [ticked]="withCpt().includes('foundry')"
+                (choose)="chooseCpt('foundry', $event)"
+              />
+            }
+            @if (cptLines()['web_search']; as line) {
+              <app-cpt-use
+                cptInWebLookup
+                name="ai-web-cpt"
+                text="Use CPT codes in web lookup"
+                without="Without this, web lookup refuses CPT codes."
+                [statement]="line"
+                [ticked]="withCpt().includes('web_search')"
+                (choose)="chooseCpt('web_search', $event)"
+              />
             }
           </app-ai-settings>
         }
@@ -332,26 +341,31 @@ export class SettingsPage {
   protected readonly yearsHint = yearsHint;
   private readonly aiForm = viewChild(AiSettingsForm);
   private readonly cpt = signal<Schemas['CptBody'] | null>(null);
-  /** The box for CPT codes with AI, once someone changes it. */
-  protected readonly cptChosen = signal<boolean | null>(null);
+  /** The boxes for CPT codes with AI and in web lookup, once someone changes them. */
+  private readonly cptChosen = signal<Readonly<Record<string, boolean>>>({});
   /**
-   * The statement that lets Foundry have CPT content (CPT-05), while AI is on in the form, the CPT license holds and no
-   * Admin has confirmed it, as when it was left out at setup.
+   * The statements that let Foundry and web search have CPT content (CPT-05), each while its feature is on in the form,
+   * the CPT license holds and no Admin has confirmed it, as when it was left out at setup.
    */
-  protected readonly cptLine = computed(() => {
-    const cpt = this.cpt();
-    return this.connected() &&
-      this.ai().enabled === true &&
-      cpt !== null &&
-      cpt.mode !== 'none' &&
-      !cpt.ai.some((a) => a.destination === 'foundry')
-      ? (cpt.aiStatements['foundry'] ?? null)
-      : null;
+  protected readonly cptLines = computed((): Readonly<Record<string, string | undefined>> => {
+    const [cpt, uses] = [this.cpt(), cptUses(this.ai())];
+    return !this.connected() || cpt === null || cpt.mode === 'none'
+      ? {}
+      : Object.fromEntries(
+          uses
+            .filter((d) => !cpt.ai.some((a) => a.destination === d))
+            .map((d) => [d, cpt.aiStatements[d]]),
+        );
   });
-  /** Ticked for an Admin turning AI on, as in setup; where AI is on already without it, left as it was decided. */
-  protected readonly withCpt = computed(
-    () => this.cptLine() !== null && (this.cptChosen() ?? this.saved()?.ai.enabled !== true),
-  );
+  /** Ticked for an Admin turning the feature on, as in setup; where it is on already without it, left as decided. */
+  protected readonly withCpt = computed(() => {
+    const before = cptUses(this.saved()?.ai);
+    return Object.keys(this.cptLines()).filter((d) => this.cptChosen()[d] ?? !before.includes(d));
+  });
+
+  protected chooseCpt(use: string, on: boolean): void {
+    this.cptChosen.update((chosen) => ({ ...chosen, [use]: on }));
+  }
 
   /** Field errors (DSN-09): the server's limits, checked on leaving a field and on save. */
   protected readonly checks = new FieldChecks((id) => this.problem(id));
@@ -530,9 +544,9 @@ export class SettingsPage {
     let last: Schemas['SettingsResponse'] | null = null;
     for (const section of changed) {
       try {
-        const line = this.cptLine();
-        if (section === 'ai' && this.withCpt() && line !== null) {
-          this.cpt.set(await firstValueFrom(this.api.attestAi('foundry', line)));
+        const lines = this.cptLines();
+        for (const use of section === 'ai' ? this.withCpt() : []) {
+          this.cpt.set(await firstValueFrom(this.api.attestAi(use, lines[use] ?? '')));
         }
         last = await firstValueFrom(this.api.saveSettings(section, values[section]));
         saved.push(section);

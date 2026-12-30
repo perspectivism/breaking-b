@@ -1419,7 +1419,7 @@ export class WorksheetPage {
     }
   }
 
-  /** Search with Foundry, chosen in search: the phrase, editable, then the preview (AI-04). */
+  /** Search with Foundry, chosen in search: a box with the phrase, editable, and what is sent (AI-04). */
   protected lookUp(phrase: string, items: readonly Schemas['SearchItem'][]): void {
     // A date from an upload is never sent to web search, so the lookup then asks for today (BULK-08).
     const date = this.store.searchDateMarked() ? today() : this.store.searchDate();

@@ -317,7 +317,7 @@ Repudiation: Azure's activity log.
 | A mapping pack's checksum comes from the same place as the pack | Validation and approval are the defense ([ADR 0015](../adr/0015-supply-chain.md)) |
 | A CMS file can change meaning but not layout | Change bounds and quick rollback; not provable |
 | The cluster does not refuse unattested images | Only a preview exists ([ADR 0015](../adr/0015-supply-chain.md)) |
-| Web lookup data may leave Azure's compliance boundary | Off by default, disclosed, and approved each time |
+| Web lookup data may leave Azure's compliance boundary | Off until an Admin turns AI on, disclosed there, and approved each time |
 | A request in flight can pass a spending threshold | Disclosed as soft (AI-08) |
 | A local instance's Foundry token cache is unencrypted in its volume, so anyone who can read the volume, a host administrator included, can call Foundry as the runtime identity | Containers have no keyring ([ADR 0029](../adr/0029-local-foundry-sign-in.md)); the identity holds only Foundry User on one resource; docs say so |
 | Request counters are lost if the database crashes, so a caller gets a fresh limit | Unlogged for write speed; a minute's window refills soon anyway |

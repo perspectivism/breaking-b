@@ -30,8 +30,14 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
         await Expect(web).ToBeDisabledAsync();
         await page.GetByLabel("AI features on", new() { Exact = false }).CheckAsync();
         await Expect(page.GetByText("Web IQ", new() { Exact = false }).First).ToBeVisibleAsync();
+        // It is ticked with AI, and comes back as it was left when AI is unticked and ticked again.
+        await Expect(web).ToBeCheckedAsync();
+        await Expect(page.GetByText("Breaking B shows each lookup and asks before sending it. Microsoft charges for each search.")).ToBeVisibleAsync();
+        await web.UncheckAsync();
+        await page.GetByLabel("AI features on", new() { Exact = false }).UncheckAsync();
+        await page.GetByLabel("AI features on", new() { Exact = false }).CheckAsync();
+        await Expect(web).Not.ToBeCheckedAsync();
         await web.CheckAsync();
-        await Expect(page.GetByText("CPT codes are looked up only once an Admin allows web search under Administration → CPT content.")).ToBeVisibleAsync();
         await page.GetByLabel("Web lookup requests a day", new() { Exact = false }).FillAsync("40");
         await page.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." })).ToBeVisibleAsync();
@@ -187,12 +193,16 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await page.OpenRowAsync("AI features");
             var on = page.GetByLabel("AI features on", new() { Exact = false });
             var cpt = page.GetByLabel("Use CPT codes with AI", new() { Exact = true });
+            var lookup = page.GetByLabel("Web lookup of missing codes", new() { Exact = false });
+            var search = page.GetByLabel("Use CPT codes in web lookup", new() { Exact = true });
             var save = page.GetByRole(AriaRole.Button, new() { Name = "Save changes" });
             var saved = page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Saved." });
 
             // No CPT license: nothing to allow.
             await on.CheckAsync();
+            await Expect(lookup).ToBeCheckedAsync();
             await Expect(cpt).ToHaveCountAsync(0);
+            await Expect(search).ToHaveCountAsync(0);
             await on.UncheckAsync();
 
             await page.GotoAsync("/admin/cpt");
@@ -213,10 +223,30 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await on.CheckAsync();
             await Expect(cpt).ToBeCheckedAsync();
             await Expect(cpt).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("I confirm that sending CPT content to the Foundry models"));
+            // Web lookup is ticked with AI, and its use of CPT codes with it; the box is there only while web lookup is.
+            await Expect(search).ToBeCheckedAsync();
+            await Expect(search).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("I confirm that sending CPT content to the web search service"));
+            await lookup.UncheckAsync();
+            await Expect(search).ToHaveCountAsync(0);
+            await lookup.CheckAsync();
+            await Expect(search).ToBeCheckedAsync();
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 375 px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(look, "ai-375.png"), FullPage = true });
+                await page.SetViewportSizeAsync(1280, 800);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(look, "ai-1280.png"), FullPage = true });
+                await page.SetViewportSizeAsync(375, 720);
+            }
+
             await save.ClickAsync();
             await Expect(saved).ToBeVisibleAsync();
             await Expect(cpt).ToHaveCountAsync(0);
+            await Expect(search).ToHaveCountAsync(0);
             Assert.True(await AllowedAsync());
+            Assert.True(await AllowedAsync(BreakingB.Ai.Destinations.WebSearch));
 
             // On already without it: unticked, and not a change until it is ticked.
             await page.GotoAsync("/admin/cpt");
@@ -239,8 +269,8 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await connection.ExecuteAsync("DELETE FROM ops.setting WHERE key = 'cpt'; DELETE FROM ops.cpt_removal; UPDATE ops.license_acceptance SET withdrawn_at = now(), withdrawn_by = 'admin' WHERE withdrawn_at IS NULL");
         }
 
-        async Task<bool> AllowedAsync() =>
-            (await CptState.ReadAsync(connection, DateOnly.FromDateTime(DateTime.UtcNow))).MaySend(BreakingB.Ai.Destinations.Foundry);
+        async Task<bool> AllowedAsync(string destination = BreakingB.Ai.Destinations.Foundry) =>
+            (await CptState.ReadAsync(connection, DateOnly.FromDateTime(DateTime.UtcNow))).MaySend(destination);
     }
 
     [Fact]
@@ -687,17 +717,17 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
             await options.Last.ClickAsync();
 
-            // The phrase, editable; nothing is sent until the preview is approved.
+            // The phrase, editable, with what is sent beside it; nothing is until Search the web.
             var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Search with Foundry" });
             var words = dialog.GetByLabel("The service, in words");
             await Expect(words).ToHaveValueAsync("cane any material");
             await words.FillAsync(Phrase);
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Preview what is sent" }).ClickAsync();
-            var preview = dialog.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" });
-            await Expect(preview).ToContainTextAsync("Foundry may search the web using these details.");
-            await Expect(preview).ToContainTextAsync($"phrase “{Phrase}”");
-            await Expect(preview.GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
+            await Expect(words).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("^Sends these words and the year 20\\d\\d to Microsoft Foundry"));
+            await Expect(dialog.GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
             Assert.Equal(sentBefore, web.Foundry.Requests.Count);
+            // The codes search found are behind the box, and not repeated in it.
+            await Expect(dialog).Not.ToContainTextAsync(TestWorld.Cane);
+            await Expect(dialog.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Cancel", "Search the web"]);
             var violations = await page.AccessibilityAsync();
             Assert.True(violations.Length == 0, violations.Describe());
 
@@ -719,20 +749,24 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
                     },
                 },
             });
-            await preview.GetByRole(AriaRole.Button, new() { Name = "Approve and look up" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Search the web" }).ClickAsync();
 
             var candidates = dialog.GetByRole(AriaRole.List, new() { Name = "Codes found" });
             await Expect(candidates).ToContainTextAsync("Synthetic crutches, underarm, pair");
 
             // A candidate Breaking B has, though not among the local matches, keeps its Medicare description.
-            await Expect(dialog.GetByRole(AriaRole.List, new() { Name = "From Medicare data" })).Not.ToContainTextAsync(Walker);
             await Expect(candidates).ToContainTextAsync("Synthetic walker, folding");
             await Expect(candidates).Not.ToContainTextAsync("Synthetic web words for a walker");
 
-            // The local matches stay listed above the codes found on the web, each with its own Add.
-            var local = dialog.GetByRole(AriaRole.List, new() { Name = "From Medicare data" });
-            await Expect(local).ToBeVisibleAsync();
-            await Expect(local.GetByRole(AriaRole.Button, new() { Name = $"Add {TestWorld.Cane} to the worksheet" })).ToBeVisibleAsync();
+            // Done, the same words cannot be paid for twice; other words can be searched for.
+            await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Search the web" })).ToHaveCountAsync(0);
+            await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true })).ToBeVisibleAsync();
+            await Expect(dialog.GetByText("Line search")).ToHaveCountAsync(0);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(look, "phrase-found.png") });
+            }
+
             await Expect(candidates).ToContainTextAsync("Verified lead from web lookup");
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
             violations = await page.AccessibilityAsync();
@@ -780,8 +814,14 @@ public sealed class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
             await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
             await options.Last.ClickAsync();
             var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Search with Foundry" });
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Preview what is sent" }).ClickAsync();
-            await Expect(dialog.GetByRole(AriaRole.Region, new() { Name = "Will be sent to Foundry" })).ToBeVisibleAsync();
+            await Expect(dialog).ToContainTextAsync("the year 2026");
+            await Expect(dialog.GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await page.WaitForTimeoutAsync(500);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(look, "phrase-1280.png") });
+            }
+
 
             // The lookup asks for today, never the pasted date or its year (BULK-08).
             var bodies = sent.ToList();

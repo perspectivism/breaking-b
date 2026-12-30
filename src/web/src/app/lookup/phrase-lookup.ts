@@ -2,6 +2,7 @@ import {
   Component,
   ElementRef,
   afterNextRender,
+  computed,
   inject,
   input,
   output,
@@ -9,15 +10,16 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import type { Schemas } from '../api/api';
+import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference } from '../core/descriptions';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { LookupPanel } from './lookup-panel';
 
 /**
- * **Search with Foundry · Paid lookup** from search (AI-04): the phrase, editable before anything is sent, then the
- * preview and, once approved, up to five candidate codes below the local matches. A candidate Breaking B already
- * knows keeps its local description; adding one puts it in the worksheet, where it is priced from Medicare data only.
+ * **Search with Foundry · Paid lookup** from search (AI-04): the words, which can be changed, with what is sent said
+ * beside them. Its one button approves and runs the lookup, and up to five candidate codes follow. A candidate
+ * Breaking B already knows keeps its local description; adding one puts it in the worksheet, where it is priced from
+ * Medicare data only.
  */
 @Component({
   selector: 'app-phrase-lookup',
@@ -26,57 +28,48 @@ import { LookupPanel } from './lookup-panel';
   template: `
     <dialog #dialog aria-labelledby="phrase-heading" (close)="done.emit()">
       <h2 id="phrase-heading">Search with Foundry</h2>
-      <p class="hint">
-        A paid lookup. Codes found on the web are leads: a code is priced only when Medicare data
-        for the date has it.
-      </p>
-      @if (local().length > 0) {
-        <h3 id="phrase-local">From Medicare data</h3>
-        <ul class="local" aria-labelledby="phrase-local">
-          @for (item of local(); track item.code) {
-            <li>
-              <span class="code">{{ item.code }}</span>
-              {{ descriptions.primary(item) }}
-              <button type="button" (click)="addLocal(item)">
-                Add {{ item.code }} to the worksheet
-              </button>
-            </li>
-          }
-        </ul>
-      }
       <label for="phrase-text">The service, in words</label>
       <input
         id="phrase-text"
         type="text"
         maxlength="200"
+        aria-describedby="phrase-sent"
         [value]="phrase()"
         (input)="edit($any($event.target).value)"
       />
+      <p class="hint" id="phrase-sent">
+        Sends these words and the year {{ year() }} to Microsoft Foundry, which may search the web
+        for matching codes. Microsoft charges for each search.
+        @if (backend(); as b) {
+          <a [href]="b.terms" target="_blank" rel="noopener noreferrer">Web search terms</a>
+        }
+      </p>
       @if (items(); as items) {
         <app-lookup-panel
           [items]="items"
+          [approved]="true"
           [known]="known()"
-          (closed)="dialog.close()"
           (candidate)="add($event)"
         />
-      } @else {
-        <div class="actions">
+      }
+      <div class="actions">
+        <button type="button" (click)="dialog.close()">{{ items() ? 'Close' : 'Cancel' }}</button>
+        @if (!items()) {
           <button
             type="button"
             class="primary"
             [disabled]="phrase().trim() === ''"
-            (click)="preview()"
+            (click)="search()"
           >
-            Preview what is sent
+            Search the web
           </button>
-          <button type="button" (click)="dialog.close()">Cancel</button>
-        </div>
-      }
+        }
+      </div>
     </dialog>
   `,
 })
 export class PhraseLookup {
-  /** The words typed in search, the date searched and the local matches, which stay first. */
+  /** The words typed in search, the date searched and the codes it found. */
   readonly start = input.required<{
     readonly phrase: string;
     readonly date: string;
@@ -85,27 +78,35 @@ export class PhraseLookup {
   /** The dialog closed. */
   readonly done = output();
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly api = inject(Api);
   private readonly worksheet = inject(WorksheetStore);
-  protected readonly descriptions = inject(DescriptionPreference);
+  private readonly descriptions = inject(DescriptionPreference);
   private readonly router = inject(Router);
   protected readonly phrase = signal('');
-  protected readonly date = signal('');
-  /** The lookup the preview is for; cleared when the phrase changes, so a new preview is needed. */
+  protected readonly year = computed(() => this.start().date.slice(0, 4));
+  /** The search backend and its terms. */
+  protected readonly backend = signal<Schemas['LookupBackendBody'] | null>(null);
+  /** The lookup that was approved; cleared when the words change, so that they need approval again. */
   protected readonly items = signal<readonly Schemas['LookupItemBody'][] | null>(null);
-  /** The local matches, by code: a candidate with a known code keeps its local data. */
-  protected readonly known = signal<ReadonlyMap<string, string>>(new Map());
-  /** The local matches from search, shown first and kept visible (AI-04). */
-  protected readonly local = signal<readonly Schemas['SearchItem'][]>([]);
+  /** The codes search found, by code: a candidate with a known code keeps its local data. */
+  protected readonly known = computed(
+    () => new Map(this.start().items.map((i) => [i.code, this.descriptions.primary(i)])),
+  );
 
   constructor() {
     // Loaded only when Search with Foundry is chosen: it opens as soon as it is shown.
     afterNextRender(() => {
-      const { phrase, date, items } = this.start();
-      this.phrase.set(phrase.slice(0, 200));
-      this.date.set(date);
-      this.local.set(items);
-      this.known.set(new Map(items.map((i) => [i.code, this.descriptions.primary(i)])));
+      this.phrase.set(this.start().phrase.slice(0, 200));
       this.dialog().nativeElement.showModal();
+      // Without approval, this only says who searches and under which terms; nothing is sent to Foundry.
+      this.api.lookup({ approved: false, request: null, items: this.asked() }).subscribe({
+        next: (preview) => {
+          this.backend.set(preview.backend);
+        },
+        error: () => {
+          // The search itself says what is wrong.
+        },
+      });
     });
   }
 
@@ -114,33 +115,28 @@ export class PhraseLookup {
     this.items.set(null);
   }
 
-  protected preview(): void {
-    this.items.set([
+  protected search(): void {
+    this.items.set(this.asked());
+  }
+
+  private asked(): Schemas['LookupItemBody'][] {
+    return [
       {
         line: 'search',
         phrase: this.phrase().trim(),
         fields: ['code'],
-        dateOfService: this.date(),
+        dateOfService: this.start().date,
       },
-    ]);
+    ];
   }
 
   protected add(finding: Schemas['FindingBody']): void {
-    const item = this.local().find((i) => i.code === finding.code);
+    const item = this.start().items.find((i) => i.code === finding.code);
     if (item) {
-      this.addLocal(item);
-      return;
+      this.worksheet.addFromSearch(item);
+    } else {
+      this.worksheet.addCode(finding.code);
     }
-    this.worksheet.addCode(finding.code);
-    this.finish();
-  }
-
-  protected addLocal(item: Schemas['SearchItem']): void {
-    this.worksheet.addFromSearch(item);
-    this.finish();
-  }
-
-  private finish(): void {
     this.dialog().nativeElement.close();
     if (this.router.url !== '/') {
       void this.router.navigateByUrl('/');

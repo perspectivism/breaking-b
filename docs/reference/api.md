@@ -8531,7 +8531,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `q` | string |  | A code, part of one, or words from its description; at most 100 characters. |
+| `q` | string |  | A code, part of one, words from its description, or all of it; at most 12,000 characters. |
 | `date` | string (date) |  | The date of service; today when omitted. |
 | `byCode` | boolean |  | Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code typed into a line or read from a file (WS-05). Code search only. |
 
@@ -8552,7 +8552,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `items` | [SearchItem](#searchitem)[] | yes | At most 20, the best matches: the exact code, codes that start with the text, codes of the CMS service groups it is an everyday name of, such as "office visit", descriptions that start with it, descriptions with its words, codes whose service group has its words, near spellings, then matches by meaning alone. Each kind is in code order, except those of service groups, which stay together by group, and those by meaning, closest first. |
+| `items` | [SearchItem](#searchitem)[] | yes | At most 20, the best matches: the exact code, codes that start with the text, codes of the CMS service groups it is an everyday name of, such as "office visit", descriptions that start with it, descriptions with its words, codes whose service group has its words, near spellings, then matches by meaning alone; for several words, those by meaning come before near spellings. Each kind is in code order, except those of service groups, which stay together by group, and those by meaning, closest first. |
 | `next` | string | yes | Always null in this version: more says whether anything was left out. |
 | `more` | boolean | yes | Whether more matched than the items listed: another word narrows the search. |
 | `load` | string (uuid)[] |  | For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. |

@@ -10202,7 +10202,7 @@ export interface components {
        * @description The date of service; today when omitted.
        */
       date?: null | string;
-      /** @description A code, part of one, or words from its description; at most 100 characters. */
+      /** @description A code, part of one, words from its description, or all of it; at most 12,000 characters. */
       q?: string;
     };
     SearchItem: {
@@ -10222,7 +10222,7 @@ export interface components {
       shortDescription: null | string;
     };
     SearchResponse: {
-      /** @description At most 20, the best matches: the exact code, codes that start with the text, codes of the CMS service groups it is an everyday name of, such as "office visit", descriptions that start with it, descriptions with its words, codes whose service group has its words, near spellings, then matches by meaning alone. Each kind is in code order, except those of service groups, which stay together by group, and those by meaning, closest first. */
+      /** @description At most 20, the best matches: the exact code, codes that start with the text, codes of the CMS service groups it is an everyday name of, such as "office visit", descriptions that start with it, descriptions with its words, codes whose service group has its words, near spellings, then matches by meaning alone; for several words, those by meaning come before near spellings. Each kind is in code order, except those of service groups, which stay together by group, and those by meaning, closest first. */
       items: components['schemas']['SearchItem'][];
       /** @description For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. */
       load?: null | string[];
