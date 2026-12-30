@@ -202,7 +202,7 @@ export class WorksheetPage {
   protected readonly preference = inject(DescriptionPreference);
   protected readonly account = inject(AccountService);
   private readonly search = viewChild(CodeSearch);
-  /** Search with Foundry, once chosen: its dialog is loaded only then (AI-04). */
+  /** Find the code with AI, once chosen: its dialog is loaded only then (AI-04). */
   protected readonly lookupStart = signal<{
     readonly phrase: string;
     readonly date: string;
@@ -1419,7 +1419,7 @@ export class WorksheetPage {
     }
   }
 
-  /** Search with Foundry, chosen in search: a box with the phrase, editable, and what is sent (AI-04). */
+  /** Find the code with AI, chosen in search: a box with the phrase, editable, and what is sent (AI-04). */
   protected lookUp(phrase: string, items: readonly Schemas['SearchItem'][]): void {
     // A date from an upload is never sent to web search, so the lookup then asks for today (BULK-08).
     const date = this.store.searchDateMarked() ? today() : this.store.searchDate();

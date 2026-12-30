@@ -8,7 +8,7 @@ using Npgsql;
 namespace BreakingB.Ai;
 
 /// <summary>
-/// Finds the loaded codes for a service someone named in their own words: in Search with Foundry, before any web search is
+/// Finds the loaded codes for a service someone named in their own words: in Find a code with AI, before any web search is
 /// paid for (AI-04), and in a question about an estimate (AI-01). The
 /// model only words the service as code descriptions do and picks from what was found; Breaking B's own search says which
 /// codes there are, so a code never comes from the model.

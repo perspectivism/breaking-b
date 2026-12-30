@@ -165,7 +165,7 @@ public sealed class DataTests(DataTests.App web) : IClassFixture<DataTests.App>
             await page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" }).FillAsync(Cane);
 
             var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
-            await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
+            await Expect(options.Last).ToHaveTextAsync("Not listed? Find the code with AI");
             var texts = await options.AllInnerTextsAsync();
             Assert.Equal("Load data for 2025-02-03", texts[^2].Trim());
         }

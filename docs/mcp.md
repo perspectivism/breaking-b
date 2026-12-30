@@ -155,7 +155,7 @@ Each web app label maps to one tool or field, the same as in the [REST API](api.
 | **Use your own rate**, Your rate for one unit | `suppliedRate` | `suppliedRate` |
 | **Explain in plain language** | `POST /api/v1/codes/explain` | none: agents read the descriptions themselves |
 | **Ask about this price** | `POST /api/v1/questions` | none: agents ask their own model |
-| **Search with Foundry · Paid lookup**, **Look up missing information**, Will be sent to Foundry | `POST /api/v1/lookups`, `lines`, `fields` | `web_lookup` |
+| **Not listed? Find the code with AI**, **Look up missing information**, Will be sent to Foundry | `POST /api/v1/lookups`, `lines`, `fields` | `web_lookup` |
 | **Approve and look up** | `GET /api/v1/lookup-approvals/{id}`, `POST /api/v1/lookup-approvals/{id}` | `web_lookup` returns the approval; a person confirms it on the web app |
 | **Use this rate** | `suppliedRate.source`: `web_lookup`, `findingId` | `suppliedRate.source`: `web_lookup`, `findingId` |
 | Releases: **Propose a mapping** | `POST /api/v1/admin/releases/{id}/proposal` | none |

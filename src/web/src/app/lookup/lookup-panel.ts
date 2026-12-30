@@ -1,13 +1,26 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, input, output, signal, type OnInit } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  type OnInit,
+} from '@angular/core';
 import { catchError, forkJoin, of } from 'rxjs';
 import { Api, aiProblem, type Schemas } from '../api/api';
 import { DescriptionPreference } from '../core/descriptions';
 import { Status } from '../shared/status';
 import { when } from '../shared/when';
+import { WorkingCard } from '../shared/working-card';
 import { dollars } from '../results/view';
 
 let panels = 0;
+
+/** How long a lookup may take, in milliseconds, before its card says why. */
+const patience = 8_000;
 
 /** A date as people read it, without a time zone shift. */
 function day(iso: string): string {
@@ -66,12 +79,14 @@ const outcomeNames: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-lookup-panel',
-  imports: [Status],
+  imports: [Status, WorkingCard],
   styleUrl: './lookup-panel.scss',
   template: `
     <section class="lookup" [attr.aria-labelledby]="id">
       @if (outcome(); as o) {
-        <h3 [id]="id">{{ loaded().length > 0 ? 'Codes found' : 'Web lookup results' }}</h3>
+        <h3 [id]="id" class="fade">
+          {{ loaded().length > 0 ? 'Codes found' : 'Web lookup results' }}
+        </h3>
         @if (approved()) {
           @for (f of failures(); track $index) {
             <p>
@@ -286,15 +301,11 @@ const outcomeNames: Readonly<Record<string, string>> = {
       }
       <div role="status">
         @if (busy()) {
-          <p class="hint">
-            {{
-              approved()
-                ? 'Looking for matching codes…'
-                : preview()
-                  ? 'Looking up…'
-                  : 'Preparing the preview…'
-            }}
-          </p>
+          @if (approved() || preview()) {
+            <app-working-card [doing]="doing()" />
+          } @else {
+            <p class="hint">Preparing the preview…</p>
+          }
         }
         @if (problem()) {
           <p>
@@ -335,6 +346,15 @@ export class LookupPanel implements OnInit {
   /** An agent's lookup: pending, confirmed or expired. */
   protected readonly status = signal<string | null>(null);
   protected readonly problem = signal('');
+  /** What is happening while a lookup runs; another line once it takes long, since the web may then be searched. */
+  protected readonly doing = computed(() =>
+    this.approved()
+      ? this.long()
+        ? 'Still looking. This can include a search of the web…'
+        : 'Looking for matching codes…'
+      : 'Reading CMS and Medicare contractor websites…',
+  );
+  private readonly long = signal(false);
   /** The candidates Breaking B has in its Medicare data, by code, found after the lookup (AI-04). */
   private readonly local = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly knownCodes = computed(
@@ -378,6 +398,20 @@ export class LookupPanel implements OnInit {
       .flatMap((l) => l.fields)
       .filter((f) => f.status !== 'found' && f.status !== 'noMatch'),
   );
+
+  constructor() {
+    effect((cleanup) => {
+      if (this.busy()) {
+        const timer = setTimeout(() => {
+          this.long.set(true);
+        }, patience);
+        cleanup(() => {
+          clearTimeout(timer);
+          this.long.set(false);
+        });
+      }
+    });
+  }
 
   // After the inputs are set: an agent's lookup reads its approval, any other asks for the preview unless approved.
   ngOnInit(): void {

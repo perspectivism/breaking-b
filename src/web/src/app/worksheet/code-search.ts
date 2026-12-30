@@ -124,7 +124,7 @@ type Found =
             (mousedown)="$event.preventDefault()"
             (click)="lookUp()"
           >
-            Search with Foundry · Paid lookup
+            Not listed? Find the code with AI
           </li>
         }
       </ul>
@@ -144,7 +144,7 @@ export class CodeSearch {
 
   /** The date to search as of: codes not in effect then are left out. */
   readonly date = input.required<string>();
-  /** Whether web lookup is on, so the last row offers Search with Foundry (AI-04). */
+  /** Whether web lookup is on, so the last row offers Find the code with AI (AI-04). */
   readonly webLookup = input(false);
   readonly chosen = output<Schemas['SearchItem']>();
   /**
@@ -156,7 +156,7 @@ export class CodeSearch {
   readonly loadSays = input('');
   private readonly loadAsked = signal(false);
   protected readonly showsAdded = signal(false);
-  /** Search with Foundry was chosen: the phrase and the local matches, whose descriptions it keeps (AI-04). */
+  /** Find the code with AI was chosen: the phrase and the local matches, whose descriptions it keeps (AI-04). */
   readonly lookupRequested = output<{
     readonly phrase: string;
     readonly items: readonly Schemas['SearchItem'][];
@@ -191,7 +191,7 @@ export class CodeSearch {
     const found = this.found();
     return found.kind === 'done' ? found.load : [];
   });
-  /** Search with Foundry, after the local matches, once a search has finished (AI-04). */
+  /** Find the code with AI, after the local matches, once a search has finished (AI-04). */
   protected readonly offersLookup = computed(() => {
     const kind = this.found().kind;
     return this.webLookup() && this.query().trim() !== '' && (kind === 'done' || kind === 'failed');
@@ -200,7 +200,7 @@ export class CodeSearch {
   protected readonly lookupIndex = computed(
     () => this.items().length + (this.load().length > 0 ? 1 : 0),
   );
-  /** Options in the list: the codes, Load data for the date, then Search with Foundry last (SRCH-02), when offered. */
+  /** Options in the list: the codes, Load data for the date, then Find the code with AI last (SRCH-02), when offered. */
   protected readonly count = computed(
     () => this.items().length + (this.offersLookup() ? 1 : 0) + (this.load().length > 0 ? 1 : 0),
   );

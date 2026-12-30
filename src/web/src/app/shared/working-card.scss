@@ -1,0 +1,168 @@
+:host {
+  display: block;
+}
+
+p {
+  margin: 0 0 var(--space-2);
+}
+
+// Its edge is the 2 pixels around .card, where light passes.
+.answer {
+  --edge: 0.125rem;
+  --radius-inner: calc(var(--radius-card) - var(--edge));
+
+  position: relative;
+  overflow: hidden;
+  margin-top: var(--space-3);
+  padding: var(--edge);
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+
+.card {
+  position: relative;
+  padding: var(--space-4);
+  border-radius: var(--radius-inner);
+  background: var(--color-surface);
+}
+
+.asked {
+  font-weight: 600;
+}
+
+// While it works: two soft lights travel around the edge, and light passes over the lines the answer will take. For
+// people who turn motion off, the edge stands lit and the lines stand still.
+.working {
+  --color-lit: color-mix(in srgb, var(--color-glow) 40%, var(--color-line));
+
+  background: var(--color-lit);
+  animation: glow 2.6s ease-in-out infinite alternate;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    width: 14rem;
+    height: 14rem;
+    background-image: radial-gradient(closest-side, var(--color-glow), transparent);
+    offset-path: rect(0 100% 100% 0 round 1rem);
+    offset-rotate: 0deg;
+    animation: travel 4.5s linear infinite;
+  }
+
+  &::after {
+    background-image: radial-gradient(closest-side, var(--color-glow-second), transparent);
+    animation-delay: -2.25s;
+  }
+
+  .card {
+    z-index: 1;
+  }
+}
+
+.doing {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  color: var(--color-text-secondary);
+
+  svg {
+    flex: none;
+    fill: var(--color-accent);
+  }
+
+  path {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: twinkle 1.6s ease-in-out infinite alternate;
+  }
+
+  path + path {
+    animation-delay: -0.8s;
+  }
+}
+
+.lines {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+
+  span {
+    position: relative;
+    overflow: hidden;
+    width: 94%;
+    height: 0.75rem;
+    border-radius: var(--radius-control);
+    background: var(--color-highlight);
+  }
+
+  span:nth-child(2) {
+    width: 81%;
+  }
+
+  span:nth-child(3) {
+    width: 58%;
+  }
+
+  span::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 40%;
+    background-image: linear-gradient(90deg, transparent, var(--color-glow), transparent);
+    opacity: 0.35;
+    animation: shimmer 1.8s ease-in-out infinite;
+  }
+
+  span:nth-child(2)::after {
+    animation-delay: 0.15s;
+  }
+
+  span:nth-child(3)::after {
+    animation-delay: 0.3s;
+  }
+}
+
+@keyframes travel {
+  from {
+    offset-distance: 0%;
+  }
+
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes glow {
+  from {
+    box-shadow: 0 0 0.5rem color-mix(in srgb, var(--color-glow) 20%, transparent);
+  }
+
+  to {
+    box-shadow: 0 0 1.5rem color-mix(in srgb, var(--color-glow-second) 55%, transparent);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes twinkle {
+  from {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}

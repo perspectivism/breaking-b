@@ -888,27 +888,27 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             // Words that match a loaded description, so local matches are listed too.
             await search.FillAsync("cane any material");
             var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
-            await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
+            await Expect(options.Last).ToHaveTextAsync("Not listed? Find the code with AI");
             await options.Last.ClickAsync();
 
-            // The phrase, editable, with what is sent beside it; nothing is until Search.
-            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Search with Foundry" });
-            var words = dialog.GetByLabel("The service, in words");
+            // The phrase, editable, with what is sent beside it; nothing is until Find codes.
+            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Find a code with AI" });
+            var words = dialog.GetByLabel("Describe the service or item");
             await Expect(words).ToHaveValueAsync("cane any material");
             await words.FillAsync(Phrase);
-            await Expect(words).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("^Sends these words and the year 20\\d\\d to Microsoft Foundry"));
+            await Expect(words).ToHaveAccessibleDescriptionAsync(new System.Text.RegularExpressions.Regex("Your words, the year 20\\d\\d and possible matching codes are sent to Microsoft Foundry"));
             await Expect(dialog.GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
             Assert.Equal(sentBefore, web.Foundry.Requests.Count);
             // The codes search found are behind the box, and not repeated in it.
             await Expect(dialog).Not.ToContainTextAsync(TestWorld.Cane);
-            await Expect(dialog.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Cancel", "Search"]);
+            await Expect(dialog.GetByRole(AriaRole.Button)).ToHaveTextAsync(["Cancel", "Find codes"]);
             var violations = await page.AccessibilityAsync();
             Assert.True(violations.Length == 0, violations.Describe());
 
             // A loaded code is for the words: it is listed and the web is not searched.
             await words.FillAsync("zimmer frame that folds");
             web.Foundry.Names("walker, folding").Picks(Walker);
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Find codes" }).ClickAsync();
             var local = dialog.GetByRole(AriaRole.List, new() { Name = "Codes found" });
             await Expect(local).ToContainTextAsync("Synthetic walker, folding");
             await Expect(local.GetByRole(AriaRole.Button, new() { Name = $"Add {Walker} to the worksheet" })).ToBeVisibleAsync();
@@ -941,7 +941,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
                     },
                 },
             });
-            await dialog.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Find codes" }).ClickAsync();
 
             var candidates = dialog.GetByRole(AriaRole.List, new() { Name = "Codes found" });
             await Expect(candidates).ToContainTextAsync("Synthetic crutches, underarm, pair");
@@ -951,7 +951,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await Expect(candidates).Not.ToContainTextAsync("Synthetic web words for a walker");
 
             // Done, the same words cannot be paid for twice; other words can be searched for.
-            await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true })).ToHaveCountAsync(0);
+            await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Find codes" })).ToHaveCountAsync(0);
             await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true })).ToBeVisibleAsync();
             await Expect(dialog.GetByText("Line search")).ToHaveCountAsync(0);
             if (Environment.GetEnvironmentVariable("LOOK") is { } look)
@@ -967,6 +967,50 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await candidates.GetByRole(AriaRole.Button, new() { Name = $"Add {Found} to the worksheet" }).ClickAsync();
             await Expect(dialog).ToBeHiddenAsync();
             await Expect(page.GetByLabel("Line 2 code")).ToHaveValueAsync(Found);
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // The same card as the Ask box says what is happening while codes are looked for.
+    [Theory]
+    [InlineData(1280, false)]
+    [InlineData(768, false)]
+    [InlineData(320, true)]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "DSN-07")]
+    public async Task Finding_a_code_shows_that_it_is_working(int width, bool still)
+    {
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var page = await WorksheetAsync(TestWorld.Cane, width);
+            await page.EmulateMediaAsync(new() { ReducedMotion = still ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
+            await page.GetByLabel("Search for a code or a service").FillAsync("cane any material");
+            await page.GetByRole(AriaRole.Option, new() { Name = "Not listed? Find the code with AI" }).ClickAsync();
+            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Find a code with AI" });
+            await Expect(dialog.GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
+            var release = new TaskCompletionSource();
+            await page.RouteAsync("**/api/v1/lookups", async route =>
+            {
+                await release.Task;
+                await route.ContinueAsync();
+            });
+            web.Foundry.Names("walker, folding").Picks("E0135");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Find codes" }).ClickAsync();
+
+            var working = dialog.Locator(".working");
+            await Expect(working).ToContainTextAsync("Looking for matching codes…");
+            Assert.Equal(!still, await page.EvaluateAsync<bool>("document.getAnimations().some(a => a.playState === 'running')"));
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+
+            release.SetResult();
+            await Expect(dialog.GetByRole(AriaRole.List, new() { Name = "Codes found" })).ToContainTextAsync("E0135");
+            await Expect(working).ToHaveCountAsync(0);
         }
         finally
         {
@@ -1003,9 +1047,9 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
 
             await page.GetByLabel("Search for a code or a service").FillAsync("cane any material");
             var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
-            await Expect(options.Last).ToHaveTextAsync("Search with Foundry · Paid lookup");
+            await Expect(options.Last).ToHaveTextAsync("Not listed? Find the code with AI");
             await options.Last.ClickAsync();
-            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Search with Foundry" });
+            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Find a code with AI" });
             await Expect(dialog).ToContainTextAsync("the year 2026");
             await Expect(dialog.GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
             if (Environment.GetEnvironmentVariable("LOOK") is { } look)

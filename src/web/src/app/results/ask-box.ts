@@ -12,6 +12,7 @@ import type { Subscription } from 'rxjs';
 import { Api, aiProblem, type Schemas } from '../api/api';
 import { AccountService } from '../core/account';
 import { Status } from '../shared/status';
+import { WorkingCard } from '../shared/working-card';
 import { WorksheetStore } from '../worksheet/worksheet-store';
 import { amountKinds, amountName, dollars, fillsText } from './view';
 
@@ -53,7 +54,7 @@ const noticeable = 500;
  */
 @Component({
   selector: 'app-ask-box',
-  imports: [Status],
+  imports: [Status, WorkingCard],
   styleUrl: './ask-box.scss',
   template: `
     <section class="ask" aria-labelledby="ask-heading">
@@ -123,23 +124,7 @@ const noticeable = 500;
       </ul>
       <div role="status">
         @if (busy(); as b) {
-          <div class="answer working">
-            <div class="card">
-              <p class="asked">{{ b.question }}</p>
-              <p class="doing">
-                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                  <path d="M10 3l1.8 5.2L17 10l-5.2 1.8L10 17l-1.8-5.2L3 10l5.2-1.8z" />
-                  <path d="M18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" />
-                </svg>
-                {{ b.doing }}
-              </p>
-              <div class="lines" aria-hidden="true">
-                <span></span>
-                <span></span>
-                <span></span>
-              </div>
-            </div>
-          </div>
+          <app-working-card [asked]="b.question" [doing]="b.doing" />
         }
         @if (problem()) {
           <p>

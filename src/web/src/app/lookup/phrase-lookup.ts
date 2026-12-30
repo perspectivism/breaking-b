@@ -16,7 +16,7 @@ import { WorksheetStore } from '../worksheet/worksheet-store';
 import { LookupPanel } from './lookup-panel';
 
 /**
- * **Search with Foundry · Paid lookup** from search (AI-04): the words, which can be changed, with what is sent said
+ * **Not listed? Find the code with AI** from search (AI-04): the words, which can be changed, with what is sent said
  * beside them. Its one button approves and runs the lookup, and up to five candidate codes follow. A candidate
  * Breaking B already knows keeps its local description; adding one puts it in the worksheet, where it is priced from
  * Medicare data only.
@@ -27,8 +27,8 @@ import { LookupPanel } from './lookup-panel';
   styleUrl: './phrase-lookup.scss',
   template: `
     <dialog #dialog aria-labelledby="phrase-heading" (close)="done.emit()">
-      <h2 id="phrase-heading">Search with Foundry</h2>
-      <label for="phrase-text">The service, in words</label>
+      <h2 id="phrase-heading">Find a code with AI</h2>
+      <label for="phrase-text">Describe the service or item</label>
       <input
         id="phrase-text"
         type="text"
@@ -38,8 +38,9 @@ import { LookupPanel } from './lookup-panel';
         (input)="edit($any($event.target).value)"
       />
       <p class="hint" id="phrase-sent">
-        Sends these words and the year {{ year() }} to Microsoft Foundry, which helps find the code
-        among those loaded here. If none matches, it searches the web, which Microsoft charges for.
+        Looks for matching codes in your loaded data first. If none match, it searches the web,
+        which Microsoft charges for. Your words, the year {{ year() }} and possible matching codes
+        are sent to Microsoft Foundry.
         @if (backend(); as b) {
           <a [href]="b.terms" target="_blank" rel="noopener noreferrer">Web search terms</a>
         }
@@ -61,7 +62,7 @@ import { LookupPanel } from './lookup-panel';
             [disabled]="phrase().trim() === ''"
             (click)="search()"
           >
-            Search
+            Find codes
           </button>
         }
       </div>
@@ -94,7 +95,7 @@ export class PhraseLookup {
   );
 
   constructor() {
-    // Loaded only when Search with Foundry is chosen: it opens as soon as it is shown.
+    // Loaded only when Find the code with AI is chosen: it opens as soon as it is shown.
     afterNextRender(() => {
       this.phrase.set(this.start().phrase.slice(0, 200));
       this.dialog().nativeElement.showModal();
