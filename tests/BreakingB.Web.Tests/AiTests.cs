@@ -985,6 +985,49 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         }
     }
 
+    // The list of codes shuts when the dialog opens and does not come back over the lines when it closes; a code added
+    // from it empties the search and says its line, as one chosen from the list does.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "SRCH-01")]
+    public async Task The_search_list_stays_shut_after_finding_a_code_with_AI()
+    {
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var page = await WorksheetAsync(TestWorld.Cane, 1280);
+            var search = page.GetByLabel("Search for a code or a service");
+            var list = page.Locator("#code-results");
+            var offer = page.GetByRole(AriaRole.Option, new() { Name = "Not listed? Find the code with AI" });
+            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Find a code with AI" });
+            await search.FillAsync("cane any material");
+            await offer.ClickAsync();
+            await Expect(dialog).ToBeVisibleAsync();
+            await Expect(list).ToBeHiddenAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+            await Expect(dialog).ToHaveCountAsync(0);
+            await Expect(search).ToBeFocusedAsync();
+            await Expect(list).ToBeHiddenAsync();
+            await Expect(search).ToHaveValueAsync("cane any material");
+
+            // A click in the search shows the list again.
+            await search.ClickAsync();
+            await offer.ClickAsync();
+            web.Foundry.Names("walker, folding").Picks("E0135");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Find codes" }).ClickAsync();
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Add E0135 to the worksheet" }).ClickAsync();
+            await Expect(dialog).ToHaveCountAsync(0);
+            await Expect(page.GetByLabel("Line 2 code")).ToHaveValueAsync("E0135");
+            await Expect(list).ToBeHiddenAsync();
+            await Expect(search).ToHaveValueAsync("");
+            await Expect(search).ToHaveAttributeAsync("placeholder", "Line 2 added: E0135");
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
     // The same card as the Ask box says what is happening while codes are looked for.
     [Theory]
     [InlineData(1280, false)]

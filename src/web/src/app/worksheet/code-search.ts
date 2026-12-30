@@ -70,7 +70,8 @@ type Found =
         (input)="type(box.value)"
         (keydown)="key($event)"
         (blur)="open.set(false); focused.set(false); showsAdded.set(false)"
-        (focus)="open.set(count() > 0); focused.set(true)"
+        (focus)="enter()"
+        (click)="open.set(count() > 0)"
       />
       <ul id="code-results" role="listbox" aria-label="Codes found" [hidden]="!open()">
         @for (item of items(); track item.code; let i = $index) {
@@ -170,6 +171,7 @@ export class CodeSearch {
   protected readonly query = signal('');
   protected readonly found = signal<Found>({ kind: 'idle' });
   protected readonly open = signal(false);
+  private lookingUp = false;
   protected readonly active = signal(-1);
   protected readonly items = computed(() => {
     const found = this.found();
@@ -266,12 +268,26 @@ export class CodeSearch {
       .subscribe((found) => {
         this.found.set(found);
         this.active.set(-1);
-        this.open.set(found.kind === 'done' && this.count() > 0);
+        this.open.set(this.focused() && found.kind === 'done' && this.count() > 0);
       });
   }
 
   focus(): void {
     this.box().nativeElement.focus();
+  }
+
+  /** Empties the field once a code the lookup found was added, and shows what that added, as choosing one here does. */
+  clear(): void {
+    this.type('');
+    this.open.set(false);
+    this.showsAdded.set(true);
+  }
+
+  protected enter(): void {
+    // Its dialog gives focus back when it closes: the list it was opened from stays shut then.
+    this.open.set(this.count() > 0 && !this.lookingUp);
+    this.lookingUp = false;
+    this.focused.set(true);
   }
 
   protected type(text: string): void {
@@ -341,6 +357,7 @@ export class CodeSearch {
   }
 
   protected lookUp(): void {
+    this.lookingUp = true;
     this.lookupRequested.emit({ phrase: this.query().trim(), items: this.items() });
     this.open.set(false);
   }
@@ -354,8 +371,6 @@ export class CodeSearch {
 
   protected choose(item: Schemas['SearchItem']): void {
     this.chosen.emit(item);
-    this.type('');
-    this.open.set(false);
-    this.showsAdded.set(true);
+    this.clear();
   }
 }

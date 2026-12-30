@@ -9,11 +9,9 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
 import { Api, type Schemas } from '../api/api';
 import { DescriptionPreference } from '../core/descriptions';
 import { Sparkles } from '../shared/sparkles';
-import { WorksheetStore } from '../worksheet/worksheet-store';
 import { LookupPanel } from './lookup-panel';
 
 /**
@@ -77,13 +75,13 @@ export class PhraseLookup {
     readonly date: string;
     readonly items: readonly Schemas['SearchItem'][];
   }>();
+  /** A code to add to the worksheet. */
+  readonly chosen = output<string>();
   /** The dialog closed. */
   readonly done = output();
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly api = inject(Api);
-  private readonly worksheet = inject(WorksheetStore);
   private readonly descriptions = inject(DescriptionPreference);
-  private readonly router = inject(Router);
   protected readonly phrase = signal('');
   protected readonly year = computed(() => this.start().date.slice(0, 4));
   /** The search backend and its terms. */
@@ -133,15 +131,7 @@ export class PhraseLookup {
   }
 
   protected add(code: string): void {
-    const item = this.start().items.find((i) => i.code === code);
-    if (item) {
-      this.worksheet.addFromSearch(item);
-    } else {
-      this.worksheet.addCode(code);
-    }
+    this.chosen.emit(code);
     this.dialog().nativeElement.close();
-    if (this.router.url !== '/') {
-      void this.router.navigateByUrl('/');
-    }
   }
 }

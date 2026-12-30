@@ -824,10 +824,29 @@ export class WorksheetPage {
 
   /** Adds a code chosen in search, said with its line; the search field stays in view to add another (SRCH-01). */
   protected addFound(item: Schemas['SearchItem']): void {
+    this.adding(item.code, () => {
+      this.store.addFromSearch(item);
+    });
+  }
+
+  /** A code the lookup found, added as one chosen in search is; one search listed keeps its description (AI-04). */
+  protected addLookedUp(code: string): void {
+    const item = this.lookupStart()?.items.find((i) => i.code === code);
+    if (item) {
+      this.addFound(item);
+    } else {
+      this.adding(code, () => {
+        this.store.addCode(code);
+      });
+    }
+    this.search()?.clear();
+  }
+
+  private adding(code: string, add: () => void): void {
     const before = new Map(this.worksheet().lines.map((l) => [l.key, l.code.trim()]));
-    this.store.addFromSearch(item);
+    add();
     const line = this.worksheet().lines.find(
-      (l) => l.code === item.code && (before.get(l.key) ?? '') === '',
+      (l) => l.code === code && (before.get(l.key) ?? '') === '',
     );
     if (line) {
       this.addNews(line.key, (n) => `Line ${n} added: ${this.summary(line)}`);

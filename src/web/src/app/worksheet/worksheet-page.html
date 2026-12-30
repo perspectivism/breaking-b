@@ -1069,7 +1069,11 @@
 </div>
 @if (lookupStart(); as start) {
   @defer (on immediate) {
-    <app-phrase-lookup [start]="start" (done)="lookupStart.set(null)" />
+    <app-phrase-lookup
+      [start]="start"
+      (chosen)="addLookedUp($event)"
+      (done)="lookupStart.set(null)"
+    />
   }
 }
 
