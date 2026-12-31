@@ -654,9 +654,66 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await Expect(ask).ToContainTextAsync("The cane is priced on the synthetic equipment fee schedule.");
             await Expect(ask.Locator("p.interpretation")).ToContainTextAsync("Interpretation: A contractor may read this differently.");
             await Expect(ask.GetByRole(AriaRole.List, new() { Name = "Sources" }).GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
-            await Expect(ask.GetByRole(AriaRole.Link, new() { Name = "[1]" })).ToBeVisibleAsync();
+            // Its number marks the source in the list, and moves to it.
+            var source = ask.GetByRole(AriaRole.List, new() { Name = "Sources" }).GetByRole(AriaRole.Listitem);
+            await Expect(source).Not.ToHaveAttributeAsync("aria-current", "true");
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Source [1]" }).ClickAsync();
+            await Expect(source).ToHaveAttributeAsync("aria-current", "true");
+            await Expect(source).ToBeFocusedAsync();
+            await Expect(source).ToBeInViewportAsync(new() { Ratio = 1 });
 
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // Pressing a source's number moves nothing where the source is in sight, and always shows which one it is.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(375)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "ENG-10")]
+    public async Task A_denied_answer_says_why_and_its_numbers_mark_their_sources(int width)
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await WorksheetAsync(TestWorld.Cane, width);
+            await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
+            await page.GetByLabel("Line 1 modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
+            await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await ask.GetByLabel("Ask a question").FillAsync("how much do 11 units of line 1 cost");
+            web.Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line = "1", units = "11", modifiers = (string[]?)null, setting = (string?)null, rentalMonth = (int?)null } });
+            web.Foundry.Answer(new { asksForPrice = true, asksForRule = false, answer = Array.Empty<object>(), noSource = false, priceAgain = (object?)null });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+            await Expect(ask).ToContainTextAsync("Medicare denies every unit on the line");
+
+            var sources = ask.GetByRole(AriaRole.List, new() { Name = "Sources" }).GetByRole(AriaRole.Listitem);
+            await Expect(sources).ToHaveCountAsync(2);
+            await sources.Last.ScrollIntoViewIfNeededAsync();
+            var before = await page.EvaluateAsync<double>("scrollY");
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Source [2]" }).ClickAsync();
+            await Expect(sources.Last).ToHaveAttributeAsync("aria-current", "true");
+            if (width == 1280)
+            {
+                Assert.Equal(before, await page.EvaluateAsync<double>("scrollY"));
+            }
+
+            await page.LookAsync($"cite-{width}");
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Source [1]" }).ClickAsync();
+            await Expect(sources.First).ToHaveAttributeAsync("aria-current", "true");
+            await Expect(sources.Last).Not.ToHaveAttributeAsync("aria-current", "true");
+            await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+            await page.WaitForTimeoutAsync(600);
+            await page.LookAsync($"cite-dark-{width}");
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
             var violations = await page.AccessibilityAsync();
             Assert.True(violations.Length == 0, violations.Describe());
         }

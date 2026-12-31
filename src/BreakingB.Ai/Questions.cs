@@ -140,7 +140,7 @@ public sealed partial class Questions(
     Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, WebAnswers web, CodeFinder finder, NpgsqlDataSource database, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-8";
+    public const string PromptVersion = "question-9";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
@@ -164,7 +164,9 @@ public sealed partial class Questions(
         pages (IDs starting with A), CMS passages (IDs starting with P), codes Breaking B's code search found (IDs starting
         with C), passages of web pages (IDs starting with N), and what Medicare's files and rules say about each
         line's code (IDs starting with M): its unit limit, whether it is an add-on code and its primary codes, how both sides
-        are billed. To say why something was or was not priced, cite the R records that state it. For what someone pays,
+        are billed. To say why something was or was not priced, cite the R records that state it. Where Medicare
+        denies a line, never say only that it comes to $0.00 or that an edit applies: say what denies it and why, with the
+        limit it is over if there is one, citing the R record of why Medicare denies it. For what someone pays,
         take the record of that line's amounts, or of the whole claim's for a total, and give both deductible cases when it
         has both.
         First fill in asksForPrice: true when the question asks what Medicare allows or pays, or what the patient owes, for
@@ -493,6 +495,11 @@ public sealed partial class Questions(
             kept = [new AnswerSentence(NotFound(aboutMedicare, onWeb, webProblem), "notice", [])];
         }
 
+        if (supported)
+        {
+            kept = data.WithDenials(kept, reply?.AsksForPrice == true);
+        }
+
         var (sentences, citations) = Once(kept, data);
         return new QuestionOutcome(new AnswerResponse
         {
@@ -518,8 +525,8 @@ public sealed partial class Questions(
             if (again.Result is { } result && (await pricing.ExplainAsync(Changed(request!, change, claim)!)).Result is { } steps)
             {
                 data.AddSteps(steps, again.Lines.Where(detailed.Contains).ToHashSet(StringComparer.Ordinal), "W");
-                data.AddAmounts(result.Lines.Where(l => again.Lines.Contains(l.Id, StringComparer.Ordinal)), "priced again, ");
-                data.AddClaimAmounts(result.Lines, "priced again, ");
+                data.AddAmounts(result.Lines.Where(l => again.Lines.Contains(l.Id, StringComparer.Ordinal)), Data.Again);
+                data.AddClaimAmounts(result.Lines, Data.Again);
                 if (priced?.Result is { } first)
                 {
                     data.AddDifferences(first.Lines, result.Lines);
@@ -1053,7 +1060,8 @@ public sealed partial class Questions(
                         }
                     }
 
-                    foreach (var label in estimate.Facts.Defaults)
+                    // What denies the line has a record of its own, with its amounts.
+                    foreach (var label in estimate.Facts.Defaults.Where(d => d != Denials.Of(estimate)))
                     {
                         Add(line.Id, $"{system}, label", label.Text, new { paymentSystem = system, reason = label.Reason }, scenario);
                     }
@@ -1089,17 +1097,52 @@ public sealed partial class Questions(
         {
             foreach (var line in lines)
             {
+                var amounts = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var (system, payee, text) in ClaimAmounts.OfLine(line))
                 {
                     AddWithAmounts(line.Id, $"{system}, amounts", text, new { paymentSystem = system, payee }, scenario);
+                    amounts.Add($"R{_results.Count}");
                     if (scenario.Length == 0)
                     {
                         _priced.Add(line.Input.Code.Trim().ToUpperInvariant());
                         _prices.Add((line.Id, new AnswerSentence($"Line {line.Id}: {text}", "fact", [$"R{_results.Count}"])));
                     }
                 }
+
+                foreach (var denial in line.Estimates.Select(Denials.Of).OfType<ReasonBody>().DistinctBy(d => d.Text))
+                {
+                    Add(line.Id, "why Medicare denies it", denial.Text, new { reason = denial.Reason }, scenario);
+                    _denied.Add(new Denied(line.Id, scenario, amounts, denial.Text, $"R{_results.Count}"));
+                }
             }
         }
+
+        // A line Medicare denies: the records of its amounts, why it is denied, and the record that says so.
+        private sealed record Denied(string Line, string Scenario, HashSet<string> Amounts, string Text, string Id);
+
+        private readonly List<Denied> _denied = [];
+
+        /// <summary>
+        /// The answer, and why Medicare denies each line whose amounts it gives, where the answer does not say: that a line
+        /// comes to nothing is no answer without what denies it.
+        /// </summary>
+        /// <param name="asksForPrice">Whether the question is about a price, so a line's steps are cited for its amounts.</param>
+        public IReadOnlyList<AnswerSentence> WithDenials(IReadOnlyList<AnswerSentence> answer, bool asksForPrice)
+        {
+            var cited = answer.SelectMany(s => s.Citations).ToHashSet(StringComparer.Ordinal);
+            return
+            [
+                .. answer,
+                .. _denied
+                    .Where(d => cited.Any(c => d.Amounts.Contains(c) || (Citations[c].Line == d.Line && c[0] == (d.Scenario == Again ? 'W' : asksForPrice && d.Scenario.Length == 0 ? 'S' : ' ')))
+                        && !cited.Any(c => Citations[c].Title.Contains(d.Text, StringComparison.Ordinal)))
+                    .DistinctBy(d => (d.Line, d.Text))
+                    .Select(d => new AnswerSentence($"Line {d.Line}: {d.Text}", "fact", [d.Id])),
+            ];
+        }
+
+        // The scenario of a claim priced again with the changes a question asks about.
+        public const string Again = "priced again, ";
 
         /// <summary>What the whole claim comes to and who pays it, so that a total is never left to the model.</summary>
         public void AddClaimAmounts(IReadOnlyList<LineBodyResult> lines, string scenario)
@@ -1120,7 +1163,8 @@ public sealed partial class Questions(
             foreach (var (line, answer, before, after) in ClaimAmounts.Differences(first, again))
             {
                 var says = $"Medicare allows {ClaimAmounts.Dollars(before)} as entered and {ClaimAmounts.Dollars(after)} priced again, {ClaimAmounts.Change(before, after)}.";
-                AddWithAmounts(line.Id, "the difference", $"{(answer is null ? "" : $"If {answer}: ")}{says}", new { }, "priced again, ");
+                AddWithAmounts(line.Id, "the difference", $"{(answer is null ? "" : $"If {answer}: ")}{says}", new { }, Again);
+                _denied.Find(d => d.Line == line.Id && d.Scenario == Again)?.Amounts.Add($"R{_results.Count}");
                 var with = says.Replace(" priced again,", " with the change,", StringComparison.Ordinal);
                 _differences.Add((before != after, new AnswerSentence($"Line {line.Id}: {(answer is null ? with : $"if {answer}, {with}")}", "fact", [$"R{_results.Count}"])));
             }
@@ -1163,7 +1207,7 @@ public sealed partial class Questions(
         }
 
         /// <summary>Why the claim could not be priced again with changed inputs, so an answer can say so.</summary>
-        public void AddNotPricedAgain(string line, string why) => Add(line.Length == 0 ? null : line, "why it could not be priced again", why, new { }, "priced again, ");
+        public void AddNotPricedAgain(string line, string why) => Add(line.Length == 0 ? null : line, "why it could not be priced again", why, new { }, Again);
 
         private readonly List<object> _claim = [];
         private readonly HashSet<string> _noDetail = new(StringComparer.Ordinal);

@@ -2,6 +2,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  ElementRef,
   inject,
   input,
   linkedSignal,
@@ -11,6 +12,7 @@ import {
 import type { Subscription } from 'rxjs';
 import { Api, aiProblem, type Schemas } from '../api/api';
 import { AccountService } from '../core/account';
+import { uncover } from '../shared/bring-into-view';
 import { Status } from '../shared/status';
 import { WorkingCard } from '../shared/working-card';
 import { WorksheetStore } from '../worksheet/worksheet-store';
@@ -150,7 +152,14 @@ const noticeable = 500;
                 <span class="end"
                   >{{ lastWord(s.text) }}
                   @for (c of cited(s.citations); track c) {
-                    <a [href]="'#cite-' + c">[{{ number(c) }}]</a>
+                    <button
+                      type="button"
+                      class="link"
+                      [attr.aria-label]="'Source [' + number(c) + ']'"
+                      (click)="point(c)"
+                    >
+                      [{{ number(c) }}]
+                    </button>
                   }
                 </span>
               </p>
@@ -217,7 +226,12 @@ const noticeable = 500;
               <h4 class="general">Sources</h4>
               <ol class="citations" aria-label="Sources">
                 @for (c of sources(); track c.id) {
-                  <li [id]="'cite-' + c.id">
+                  <li
+                    [id]="'cite-' + c.id"
+                    tabindex="-1"
+                    [class.pointed]="pointed() === c.id"
+                    [attr.aria-current]="pointed() === c.id || null"
+                  >
                     @if ((c.kind === 'document' || c.kind === 'finding') && c.url) {
                       <a [href]="c.url" target="_blank" rel="noopener noreferrer">{{
                         c.title
@@ -258,6 +272,7 @@ export class AskBox {
   /** The same approval as everywhere: the lookup preview for the asked line (AI-01, AI-04). */
   readonly lookup = output<readonly Schemas['LookupItemBody'][]>();
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly api = inject(Api);
   private readonly worksheet = inject(WorksheetStore);
   protected readonly account = inject(AccountService);
@@ -303,6 +318,11 @@ export class AskBox {
     Schemas['PriceRequestBody'],
     Schemas['AnswerResponse'] | null
   >({ source: this.request, computation: () => null });
+  /** The source a number in the answer was pressed for, marked in the list until another is. */
+  protected readonly pointed = linkedSignal<Schemas['AnswerResponse'] | null, string>({
+    source: this.answer,
+    computation: () => '',
+  });
   /** The codes added from this answer. */
   protected readonly added = linkedSignal<Schemas['AnswerResponse'] | null, ReadonlySet<string>>({
     source: this.answer,
@@ -409,6 +429,15 @@ export class AskBox {
   /** The sources a sentence cites, without its codes. */
   protected cited(ids: readonly string[]): string[] {
     return ids.filter((id) => this.number(id) > 0);
+  }
+
+  /** Marks a source in the list and moves to it; the page scrolls only where the source is out of sight. */
+  protected point(id: string): void {
+    this.pointed.set(id);
+    const source = this.host.nativeElement.querySelector<HTMLElement>(`#cite-${id}`);
+    source?.focus({ preventScroll: true });
+    source?.scrollIntoView({ block: 'nearest' });
+    uncover(source);
   }
 
   /** Source numbers in the order the answer lists them; 0 for what is not listed. */

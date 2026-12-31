@@ -295,7 +295,7 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
                 : status == "unavailable" && refused.TryGetValue(id, out var none) ? none
                 : unpriced.TryGetValue(id, out var why) ? why
                 : asked?.Unavailable ?? missing;
-            var denied = JobLines.Denial(JobLines.Shown((status == "provisional" ? asOf : asked)?.Estimates));
+            var denied = Denials.Of(JobLines.Shown((status == "provisional" ? asOf : asked)?.Estimates));
             return new JobLineResult
             {
                 Claim = line.Claim,

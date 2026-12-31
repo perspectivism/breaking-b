@@ -557,14 +557,14 @@ public static class JobStore
             WHERE {cursor} AND {Matching}
             ORDER BY {order} LIMIT @count
             """,
-            new { job, levelOne, afterFlagged = after?.Flagged ?? false, afterClaim = after?.Claim ?? 0, afterLine = after?.Line ?? 0, count, status, flagged, reason, outcome, denials = Denials })];
+            new { job, levelOne, afterFlagged = after?.Flagged ?? false, afterClaim = after?.Claim ?? 0, afterLine = after?.Line ?? 0, count, status, flagged, reason, outcome, denials = Denied })];
     }
 
     /// <summary>How many results the same filters leave.</summary>
     public static Task<long> CountResultsAsync(NpgsqlConnection connection, Guid job, string? status, bool? flagged, string? reason, string? outcome, bool levelOne) =>
-        connection.ExecuteScalarAsync<long>($"{Served} SELECT count(*) FROM r WHERE {Matching}", new { job, levelOne, status, flagged, reason, outcome, denials = Denials });
+        connection.ExecuteScalarAsync<long>($"{Served} SELECT count(*) FROM r WHERE {Matching}", new { job, levelOne, status, flagged, reason, outcome, denials = Denied });
 
-    private static readonly string[] Denials = [.. JobLines.Denials];
+    private static readonly string[] Denied = [.. Denials.Reasons];
 
     private const string Matching =
         "(@status::text IS NULL OR r.status = @status) AND (@flagged::boolean IS NULL OR r.flagged = @flagged) AND (@reason::text IS NULL OR r.reason = @reason) AND (@outcome::text IS NULL OR r.outcome = @outcome)";
@@ -627,7 +627,7 @@ public static class JobStore
             SELECT outcome AS Outcome, count(*)::int AS Lines FROM r GROUP BY outcome
             ORDER BY array_position(ARRAY['priced', 'provisional', 'denied', 'noAllowedAmount', 'paidAtCost', 'unavailable'], outcome);
             """,
-            new { job, levelOne, denials = Denials });
+            new { job, levelOne, denials = Denied });
         return new SummaryRows(
             [.. await grid.ReadAsync<StatusCount>()],
             await grid.ReadSingleAsync<int>(),

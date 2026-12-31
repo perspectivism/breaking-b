@@ -252,6 +252,55 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.False(answer.GetProperty("webSearched").GetBoolean());
     }
 
+    // Found with a real model: "2 units come to $0.00 after the edit", with nothing on which edit. The reason comes from the
+    // engine, once, whether the model leaves it out, gives it, or finds no answer at all.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "ENG-10")]
+    public async Task A_line_priced_again_and_denied_says_what_denies_it()
+    {
+        const string Why = "Line 1: Medically unlikely edit: 11 units of E0100 on one line are more than the 10 allowed. Medicare denies every unit on the line";
+
+        var left = await AskAsync(Sentence("11 units come to $0.00 after the edit.", "fact", "W1"));
+        Assert.Equal(2, left.Count);
+        Assert.Equal("11 units come to $0.00 after the edit.", left[0].Text);
+        Assert.StartsWith(Why, left[1].Text, StringComparison.Ordinal);
+        Assert.Contains("why Medicare denies it", Responses.Last(), StringComparison.Ordinal);
+
+        var given = await AskAsync(Sentence("Medicare denies all 11 units: the limit is 10 on one line.", "fact", left[1].Cites));
+        Assert.Equal("Medicare denies all 11 units: the limit is 10 on one line.", Assert.Single(given).Text);
+
+        var none = await AskAsync();
+        Assert.Equal(2, none.Count);
+        Assert.Matches(@"^Line 1: Medicare allows \$[0-9.,]+ as entered and \$0\.00 with the change", none[0].Text);
+        Assert.StartsWith(Why, none[1].Text, StringComparison.Ordinal);
+
+        async Task<List<(string Text, string Cites)>> AskAsync(params object[] says)
+        {
+            Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line = "1", units = "11", modifiers = (string[]?)null, setting = (string?)null, rentalMonth = (int?)null } });
+            Foundry.Answer(new { asksForPrice = true, asksForRule = false, answer = says, noSource = false, priceAgain = (object?)null });
+            var answer = await (await _client.Post(Path, new { question = "how much do 11 units of line 1 cost", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+            Assert.False(answer.GetProperty("noSource").GetBoolean());
+            return [.. answer.GetProperty("answer").EnumerateArray().Select(s => (s.GetProperty("text").GetString()!, s.GetProperty("citations")[0].GetString()!))];
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "ENG-10")]
+    public async Task A_denied_lines_price_says_what_denies_it()
+    {
+        object denied = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, units = 11 };
+        Foundry.Answer(new { asksForPrice = true, asksForRule = false, answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What does Medicare pay for this?", request = new { lines = new[] { denied } } })).JsonAsync();
+
+        var said = answer.GetProperty("answer").EnumerateArray().Select(s => s.GetProperty("text").GetString()!).ToList();
+        Assert.Equal(2, said.Count);
+        Assert.StartsWith("Line 1: Medicare allows $0.00", said[0], StringComparison.Ordinal);
+        Assert.StartsWith("Line 1: Medically unlikely edit: 11 units", said[1], StringComparison.Ordinal);
+    }
+
     // Where Breaking B has the price, it is the answer: a page's amount never takes its place, and nothing is searched for.
     [Theory]
     [InlineData("What does Medicare pay for this?", 3)]

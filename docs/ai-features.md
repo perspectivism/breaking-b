@@ -98,6 +98,7 @@ While AI features are on, **Ask about this price** follows every result, includi
 - a fact without a citation Breaking B sent, any sentence with a dollar amount that neither the engine nor a cited web page gives, or one naming a code Breaking B did not send, is not shown, and web addresses are removed;
 - when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI;
 - where the estimate has the price asked about, that price is the answer, even when the model finds none; a web page's amount is never given for a code the estimate prices;
+- where Medicare denies a line whose amount is given, what denies it, such as the unit limit it is over;
 - a question about every line gets a sentence for each line, and any other at most four;
 - a question about what Medicare covers, allows or requires, such as how often, is answered only from a source that states that rule ([decision 0083](adr/0083-questions-answered-from-amounts-and-rules.md)).
 

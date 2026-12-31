@@ -56,26 +56,6 @@ public static class JobLines
         _ => null,
     };
 
-    /// <summary>Why Medicare's coding edits deny all of an estimate (ENG-10); null where they do not.</summary>
-    public static ReasonBody? Denial(EstimateBody? estimate) =>
-        estimate?.Amounts.GetValueOrDefault("allowed") is { Status: "available", Value: { } allowed } && decimal.Parse(allowed, CultureInfo.InvariantCulture) == 0
-            ? estimate.Facts.Defaults.FirstOrDefault(d => Denials.Contains(d.Reason))
-            : null;
-
-    // The web app names the same ones (results/view.ts, denials).
-    public static readonly IReadOnlySet<string> Denials = new HashSet<string>(StringComparer.Ordinal)
-    {
-        ReasonCodes.AddOnPrimaryDenied,
-        ReasonCodes.ModifierDenied,
-        ReasonCodes.MueDayDenied,
-        ReasonCodes.MueDayDeniedWithClaims,
-        ReasonCodes.MueDaysDenied,
-        ReasonCodes.MueLineDenied,
-        ReasonCodes.PtpDenied,
-        ReasonCodes.PtpDeniedSameModifier,
-        ReasonCodes.PtpDeniedWithoutModifier,
-    };
-
     /// <summary>Reasons that mean a line's code or modifiers are not in the date-effective catalogs, or conflict (EDI-07).</summary>
     public static readonly IReadOnlySet<string> ReviewReasons = new HashSet<string>(StringComparer.Ordinal)
     {

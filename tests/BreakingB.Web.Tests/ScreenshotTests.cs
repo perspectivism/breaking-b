@@ -444,7 +444,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
                 priceAgain = (object?)null,
             });
             await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
-            await Expect(ask.GetByRole(AriaRole.Link, new() { Name = "[1]" })).ToBeVisibleAsync();
+            await Expect(ask.GetByRole(AriaRole.Button, new() { Name = "Source [1]" })).ToBeVisibleAsync();
             return await ask.ScreenshotAsync(Shot());
         }
         finally
