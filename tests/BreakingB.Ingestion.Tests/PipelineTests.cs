@@ -268,7 +268,7 @@ public sealed class PipelineTests : IAsyncLifetime
 
         // The terms are read again, as for a download: changed terms hold it, and it takes no file until they are verified.
         Cms.Page(FakeCms.Terms, "<p>Use of these files needs an agreement.</p>");
-        Assert.StartsWith("It needs an Admin: The terms at", await _bench.ImportAsync(Cy2025, Ambulance("$1,240.00")), StringComparison.Ordinal);
+        Assert.StartsWith("It needs an Admin: The publisher's terms of use,", await _bench.ImportAsync(Cy2025, Ambulance("$1,240.00")), StringComparison.Ordinal);
         Assert.Equal("held terms", await _bench.StatusAsync(Cy2025));
         await Assert.ThrowsAsync<AdminException>(() => _bench.ImportAsync(Cy2025, Ambulance("$1,240.00")));
         Cms.Page(FakeCms.Terms, "<p>CMS.gov is a site of HHS. &nbsp;It is a public domain web site.</p>");

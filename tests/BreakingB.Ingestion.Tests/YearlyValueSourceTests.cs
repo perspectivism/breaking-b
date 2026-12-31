@@ -64,7 +64,7 @@ public sealed class YearlyValueSourceTests
         + $"{string.Concat(Enumerable.Repeat("Synthetic words of a notice, which state no other amount.\n", 200))}The Part B\ndeductible for calendar year {year} is ${amount}.</pre></body></html>";
 
     internal static void ServeTerms(FakeCms cms) =>
-        cms.Whole(Deductible.Terms.Source, $"<html><body><article class=\"clearfix\">Title 17 provides that: {Deductible.Terms.Quote}, but it may hold others.</article></body></html>");
+        cms.Whole(Deductible.Terms.Source, $"<html><body><main>Title 17 provides that: {Deductible.Terms.Quote}, but it may hold others.</main></body></html>");
 
     /// <summary>A row of CMS's list of a year's transmittals.</summary>
     internal static string Row(string number, string issued, string subject, string implemented) =>
@@ -358,6 +358,34 @@ public sealed class YearlyValueSourceTests
         Assert.Equal("Done.", await bench.CommandAsync("roll_back", "Part B deductible 2028"));
         await bench.CheckAsync();
         Assert.Contains("an Admin took the release for 2028 out of use, and no other was found. Until it is loaded, estimates for 2028", Assert.Single(await bench.NoticesAsync()), StringComparison.Ordinal);
+    }
+
+    /// <summary>The Government Publishing Office laid its page out anew: the words on it are what permits the use, not where they stand.</summary>
+    [Fact]
+    [Trait("Req", "ING-20")]
+    public async Task A_new_layout_of_the_terms_page_stops_nothing_while_it_states_the_same()
+    {
+        await using var bench = await Bench.CreateAsync("part-b-deductible");
+        ServeTerms(bench.Cms);
+        bench.Cms.Json(Deductible.LandingPages[0], Search((2027, "2026-23601", "2026-11-19")));
+        bench.Cms.Whole(Text("2026-23601", "2026-11-19"), Notice(2027, "292.00"));
+        await bench.CheckAsync();
+        Assert.Equal(["Part B deductible 2027"], await bench.InUseAsync());
+
+        bench.Cms.Whole(Deductible.Terms.Source, $"<html><body><div class=\"new\"><p>Title 17 provides that:\n {Deductible.Terms.Quote}, but it may hold others.</p></div></body></html>");
+        bench.Time.Advance(TimeSpan.FromDays(1));
+        await bench.CheckAsync();
+        Assert.Empty(await bench.NoticesAsync());
+
+        // Without the words, what is loaded stays in use, and the notice says so.
+        bench.Cms.Whole(Deductible.Terms.Source, "<html><body><main>Ask before you use anything here.</main></body></html>");
+        bench.Time.Advance(TimeSpan.FromDays(1));
+        await bench.CheckAsync();
+        Assert.Equal(
+            "Part B deductible 2027 could not be checked for a correction. The version loaded stays in use, and the next check tries again. "
+            + $"The publisher's terms of use, {Deductible.Terms.Source}, no longer state the permission this version relies on.",
+            Assert.Single(await bench.NoticesAsync()));
+        Assert.Equal(["Part B deductible 2027"], await bench.InUseAsync());
     }
 
     [Theory]

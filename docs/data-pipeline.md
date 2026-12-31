@@ -213,7 +213,7 @@ stateDiagram-v2
 | `layout` | A column is new, missing or unknown | CMS replaces the file, or a newer source definition reads it |
 | `license` | Nobody has accepted the license text CMS shows | An Admin accepts it |
 | `link` | The link has a form Breaking B does not know | A newer definition knows it, or CMS changes the link |
-| `terms` | The terms are unverified or have changed | They are verified again |
+| `terms` | The terms are unverified, or their page no longer states the words that permit the use; a new layout alone does not matter | They are verified again |
 | `validation` | A [check](#checks) failed | An Admin approves, or what it was compared with changes and it passes |
 
 An approval covers the file reviewed and the failed checks shown. If the release has changed since, or any check then fails in another way, it is held again.

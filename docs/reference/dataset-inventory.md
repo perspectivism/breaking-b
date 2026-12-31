@@ -1089,9 +1089,9 @@ Medicare Part B deductible.
 | Listed on | <https://www.federalregister.gov/api/v1/documents.json?per_page=20&order=newest&conditions%5Bterm%5D=%22Part%20B%22%20%22actuarial%20rates%22%20%22annual%20deductible%22&conditions%5Bagencies%5D%5B%5D=centers-for-medicare-medicaid-services&conditions%5Btype%5D%5B%5D=NOTICE&fields%5B%5D=title&fields%5B%5D=publication_date&fields%5B%5D=html_url&fields%5B%5D=pdf_url> |
 | Link text | `Medicare Program; Medicare Part B Monthly Actuarial Rates, Premium Rates?, and Annual Deductible Beginning January 1, (?<year>20(2[5-9]\|[3-9]\d))(; Correction)?` |
 | File | one web page, not a ZIP archive |
-| Terms | [Read 2026-12-29](https://www.govinfo.gov/about/policies). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Terms | [Read 2026-12-31](https://www.govinfo.gov/about/policies). May retrieve: yes; store: yes; use: yes; serve the file: yes |
 | Current Procedural Terminology content | no |
-| Definition | version 1 |
+| Definition | version 2 |
 
 `.+\.htm`, a document, read by its sentences, fills `ref.yearly_value`. Service dates: the calendar year its link names.
 

@@ -705,7 +705,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         catch (Exception e) when (e is DownloadException or HoldException)
         {
             // Nothing is wrong with the release already retrieved. The next check looks again.
-            await store.NoticePageAsync(active.Definition.Dataset, $"{release.Name} cannot be checked for corrections: {e.Message}");
+            await store.NoticePageAsync(active.Definition.Dataset, $"{release.Name} could not be checked for a correction. The version loaded stays in use, and the next check tries again. {e.Message}");
             return null;
         }
 

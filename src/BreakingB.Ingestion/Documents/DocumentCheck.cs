@@ -131,8 +131,8 @@ internal sealed class DocumentCheck(Downloader downloader, FileArchive archive, 
     {
         if (!_termsRead)
         {
-            var page = list.Terms.Permits ? PageText.Main(await downloader.ReadPageAsync(new Uri(list.Terms.Source), cancellationToken), list.Terms.Part) : null;
-            _termsProblem = page?.Contains(PageText.Clean(list.Terms.Quote), StringComparison.OrdinalIgnoreCase) == true
+            var page = list.Terms.Permits ? PageText.Stating(await downloader.ReadPageAsync(new Uri(list.Terms.Source), cancellationToken), list.Terms.Part, list.Terms.Quote) : null;
+            _termsProblem = page is not null
                 ? null
                 : $"the terms at {list.Terms.Source} are not verified, or have changed.";
             _termsRead = true;

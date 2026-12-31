@@ -27,6 +27,17 @@ public static class PageText
         return Clean(main.TextContent);
     }
 
+    /// <summary>
+    /// The page's main text, or all of it when its layout changed but it still states the words relied on: those words
+    /// permit the use, wherever the page has them. Null when neither is there.
+    /// </summary>
+    public static string? Stating(string html, string part, string quote) =>
+        Main(html, part) is { } main && States(main, quote) ? main
+        : Main(html, "body") is { } all && States(all, quote) ? all
+        : null;
+
+    public static bool States(string text, string quote) => text.Contains(Clean(quote), StringComparison.OrdinalIgnoreCase);
+
     public static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     internal static string Clean(string text) =>

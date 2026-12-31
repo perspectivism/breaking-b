@@ -341,10 +341,11 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         string? terms = null;
         if (fetching || readTerms)
         {
-            terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken, definition.Terms.Part);
-            if (!terms.Contains(PageText.Clean(definition.Terms.Quote), StringComparison.OrdinalIgnoreCase))
+            // Terms an Admin accepts are kept word for word, so only the part that holds them will do.
+            terms = await ReadTermsAsync(definition.Terms.Source, HeldReason.Terms, cancellationToken, definition.Terms.Part, definition.Terms.License ? null : definition.Terms.Quote);
+            if (!PageText.States(terms, definition.Terms.Quote))
             {
-                throw new HoldException(ReleaseStatus.Discovered, HeldReason.Terms, $"The terms at {definition.Terms.Source} have changed.");
+                throw new HoldException(ReleaseStatus.Discovered, HeldReason.Terms, NotStated(definition.Terms.Source));
             }
 
             // Terms that are a license are kept as read, for an Admin to accept on the license checklist (CPT-12).
@@ -443,7 +444,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
                     && await store.IsAcceptedAsync(last, definition.Dataset);
             }
 
-            if (!terms.Contains(PageText.Clean(definition.Terms.Quote), StringComparison.OrdinalIgnoreCase))
+            if (!PageText.States(terms, definition.Terms.Quote))
             {
                 return false;
             }
@@ -487,12 +488,16 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         }
     }
 
-    private async Task<string> ReadTermsAsync(string address, string reason, CancellationToken cancellationToken, string part = "main")
+    private static string NotStated(string address) => $"The publisher's terms of use, {address}, no longer state the permission this version relies on.";
+
+    /// <param name="quote">The words relied on, which count wherever the page has them; null where its main part is kept as read.</param>
+    private async Task<string> ReadTermsAsync(string address, string reason, CancellationToken cancellationToken, string part = "main", string? quote = null)
     {
         try
         {
-            return PageText.Main(await downloader.ReadPageAsync(new Uri(address), cancellationToken), part)
-                ?? throw new HoldException(ReleaseStatus.Discovered, reason, $"{address} is not as expected.");
+            var page = await downloader.ReadPageAsync(new Uri(address), cancellationToken);
+            return (quote is null ? PageText.Main(page, part) : PageText.Stating(page, part, quote))
+                ?? throw new HoldException(ReleaseStatus.Discovered, reason, quote is null ? $"The page {address} has a layout this version does not read." : NotStated(address));
         }
         catch (DownloadException e)
         {

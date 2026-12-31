@@ -67,7 +67,7 @@ CMS's Restructured BETOS Classification System on `data.cms.gov`, which [search]
 
 The Census Bureau's ZIP Code Tabulation Area (ZCTA) to county relationship file ([decision 0041](adr/0041-zip-code-areas.md)) rests on its [open government](https://www.census.gov/about/policies/open-gov.html) page, read 2026-12-12: "The U.S. Census Bureau publishes its data as open data, meaning it is freely available for use and re-use by the public." Works of the United States government have no copyright (17 U.S.C. 105).
 
-The notice of the Part B deductible is a Federal Register document, read from the Government Publishing Office's site ([decision 0078](adr/0078-yearly-values-from-documents.md)). Its [policies](https://www.govinfo.gov/about/policies), read 2026-12-29, quote the law: "Copyright protection under this title is not available for any work of the United States Government" (17 U.S.C. 105).
+The notice of the Part B deductible is a Federal Register document, read from the Government Publishing Office's site ([decision 0078](adr/0078-yearly-values-from-documents.md)). Its [policies](https://www.govinfo.gov/about/policies), read 2026-12-31, quote the law: "Copyright protection under this title is not available for any work of the United States Government" (17 U.S.C. 105).
 
 ## License pages
 
