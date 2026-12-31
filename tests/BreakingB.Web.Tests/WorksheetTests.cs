@@ -1462,6 +1462,9 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             var estimate = page.Locator("app-estimate-set");
             await Expect(estimate).ToContainTextAsync("Paid at cost");
             await estimate.GetByRole(AriaRole.Group, new() { NameRegex = new("qualifying participant") }).GetByText("No", new() { Exact = true }).ClickAsync();
+
+            // The fields are locked while the answer is priced, from the next time the page is drawn: a change made before that is dropped.
+            await Expect(page.Locator("app-price-panel")).Not.ToContainTextAsync("Which one applies");
             await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("Met");
             await page.Locator("#price").ClickAsync();
             await Expect(estimate).ToContainTextAsync("$40.57");
