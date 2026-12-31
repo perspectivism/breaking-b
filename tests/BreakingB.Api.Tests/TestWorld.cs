@@ -648,4 +648,47 @@ public static class TestWorld
     };
 
     private static FileRow Row(string table, int number) => new(new SourceFile(Guid.Empty, table, $"{table}.txt"), number);
+
+    /// <summary>A second physician service, paid with the first only where a modifier bypasses a coding edit.</summary>
+    public const string SecondService = "G0109";
+
+    /// <summary>Two physician services of a procedure-to-procedure edit that a modifier bypasses.</summary>
+    public static Snapshot WithPair()
+    {
+        var row = new FileRow(new SourceFile(Guid.Empty, "hcpcs_code", "hcpcs_code.txt"), 1);
+        CodeEntry Code(string code, string? pricing = null) => new() { Code = code, Pricing = pricing, Added = DateOnly.MinValue, Row = row };
+        var rate = new PhysicianRate
+        {
+            Status = "A",
+            Work = 1,
+            PeNonfacility = 1,
+            NonfacilityNa = false,
+            PeFacility = 0.5m,
+            FacilityNa = false,
+            Malpractice = 0,
+            Pctc = "0",
+            GlobalDays = "XXX",
+            MultipleProcedure = "0",
+            Bilateral = "0",
+            Assistant = "9",
+            CoSurgeons = "9",
+            Team = "9",
+            ImagingFamily = "99",
+            ConversionFactor = 30,
+            Opps = new OppsValues(0, 0, 0),
+            Row = new FileRow(new SourceFile(Guid.Empty, "rate_pfs", "rate_pfs.txt"), 1),
+        };
+        var always = ForQualifyingStatus.Codes.Releases[0].Serves[0];
+        return ForQualifyingStatus with
+        {
+            Codes = new("hcpcs", "Synthetic hcpcs data", [new(Guid.Empty, "Synthetic release", [always], new CodeSet(
+                [Code(PhysicianService, "11"), Code(SecondService, "11")], [Code("XU")]))]),
+            Physician = new("physician-fee-schedule", "Synthetic physician data", [new(Guid.Empty, "Synthetic release", [always], new PhysicianRelease(
+                [(PhysicianService, string.Empty, rate), (SecondService, string.Empty, rate)],
+                [],
+                [("0", "0", new Gpci(1, 1, 1, new FileRow(new SourceFile(Guid.Empty, "pfs_gpci", "pfs_gpci.txt"), 1)))]))]),
+            PractitionerPairs = new("ncci-ptp-practitioner", "Synthetic ncci-ptp-practitioner data", [new(Guid.Empty, "Synthetic release", [always],
+                new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", "edit_ptp.txt"), [(PhysicianService, SecondService, On("2026-01-01"), null, '1', "Synthetic rationale", 1)], false))]),
+        };
+    }
 }

@@ -8451,6 +8451,15 @@
             "description": "The most output tokens one AI request may use, a model\u0027s reasoning included, from 100 to 100,000 (ADM-11).",
             "format": "int32"
           },
+          "dailyAnswers": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "AI requests a day for everything except web lookups and search by meaning, across every user and client, from 1 to 100,000. One question or explanation takes one to three. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.",
+            "format": "int32"
+          },
           "batchRequests": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [

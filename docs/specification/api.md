@@ -309,7 +309,7 @@ Admin endpoints follow the screens in [User interface](user-interface.md#adminis
 
 AI being unavailable never fails pricing; `/questions` and `/lookups` return `503` with a reason.
 
-The [Idempotency-Key](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) header follows the Internet Engineering Task Force draft (draft -09, 2026-11-21, active when B6 checked it). The OpenAPI document is committed under `docs/reference/` and served by every instance, without sign-in, at `/openapi/v1.json`. Breaking changes need a new version, announced by the `Deprecation` and `Sunset` headers.
+The [Idempotency-Key](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) header follows the Internet Engineering Task Force draft (draft -09, 2026-11-21, active when B6 checked it). The OpenAPI document is committed under `docs/reference/` and served by every instance, with the sign-in the API needs, at `/openapi/v1.json`. Breaking changes need a new version, announced by the `Deprecation` and `Sunset` headers.
 
 ## Batch jobs
 

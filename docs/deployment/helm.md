@@ -27,7 +27,7 @@ Abbreviations: artificial intelligence (AI).
 | `restore`: preparation after a database restore | Job before an upgrade, only with `restore.prepare` ([restore runbook](../runbooks/restore.md)) |
 | Archive of downloaded files | PersistentVolumeClaim, or an Azure Blob container |
 | Prometheus, kube-state-metrics, Grafana with Breaking B's dashboards | Deployments with their storage and access rules |
-| Gateway API routes (`/`, `/api`, `/mcp`, `/openapi`, `/grafana`, the MCP metadata address) | Gateway and HTTPRoutes, with `gateway.enabled` |
+| Gateway API routes (`/`, `/api`, `/mcp`, `/openapi`, the MCP metadata address; Grafana at a host name of its own, `grafana.hostname`) | Gateway and HTTPRoutes, with `gateway.enabled` |
 | A network policy per part | NetworkPolicies: each pod may make and take only the connections in the [deployment design](../specification/deployment.md#network-paths); the `migrate` and `restore` policies are hooks, so they exist before those Jobs run |
 
 Every pod meets the Restricted Pod Security Standard: no root, no privilege escalation, all capabilities dropped, the runtime's default seccomp profile and a read-only root file system.
@@ -107,13 +107,24 @@ Every pod meets the Restricted Pod Security Standard: no root, no privilege esca
 | `api`, `worker`, `ingest`, `migrate` | Replicas, autoscaling, schedules and resources; `ingest.suspend` stops every ingest schedule |
 | `keda`, `archive`, `gateway` | Autoscaling, the archive's storage and access mode, and the Gateway API listener with its certificate |
 | `networkPolicy` | Where the database, Domain Name System (DNS), API server, kubelets and an ingress controller of your own are |
-| `prometheus`, `kubeStateMetrics`, `grafana` | Monitoring; Grafana sign-in through Entra |
+| `prometheus`, `kubeStateMetrics`, `grafana` | Monitoring; Grafana's sign-in through Entra, with its host name and client ID ([below](#grafana)) |
 
 The size presets keep each preset's database connections within the budget in the [database design](../specification/database.md#connections) (SCL-12); `make lint` checks them.
 
 ## What you get
 
-The addresses under `publicUrl` that [Deploy to Azure](azure.md#what-you-get) lists, once your gateway or ingress sends them to the `breaking-b-api` and `breaking-b-grafana` Services.
+The addresses under `publicUrl` that [Deploy to Azure](azure.md#what-you-get) lists, once your gateway or ingress sends them to the `breaking-b-api` Service, and Grafana's host name to `breaking-b-grafana`.
+
+### Grafana
+
+With `signIn.mode: Entra`, Grafana needs an address and an Entra app registration of its own, apart from Breaking B's ([ADR 0087](../adr/0087-less-trust-on-azure.md)). Set `grafana.hostname` and `grafana.clientId`. The registration needs:
+
+- the redirect address `https://<grafana.hostname>/login/azuread`, of the **Web** kind;
+- one app role for users with the value `Viewer`, given to the people who may look;
+- a federated credential for the service account `<release name>-grafana` in the release's namespace, in place of a client secret;
+- **Assignment required** on its enterprise application, and consent to `openid`, `profile` and `email`.
+
+The gateway's certificate must be for this name too. `grafana.enabled: false` leaves it out.
 
 ## Remove it
 

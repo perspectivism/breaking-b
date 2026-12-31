@@ -2490,7 +2490,7 @@ Response `200`:
   "searchedFor": null,
   "priceAgain": null,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "question-9"
+  "promptVersion": "question-10"
 }
 ```
 
@@ -3359,6 +3359,7 @@ Response `200`:
     "webLookupTerms": null,
     "lookupOn": false,
     "maxOutputTokens": 16000,
+    "dailyAnswers": 1000,
     "batchRequests": 20,
     "dailyRequests": 300,
     "batchSearches": 60,
@@ -3613,6 +3614,7 @@ Response `200`:
       "webLookupTerms": null,
       "lookupOn": false,
       "maxOutputTokens": 16000,
+      "dailyAnswers": 1000,
       "batchRequests": 20,
       "dailyRequests": 300,
       "batchSearches": 60,
@@ -3705,6 +3707,7 @@ Response `200`:
       "webLookupTerms": null,
       "lookupOn": false,
       "maxOutputTokens": 16000,
+      "dailyAnswers": 1000,
       "batchRequests": 20,
       "dailyRequests": 300,
       "batchSearches": 60,
@@ -3783,6 +3786,7 @@ Response `200`:
       "webLookupTerms": null,
       "lookupOn": false,
       "maxOutputTokens": 16000,
+      "dailyAnswers": 1000,
       "batchRequests": 20,
       "dailyRequests": 300,
       "batchSearches": 60,
@@ -3850,6 +3854,7 @@ Apply settings from an exported file (ADM-01)
       "webLookupTerms": null,
       "lookupOn": false,
       "maxOutputTokens": 16000,
+      "dailyAnswers": 1000,
       "batchRequests": 20,
       "dailyRequests": 300,
       "batchSearches": 60,
@@ -6771,6 +6776,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `webLookupTerms` | string |  | The web lookup terms the Admin was shown when turning web lookup on: send the id from webLookupTerms in the settings. Web lookup stays off when the search backend's terms change until an Admin confirms the new ones. |
 | `lookupOn` | boolean |  |  |
 | `maxOutputTokens` | integer |  | The most output tokens one AI request may use, a model's reasoning included, from 100 to 100,000 (ADM-11). |
+| `dailyAnswers` | integer |  | AI requests a day for everything except web lookups and search by meaning, across every user and client, from 1 to 100,000. One question or explanation takes one to three. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it. |
 | `batchRequests` | integer |  | Web lookup requests one batch may send, from 1 to 500. |
 | `dailyRequests` | integer |  | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
 | `batchSearches` | integer |  | Billable searches after which a batch starts no more requests, when the search backend reports them, from 1 to 1,500. Soft: requests already sent can pass it. |

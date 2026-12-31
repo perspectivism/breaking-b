@@ -8,8 +8,8 @@
 # Every identifier, name, address and answer here is SYNTHETIC.
 #
 # Usage: scripts/test-deploy.sh [PART]
-#   PART  one of preflight, settings, assets, teardown, ownership, connect; without
-#         one, every part runs, at the same time
+#   PART  one of preflight, names, settings, assets, teardown, ownership,
+#         connect; without one, every part runs, at the same time
 # BB_TEST_BASH=PATH runs the scripts under test with that bash instead,
 # such as Homebrew's on macOS.
 # Exit 1 when a test fails.
@@ -31,7 +31,7 @@ if [[ -z $PART ]]; then
   tree() { local child; echo "$1"; for child in $(pgrep -P "$1" || true); do tree "$child"; done; }
   stop_tree() { local all; mapfile -t all < <(tree "$1"); kill "${all[@]}" 2>/dev/null || true; }
   failed=0 pids=() watchers=()
-  parts=(preflight settings assets teardown ownership connect)
+  parts=(preflight names settings assets teardown ownership connect)
   for each in "${parts[@]}"; do
     BB_TEST_CURRENT=$logs/$each.current "$BASH" "${BASH_SOURCE[0]}" "$each" >"$logs/$each" 2>&1 &
     pid=$!
@@ -53,7 +53,7 @@ if [[ -z $PART ]]; then
   done
   exit "$failed"
 fi
-[[ $PART =~ ^(preflight|settings|assets|teardown|ownership|connect)$ ]] || { echo "No part $PART." >&2; exit 2; }
+[[ $PART =~ ^(preflight|names|settings|assets|teardown|ownership|connect)$ ]] || { echo "No part $PART." >&2; exit 2; }
 part() { [[ $PART == "$1" ]]; }
 DEPLOY=$ROOT/deploy/scripts/deploy.sh
 TEARDOWN=$ROOT/deploy/scripts/teardown.sh
@@ -145,12 +145,16 @@ case "$*" in
     jq --arg s "$scope" '.[$s] // empty' "$FAKE/scoped-permissions.json" 2>/dev/null | grep . || cat "$FAKE/permissions.json" ;;
   *"/oauth2PermissionGrants"*) [[ ! -f $FAKE/graph-down ]] || exit 1; cat "$FAKE/consent.json" ;;
   *"/servicePrincipals/api-principal/appRoleAssignments"*) [[ ! -f $FAKE/graph-down ]] || exit 1; cat "$FAKE/graph-roles.json" ;;
-  "identity show "*) echo '"gateway-principal"' ;;
-  "rest --method get --url https://management.azure.com/"*"/dnszones/"*"/roleAssignments?"*"principalId%20eq%20'gateway-principal' -o json")
-    [[ ! -f $FAKE/zone-roles-denied ]] || denied
-    zone=${args#*https://management.azure.com}; zone=${zone%%/providers/Microsoft.Authorization*}
-    jq --arg z "$zone" --rawfile gone <(cat "$FAKE/roles-deleted" 2>/dev/null) '{value: [.[] | select((ascii_downcase | startswith($z + "/")) and (. as $r | $gone | split("\n") | index($r) | not))
-      | {id: ., properties: {scope: split("/providers/Microsoft.Authorization/")[0], roleDefinitionId: ("/providers/Microsoft.Authorization/roleDefinitions/" + (if endswith("/reader") then "acdd72a7-3385-48ef-bd42-f606fba81ae7" else "befefa01-2a29-4197-83a8-272ff33ce314" end))}}]}' "$FAKE/zone-roles.json" ;;
+  "rest --method "*"/dnszones/"*"/A/"*) name=${args#*/A/}; name=${name%%\?*}
+    [[ ! -f $FAKE/zone-denied ]] || denied
+    if [[ $3 == get ]]; then
+      jq -e --arg n "$name" 'first(.[] | select(.name == $n and (.type | endswith("/A"))) | {properties: {metadata, ARecords: [(.ips // [])[] | {ipv4Address: .}]}})' "$FAKE/records.json" 2>/dev/null || missing
+    else
+      body=${args##*--body }; body=${body%% -o none}
+      [[ -f $FAKE/records.json ]] || echo '[]' >"$FAKE/records.json"
+      jq -c --arg n "$name" --argjson b "$body" 'map(select((.name == $n and (.type | endswith("/A"))) | not))
+        + [{name: $n, type: "Microsoft.Network/dnszones/A", ips: [$b.properties.ARecords[].ipv4Address], metadata: $b.properties.metadata}]' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json"
+    fi ;;
   *"memberOf/microsoft.graph.directoryRole"*) cat "$FAKE/roles.json" ;;
   *"authorizationPolicy"*) echo true ;;
   *"/v1.0/organization?"*) cat "$FAKE/domains.json" 2>/dev/null || exit 1 ;;
@@ -203,7 +207,7 @@ case "$*" in
   "deployment group show "*"--query {outputs: properties.outputs, parameters: properties.parameters} -o json")
     jq --slurpfile p "$FAKE/params.json" '{outputs: ., parameters: $p[0].parameters}' "$FAKE/deployed" ;;
   "deployment group show "*"--query properties.outputs.owned.value.directoryObjects -o json") jq .owned.value.directoryObjects "$FAKE/deployed" ;;
-  "deployment group list "*) echo '[]' ;;
+  "deployment group list "*) cat "$FAKE/deployments.json" 2>/dev/null || echo '[]' ;;
   "deployment group show "*"--query properties.outputs -o json") cat "$FAKE/deployed" 2>/dev/null || exit 3 ;;
   "deployment group show "*"--query properties.provisioningState -o tsv") cat "$FAKE/deployment-state" 2>/dev/null || echo Failed ;;
   "deployment group show "*"--query properties.parameters -o json") jq .parameters "$FAKE/params.json" ;;
@@ -213,7 +217,7 @@ case "$*" in
   "aks show "*"provisioningState"*) echo Succeeded ;;
   "aks show "*"agentPoolProfiles[].{name: name, vmSize: vmSize, count: count}"*)
     cat "$FAKE/pools.json" 2>/dev/null ||
-      echo '[{"name": "system", "vmSize": "Standard_Synthetic4", "count": 2}, {"name": "user", "vmSize": "Standard_Synthetic2", "count": 1}]' ;;
+      jq -c '[{name: "system", vmSize: "Standard_Synthetic4", count: 2}, {name: "user", vmSize: (if .parameters.size.value | IN("standard", "large") then "Standard_Synthetic4" else "Standard_Synthetic2" end), count: 1}]' "$FAKE/params.json" ;;
   "aks update "*) value=${args##*--api-server-authorized-ip-ranges }; value=${value%% *}
     jq -Rc 'split(",")' <<<"$value" >"$FAKE/ranges.json"; echo "$value" >>"$FAKE/range-history"
     if [[ -f $FAKE/update-fails-once ]]; then rm "$FAKE/update-fails-once"; exit 1; fi ;;
@@ -304,7 +308,6 @@ world() {
   echo '[]' >"$FAKE/assigned.json"
   echo '{"value": [{"consentType": "AllPrincipals", "scope": "app.access"}, {"consentType": "AllPrincipals", "scope": "email offline_access openid profile"}]}' >"$FAKE/consent.json"
   echo '{"value": [{"appRoleId": "9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30"}]}' >"$FAKE/graph-roles.json"
-  echo '[]' >"$FAKE/zone-roles.json"
   jq -n --arg a "$ALICE" '[{objectId: $a, name: "alice@example.com", displayName: "Alice Synthetic"}]' >"$FAKE/users.json"
   jq -n --arg t "$TEAM" --arg t1 "$TWIN1" --arg t2 "$TWIN2" \
     '[{objectId: $t, name: "Synthetic team"}, {objectId: $t1, name: "Synthetic twins"}, {objectId: $t2, name: "Synthetic twins"}]' >"$FAKE/groups.json"
@@ -315,8 +318,8 @@ world() {
     size: {value: "small"}, clusterName: {value: "aks-synthetic"}, nodeResourceGroup: {value: "rg-synthetic-nodes"},
     keyVault: {value: "kv-synthetic"}, mcpClientId: {value: "mcp-client-synthetic"}, databaseHost: {value: "psql-synthetic.postgres.database.azure.com"}, databaseName: {value: "breakingb"},
     attention: {value: []}, identities: {value: [{unit: "api", principalId: "api-principal"}, {unit: "gateway", principalId: "gateway-principal"}]}, appRoles: {value: {principalId: "sp-synthetic", Admin: "role-admin", User: "role-user"}},
-    urls: {value: {app: "https://bb.example.com/", apiDocs: "https://bb.example.com/openapi", mcp: "https://bb.example.com/mcp",
-      grafana: "https://bb.example.com/grafana/", health: "https://bb.example.com/health/ready"}},
+    grafanaPrincipalId: {value: "sp-grafana"},
+    urls: {value: {app: "https://bb.example.com/", api: "https://bb.example.com/api/v1", mcp: "https://bb.example.com/mcp", grafana: "https://bb-grafana.example.com/"}},
     owned: {value: {resources: [($rg + "/providers/Microsoft.ContainerService/managedClusters/aks-synthetic"),
       ($rg + "/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-synthetic")], directoryObjects: [],
       roleAssignments: ["/subscriptions/synthetic-dns/providers/Microsoft.Authorization/roleAssignments/dns"]}}}' >"$FAKE/outputs.json"
@@ -394,8 +397,9 @@ t1() {
     for section in "1. Addresses" "2. Sign-in" "3. First data load" "4. Next step" "5. Deployment" "6. Cost and control" "7. Database access" "8. Needs attention"; do
       grep -q "^$section" "$FAKE/out" || return 1
     done &&
-    grep -q "point bb.example.com to 203.0.113.10" "$FAKE/out" &&
-    grep -q "Import the certificate" "$FAKE/out" &&
+    grep -q "point bb.example.com and bb-grafana.example.com to 203.0.113.10 (an A record each)" "$FAKE/out" &&
+    grep -q "Import the certificate for bb.example.com and bb-grafana.example.com" "$FAKE/out" &&
+    grep -q "^   API: .*https://bb.example.com/api/v1 (how to use it: Administration > Status" "$FAKE/out" && ! grep -qi "openapi\|health/ready" "$FAKE/out" &&
     grep -q "^3. First data load" "$FAKE/breaking-b-breakingbsyn.txt"
 }
 check "--yes deploys with defaults: tags the new group, makes the deployer Admin, prints and saves every summary section (DEP-06, DS-01, DS-04)" t1
@@ -420,8 +424,8 @@ world
 t2() {
   printf 'BREAKINGB_SIZE=large\nBREAKINGB_LOCATION=eastus2\n' >"$CONFIG"
   BREAKINGB_SIZE=standard deploy --yes --name breakingbsyn && [[ $(param size) == '"standard"' ]] || return 1
-  BREAKINGB_SIZE=standard deploy --yes --name breakingbsyn --size small && [[ $(param size) == '"small"' ]] || return 1
-  deploy --yes --name breakingbsyn && [[ $(param size) == '"large"' ]]
+  BREAKINGB_SIZE=standard deploy --yes --name breakingbsyo --size small && [[ $(param size) == '"small"' ]] || return 1
+  deploy --yes --name breakingbsyp && [[ $(param size) == '"large"' ]]
 }
 check "flags win over environment variables, which win over the config file (DEP-03, DS-03)" t2
 
@@ -469,9 +473,9 @@ check "a region where the subscription may not create the database, or not a zon
 world
 t5d() {
   deploy --yes --name breakingbsyn --size standard && [[ $(param databaseStorageGiB) == 0 ]] && grep -q "PostgreSQL 18 Standard_SyntheticDb, 64 GiB" "$FAKE/out" || return 1
-  echo '{"gib": 128, "ha": "Disabled"}' >"$FAKE/server.json"
-  deploy --yes --name breakingbsyn --size small && [[ $(param databaseStorageGiB) == 128 ]] &&
-    grep -q "128 GiB (its disk now; Azure cannot make it smaller)" "$FAKE/out" || return 1
+  echo '{"gib": 256, "ha": "Disabled"}' >"$FAKE/server.json"
+  deploy --yes --name breakingbsyn --size large && [[ $(param databaseStorageGiB) == 256 ]] &&
+    grep -q "256 GiB (its disk now; Azure cannot make it smaller)" "$FAKE/out" || return 1
   touch "$FAKE/server-denied"
   ! deploy --yes --name breakingbsyn && [[ $(grep -c "^deployment group create " "$FAKE/az.log") == 2 ]] && grep -q "Could not read the database server psql-breakingbsyn; nothing was changed" "$FAKE/out"
 }
@@ -655,11 +659,11 @@ t13e() {
 check "someone who may not create budgets on the subscription still deploys, and is told that the alert misses the nodes (INF-01, DEP-04)" t13e
 
 world
-jq -n --arg g /subscriptions/synthetic-dns/resourceGroups/rg-dns '{($g): {value: [{actions: ["Microsoft.Network/*"], notActions: []}]}}' >"$FAKE/scoped-permissions.json"
+jq -n --arg z "$zone" '{($z): {value: [{actions: ["*/read"], notActions: []}]}}' >"$FAKE/scoped-permissions.json"
 t13f() {
-  ! deploy --yes --name breakingbsyn --dns-zone "$zone" && [[ $(created) == 0 ]] && grep -q "You may not create deployments in the DNS zone's resource group, rg-dns" "$FAKE/out"
+  ! deploy --yes --name breakingbsyn --dns-zone "$zone" && [[ $(created) == 0 ]] && grep -q "You may not write records in the DNS zone example.com" "$FAKE/out"
 }
-check "a DNS zone in a resource group where the deployer may not deploy stops the run before anything is created (DEP-04)" t13f
+check "a DNS zone the deployer may not write in stops the run before anything is created (DEP-04)" t13f
 
 # The tool checks and the shell check, from the library alone: a PATH with
 # only what bb_system needs, so every tool asked for is missing.
@@ -808,6 +812,80 @@ t45() {
 check "finishing a run while Azure is still deploying, before its cluster exists, says to wait, not to deploy again; an unreadable certificate stops it at once (DEP-05)" t45
 
 fi
+if part names; then
+
+world
+t13g() {
+  deploy --yes --name breakingbsyn --dns-zone "$zone" && ! grep -q "roleAssignments" <(grep dnszones "$FAKE/az.log") &&
+    jq -e 'map({name, ips, metadata}) == [("bb", "bb-grafana") | {name: ., ips: ["203.0.113.10"], metadata: {breakingbdeployment: "breakingbsyn"}}]' "$FAKE/records.json" >/dev/null &&
+    ! grep -qE "A record|At your DNS provider" <(sed -n '/^8. Needs attention/,$p' "$FAKE/out") || return 1
+  # The gateway's address changed: its own record follows; one that points elsewhere and is not its own stays.
+  jq 'map(if .name == "bb" then .ips = ["198.51.100.5"] else {name, type, ips: ["198.51.100.6"]} end)' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json"
+  deploy --yes --name breakingbsyn && jq -e '(map({(.name): .ips[0]}) | add) == {bb: "203.0.113.10", "bb-grafana": "198.51.100.6"}' "$FAKE/records.json" >/dev/null &&
+    grep -q "The A record for bb-grafana.example.com in the DNS zone example.com holds 198.51.100.6, which this deployment did not write" "$FAKE/out"
+}
+check "with a DNS zone, deploy.sh writes both names' records itself, gives nothing access to the zone, and leaves another's record alone (ADR 0087, SEC-04)" t13g
+
+world
+t13h() {
+  deploy --yes --name breakingbsyn && [[ $(param grafanaHostname) == '"bb-grafana.example.com"' ]] || return 1
+  deploy --yes --name breakingbsyn --grafana-hostname none && [[ $(param grafanaHostname) == '""' ]] || return 1
+  # An update keeps the choice.
+  deploy --yes --name breakingbsyn && [[ $(param grafanaHostname) == '""' ]] || return 1
+  deploy --yes --name breakingbsyn --grafana-hostname Dash.example.com && [[ $(param grafanaHostname) == '"dash.example.com"' ]] || return 1
+  ! deploy --yes --name breakingbsyn --grafana-hostname bb.example.com && grep -q "Grafana needs an address of its own" "$FAKE/out" || return 1
+  # A name with no room beside it.
+  world
+  deploy --yes --name breakingbsyn --hostname example.co.uk && [[ $(param grafanaHostname) == '"grafana.example.co.uk"' ]]
+}
+check "Grafana gets a name of its own beside the app's, another, or none, and an update keeps it (ADR 0087, OBS-04)" t13h
+
+world
+t13i() {
+  deploy --yes --name breakingbsyn && [[ $(param systemNodeCount) == 0 && $(param userNodeCount) == 0 ]] || return 1
+  echo '[{"name": "system", "vmSize": "Standard_Synthetic4", "count": 3}, {"name": "user", "vmSize": "Standard_Synthetic2", "count": 2}]' >"$FAKE/pools.json"
+  deploy --yes --name breakingbsyn && [[ $(param systemNodeCount) == 3 && $(param userNodeCount) == 2 ]] || return 1
+  : >"$FAKE/az.log"
+  ! deploy --yes --name breakingbsyn --size standard && [[ $(created) == 0 ]] &&
+    grep -q "The app's nodes are Standard_Synthetic2, and the standard size needs Standard_Synthetic4.*Use --size small, or tear" "$FAKE/out"
+}
+check "an update keeps each pool's nodes, and a size whose nodes Azure cannot change to stops it (DEP-04, INF-05)" t13i
+
+world
+t13j() {
+  deploy --yes --name breakingbone --deployment-id first-one || return 1
+  jq -s '[.[0] | {properties: {timestamp: "2026-01-01", parameters: .parameters}}]' "$FAKE/params.json" >"$FAKE/deployments.json"
+  # Without --name, the one there is updated, under its own ID.
+  deploy --yes && [[ $(param name) == '"breakingbone"' && $(param deploymentId) == '"first-one"' ]] || return 1
+  deploy --yes --name breakingbtwo && [[ $(param deploymentId) == '"breakingbtwo"' ]] || return 1
+  jq --slurpfile p "$FAKE/params.json" '. + [{properties: {timestamp: "2026-01-02", parameters: $p[0].parameters}}]' "$FAKE/deployments.json" >"$FAKE/d" && mv "$FAKE/d" "$FAKE/deployments.json"
+  : >"$FAKE/az.log"
+  ! deploy --yes && [[ $(created) == 0 ]] && grep -q "rg-synthetic holds several deployments: breakingbtwo, breakingbone. Say which one" "$FAKE/out"
+}
+check "run again without --name, deploy.sh updates the deployment already there instead of making a second (DEP-02, INF-02)" t13j
+
+world
+t13k() {
+  command -v openssl >/dev/null || return 0
+  local names=$1; shift
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=synthetic -addext "subjectAltName=$names" -keyout "$FAKE/k" -out "$FAKE/c" 2>/dev/null
+  cat "$FAKE/c" "$FAKE/k" >"$FAKE/cert.pem"
+  openssl pkcs12 -export -in "$FAKE/c" -inkey "$FAKE/k" -passout pass: -out "$FAKE/cert.pfx" 2>/dev/null
+  : >"$FAKE/az.log"
+  deploy --yes --name breakingbsyn --certificate-file "$FAKE/cert.$KIND" "$@"
+}
+t13l() {
+  for KIND in pem pfx; do
+    world
+    t13k "DNS:example.com, DNS:*.example.com" || return 1
+    ! t13k "DNS:bb.example.com" && [[ $(created) == 0 ]] && grep -q "is for bb.example.com, not for bb-grafana.example.com. Grafana has an address of its own" "$FAKE/out" || return 1
+    ! t13k "DNS:*.other.example" && [[ $(created) == 0 ]] && grep -q "is for \*.other.example, not for bb.example.com" "$FAKE/out" || return 1
+    t13k "DNS:bb.example.com" --grafana-hostname none || return 1
+  done
+}
+check "a certificate that is not for both names stops the run before anything is created (DEP-04, ADR 0087)" t13l
+
+fi
 if part settings; then
 world
 t14() {
@@ -831,7 +909,8 @@ t15b() {
   deploy --yes --name breakingbsyn --size large --ai on && [[ $(chat) == "[100,100]" && $(search) == "[500]" ]] || return 1
   deploy --yes --name breakingbsyn --ai-embeddings-capacity 700 && [[ $(chat) == "[100,100]" && $(search) == "[700]" ]] || return 1
   # Kept by an update.
-  deploy --yes --name breakingbsyn --size small && [[ $(chat) == "[30,30]" && $(search) == "[700]" ]]
+  deploy --yes --name breakingbsyn --size standard && [[ $(chat) == "[60,60]" && $(search) == "[700]" ]] || return 1
+  deploy --yes --name breakingbsyo --size small && [[ $(chat) == "[30,30]" ]]
 }
 check "each size's default AI capacity is its preset's, and search by meaning has its own (SCL-13)" t15b
 
@@ -956,7 +1035,7 @@ t15o() {
   deploy --yes --name breakingbsyn --dns-zone "$zone" --api-server-cidrs 192.0.2.0/24 || return 1
   deploy --yes --name breakingbsyn && [[ $(param dnsZoneResourceId) == "\"$zone\"" && $(param apiServerAllowedCidrs) == '["192.0.2.0/24"]' ]] || return 1
   deploy --yes --name breakingbsyn --dns-zone none --api-server-cidrs NONE &&
-    [[ $(param dnsZoneResourceId) == '""' && $(param apiServerAllowedCidrs) == '[]' && $(param previousDnsZones) == '[]' ]]
+    [[ $(param dnsZoneResourceId) == '""' && $(param apiServerAllowedCidrs) == '[]' ]]
 }
 check "an update keeps the DNS zone and the API server's addresses, and none clears each (DEP-02, SEC-12)" t15o
 
@@ -1192,17 +1271,16 @@ check "the bundled teardown.sh runs piped and removes the deployment (CI-04, TDN
 owned_world
 echo breakingbsyn >"$FAKE/created-by"
 deploy --yes --name breakingbsyn --dns-zone "$zone" >/dev/null
-jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}, {name: "a-bb", type: "Microsoft.Network/dnszones/TXT"},
-  {name: "bb-staging", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}]' >"$FAKE/records.json"
+jq '. + [{name: "bb-staging", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}]' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json"
 rm -f "$FAKE/az.log"
 t20b() {
   teardown --yes &&
     grep -q "the gateway's address 203.0.113.10 in the A record bb.example.com in the DNS zone example.com" "$FAKE/out" &&
     grep -q "^network dns record-set a remove-record -n bb -a 203.0.113.10 -o none --subscription synthetic-dns -g rg-dns -z example.com" "$FAKE/az.log" &&
-    grep -q "Other records for bb.example.com remain .*TXT a-bb" "$FAKE/out" &&
-    grep -q "Nothing left" "$FAKE/out" && jq -e 'any(.name == "bb-staging") and (any(.name == "bb") | not)' "$FAKE/records.json" >/dev/null
+    grep -q "^network dns record-set a remove-record -n bb-grafana -a 203.0.113.10 " "$FAKE/az.log" &&
+    grep -q "Nothing left" "$FAKE/out" && jq -e 'map(.name) == ["bb-staging"]' "$FAKE/records.json" >/dev/null
 }
-check "teardown removes the gateway's address from its A record in the operator's DNS zone, leaves another host's, and names the records it leaves (TDN-02, TDN-03)" t20b
+check "teardown removes the gateway's address from both A records in the operator's DNS zone and leaves another host's (TDN-02, TDN-03)" t20b
 
 owned_world
 echo breakingbsyn >"$FAKE/created-by"
@@ -1224,7 +1302,7 @@ t20m() {
   ! teardown --yes && grep -q "Could not read the gateway's address in rg-synthetic-nodes" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
   rm "$FAKE/gateway-denied"
   touch "$FAKE/zone-denied"
-  ! teardown --yes && grep -q "Could not read the A record bb.example.com" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
+  ! teardown --yes && grep -q "Could not read the A records in the DNS zone example.com" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
   rm "$FAKE/zone-denied"
   # The deployment stopped before recording its outputs: the node group comes from the cluster.
   echo '{}' >"$FAKE/deployed"
@@ -1237,7 +1315,7 @@ deploy --yes --name breakingbsyn --dns-zone "$zone" >/dev/null
 t20n() {
   jq -n '[{name: "bb", type: "Microsoft.Network/dnszones/A", ips: ["203.0.113.10"]}]' >"$FAKE/records.json"
   touch "$FAKE/nodes-gone"
-  ! teardown --yes && grep -q "the A record bb.example.com in the DNS zone example.com, which holds 203.0.113.10: the cluster is gone" "$FAKE/out" &&
+  ! teardown --yes && grep -q "A records in the DNS zone example.com: 203.0.113.10 (bb.example.com). The cluster is gone" "$FAKE/out" &&
     ! grep -q "record-set a remove-record" "$FAKE/az.log" && ! grep -q "Nothing left" "$FAKE/out"
 }
 check "a record whose address can no longer be told from the gateway's, the cluster being gone, is reported as left (TDN-03)" t20n
@@ -1326,32 +1404,14 @@ world
 zone2=/subscriptions/synthetic-dns/resourceGroups/rg-dns/providers/Microsoft.Network/dnszones/example.org
 t20g() {
   deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
-  jq -n --arg z "$(lower "$zone")" --arg s "$(lower "$zone2")" --arg a /providers/Microsoft.Authorization/roleAssignments '[$z + $a + "/reader", $z + "/a/www" + $a + "/record", $z + $a + "/old", $s + $a + "/new"]' >"$FAKE/zone-roles.json"
-  # The move fails, and the retry knows only the new zone's settings: the old zone is not forgotten.
-  touch "$FAKE/deploy-fails"
-  ! deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org || return 1
-  [[ $(param attention) == *"The A record for bb.example.com in the DNS zone example.com pointed at this deployment before"* && ! -f $FAKE/roles-deleted ]] || return 1
-  rm "$FAKE/deploy-fails"
-  deploy --yes --name breakingbsyn --hostname bb.example.org &&
-    [[ $(cat "$FAKE/roles-deleted") == "$(lower "$zone")/providers/Microsoft.Authorization/roleAssignments/old" && $(param previousDnsZones) == "[\"$(lower "$zone")\"]" ]] || return 1
-  deploy --yes --name breakingbsyn --hostname bb.example.org && [[ $(param previousDnsZones) == '[]' ]]
+  ! deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org && grep -q "bb-grafana.example.com is not in the DNS zone example.org" "$FAKE/out" || return 1
+  deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org --grafana-hostname g.example.org || return 1
+  for name in bb bb-grafana; do
+    [[ $(param attention) == *"The A record for $name.example.com in the DNS zone example.com pointed at this deployment before"* ]] || return 1
+  done
+  deploy --yes --name breakingbsyn --hostname bb.example.org && [[ $(param attention) != *"pointed at this deployment before"* ]]
 }
-check "moving to another DNS zone removes the gateway's role on the previous one, after a failed run too, keeps roles the operator added, and names its old record (INF-02, TDN-02)" t20g
-
-owned_world
-t20o() {
-  echo breakingbsyn >"$FAKE/created-by"
-  deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
-  jq -n --arg z "$(lower "$zone")" --arg a /providers/Microsoft.Authorization/roleAssignments '[$z + $a + "/live", $z + $a + "/reader", $z + "/a/www" + $a + "/record"]' >"$FAKE/zone-roles.json"
-  touch "$FAKE/deploy-fails"
-  ! deploy --yes --name breakingbsyn || return 1
-  touch "$FAKE/zone-roles-denied"
-  : >"$FAKE/az.log"
-  ! teardown --yes && grep -q "Could not read the role assignments on the DNS zone $(lower "$zone")" "$FAKE/out" && ! grep -q " delete " "$FAKE/az.log" || return 1
-  rm "$FAKE/zone-roles-denied"
-  teardown --yes && grep -qx "$(lower "$zone")/providers/Microsoft.Authorization/roleAssignments/live" "$FAKE/roles-deleted" && ! grep -Eq "/(reader|record)$" "$FAKE/roles-deleted" && grep -q "Nothing left" "$FAKE/out"
-}
-check "teardown after a failed run, whose record names no role assignment, still finds the gateway's role on the DNS zone (TDN-02, TDN-03)" t20o
+check "moving to another DNS zone names the old records to delete (INF-02, TDN-02)" t20g
 
 owned_world
 t20p() {

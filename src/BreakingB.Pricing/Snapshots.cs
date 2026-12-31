@@ -17,12 +17,14 @@ public sealed class SnapshotUnavailableException(string message, Exception? inne
 /// <summary>
 /// The data each pod prices with, held in memory (ENG-08, ADR 0008). The newest bundle is swapped in
 /// whole, so a request sees one bundle or the next, never a mix. Older bundles, for replay, and what was
-/// published by a cutoff day are read once and kept, a few at a time; at most two are read at once,
+/// published by a cutoff day are read once and kept, two at a time; at most two are read at once,
 /// an unknown bundle never takes a place, and cutoff days that resolve to the same releases share one read.
 /// </summary>
 public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : IDisposable
 {
-    private const int OlderKept = 4;
+    // Each holds about 450 MiB of 2026's data, and the bundle in use and a newer one being read are held besides
+    // (measured 2026-12-31): two older ones fit the memory limit the chart sets.
+    private const int OlderKept = 2;
     private const int ReadsAtOnce = 2;
     private const int ReleasesAtStart = 4;
 
@@ -265,7 +267,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
             var snapshot = await read();
             lock (_gate)
             {
-                // Kept: the four most recently used that have been read, this one included. A read still running is
+                // Kept: the two most recently used that have been read, this one included. A read still running is
                 // not counted, so one that later fails has pushed nothing out.
                 var finished = _older.Count(o => o.Snapshot.IsCompleted) + 1;
                 for (var last = _older.Last; finished > OlderKept && last is not null;)

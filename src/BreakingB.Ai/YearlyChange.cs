@@ -80,7 +80,7 @@ internal static class YearlyChange
             var name = $"{(now.Lines.Count > 1 ? $"line {line.Id}, " : "")}{string.Join(' ', line.Input.Modifiers.Prepend(line.Input.Code))}";
             if (differences[line.Id].ToList() is { Count: > 0 } own)
             {
-                var each = own.Select(d => (d.Answer, Text: $"Medicare allows {ClaimAmounts.Dollars(d.After)}, {Than(d.Before, d.After)}")).ToList();
+                var each = own.Select(d => (d.Answer, Text: $"Medicare allows {(d.Payee is null ? "" : $"the {d.Payee} ")}{ClaimAmounts.Dollars(d.After)}, {Than(d.Before, d.After)}")).ToList();
                 foreach (var (answer, text) in each.Select(e => e.Text).Distinct().Count() == 1 ? [each[0] with { Answer = null }] : each)
                 {
                     yield return $"For {name}{(answer is null ? "" : $", if {answer}")}, {text}.";

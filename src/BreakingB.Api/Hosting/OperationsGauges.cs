@@ -184,6 +184,7 @@ public sealed partial class OperationsGauges : BackgroundService
                 WHERE window_day = @day AND reserved_searches IS NOT NULL), 0)::int
             """,
             new { day });
+        var answers = await connection.ExecuteScalarAsync<int>(BreakingB.Ai.Gate.AnswersToday, new { day });
         var evaluations = (await connection.QueryAsync<(string Set, string Metric, string Role, string Model, int Passed, int Total)>(
             """
             SELECT DISTINCT ON (set_name, metric, role) set_name, metric, role, model, passed, total
@@ -206,8 +207,8 @@ public sealed partial class OperationsGauges : BackgroundService
             [.. datasets.Select(d => Gauge(d.FailedRuns, ("dataset", d.Dataset)))],
             [.. rows.Select(r => Gauge((long)r.Rows, ("table", r.Table)))],
             published is { } bundle ? [new Measurement<long>(bundle)] : [],
-            [Gauge(requests, ("kind", "requests")), Gauge(searches, ("kind", "searches"))],
-            [Gauge(ai.DailyRequests, ("kind", "requests")), Gauge(ai.DailySearches, ("kind", "searches"))],
+            [Gauge(answers, ("kind", "answers")), Gauge(requests, ("kind", "requests")), Gauge(searches, ("kind", "searches"))],
+            [Gauge(ai.DailyAnswers, ("kind", "answers")), Gauge(ai.DailyRequests, ("kind", "requests")), Gauge(ai.DailySearches, ("kind", "searches"))],
             roles.Unavailable is null ? [new Measurement<long>(roles.Holders.Count(h => h.Role == Roles.Admin))] : [],
             [new Measurement<long>((long)ingestion.CheckEvery.TotalSeconds)],
             [.. evaluations.Select(e => new Measurement<double>((double)e.Passed / e.Total,

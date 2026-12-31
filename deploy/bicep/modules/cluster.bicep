@@ -14,6 +14,9 @@ param systemVmSize string
 param userVmSize string
 param userMinCount int
 param userMaxCount int
+@description('The nodes each pool has now, read by deploy.sh; 0 on the first deployment. An update states them again, since the count in a template is applied and the autoscaler would have to add the nodes back.')
+param systemNodeCount int
+param userNodeCount int
 
 @description('Zones for the node pools; empty keeps them in one (ADR 0019).')
 param zones array
@@ -105,7 +108,7 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
         mode: 'System'
         vmSize: systemVmSize
         // At least two nodes (main.bicep, systemVmSize); deploy.sh's SYSTEM_MIN_NODES and SYSTEM_MAX_NODES match.
-        count: 2
+        count: max(2, min(systemNodeCount, 3))
         enableAutoScaling: true
         minCount: 2
         maxCount: 3
@@ -120,7 +123,7 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
         name: 'user'
         mode: 'User'
         vmSize: userVmSize
-        count: userMinCount
+        count: max(userMinCount, min(userNodeCount, userMaxCount))
         enableAutoScaling: true
         minCount: userMinCount
         maxCount: userMaxCount

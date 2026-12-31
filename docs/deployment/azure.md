@@ -10,6 +10,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 - [Prerequisites](#prerequisites)
 - [Steps](#steps)
 - [What you get](#what-you-get)
+- [Who can open Grafana](#who-can-open-grafana)
 - [Let Breaking B list its role holders](#let-breaking-b-list-its-role-holders)
 - [If the run stops partway](#if-the-run-stops-partway)
 - [Run it again or change settings](#run-it-again-or-change-settings)
@@ -20,7 +21,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 ## What it creates
 
-In one resource group (`rg-breaking-b` by default): an Azure Kubernetes Service (AKS) cluster with the application routing Gateway API, Azure Database for PostgreSQL flexible server (private, Entra sign-in only), a storage account for the archive of downloaded Centers for Medicare & Medicaid Services (CMS) files, a Key Vault for the gateway's certificate, managed identities and, with AI features on, a Microsoft Foundry resource with its model deployments. Outside the group: the Entra app registrations for sign-in and the Model Context Protocol (MCP) server, and the cluster's nodes, in a resource group Azure makes for them. A budget alert is made on the subscription, counting both groups, or on the first group alone when you may not create budgets on the subscription. Flux in the cluster installs the release's Helm chart. The [deployment design](../specification/deployment.md) lists each resource, identity and network path; [costs](../specification/costs.md) explains the estimates.
+In one resource group (`rg-breaking-b` by default): an Azure Kubernetes Service (AKS) cluster with the application routing Gateway API, Azure Database for PostgreSQL flexible server (private, Entra sign-in only), a storage account for the archive of downloaded Centers for Medicare & Medicaid Services (CMS) files, a Key Vault for the gateway's certificate, managed identities, Prometheus and Grafana in the cluster and, with AI features on, a Microsoft Foundry resource with its model deployments. Outside the group: the Entra app registrations for sign-in, the Model Context Protocol (MCP) server and Grafana, and the cluster's nodes, in a resource group Azure makes for them. A budget alert is made on the subscription, counting both groups, or on the first group alone when you may not create budgets on the subscription. Flux in the cluster installs the release's Helm chart. The [deployment design](../specification/deployment.md) lists each resource, identity and network path; [costs](../specification/costs.md) explains the estimates.
 
 Two security features are off by default for their cost (SEC-15): `--defender on` turns on Microsoft Defender for Cloud threat protection for the database server, and `--audit-logs on` records schema and role changes with `pgaudit` in the server's logs, kept 7 days (`az postgres flexible-server server-logs list` and `download`). Turning audit logs on or off restarts the database server once. Turning either off sets it back: `deploy.sh` writes both settings on every run. Neither records the data the application stores. [Costs](../specification/costs.md#optional-security-features) explains what each costs.
 
@@ -30,9 +31,9 @@ Two security features are off by default for their cost (SEC-15): `--defender on
 - An Azure subscription where you can create resources and assign roles: Owner, or Contributor with Role Based Access Control Administrator, on the resource group. In Entra ID, the right to create app registrations (Application Developer or an administrator role that includes it, unless your tenant lets every user create them).
 - For a budget alert that counts the nodes, most of the cost: Contributor on the subscription. Without it, the alert leaves them out and `deploy.sh` says so.
 - Granting sign-in consent for your organization needs one of the Entra roles AI Administrator, Application Administrator, Cloud Application Administrator, Global Administrator or Privileged Role Administrator; without one, `deploy.sh` skips the consent and lists it under what needs attention (`--skip-consent` does the same on purpose). Nobody can sign in until an administrator grants it: Breaking B requires assignment, and Entra allows no user consent to such an application ([Manage access to an application](https://learn.microsoft.com/entra/identity/enterprise-apps/what-is-access-management), retrieved 2026-12-18).
-- A hostname people will use, such as `breaking-b.example.com`, and a way to add its address record: an Azure Domain Name System (DNS) zone (`--dns-zone`), or your DNS provider. With `--dns-zone` you also need Contributor on the zone's resource group and the right to assign roles on the zone.
+- A hostname people will use, such as `breaking-b.example.com`, and one for Grafana (`--grafana-hostname`, by default `breaking-b-grafana.example.com`; `none` leaves Grafana out). Both need an address record: `deploy.sh` writes them in an Azure Domain Name System (DNS) zone you name with `--dns-zone`, for which you need DNS Zone Contributor on the zone, or you add them at your DNS provider. Nothing in the deployment has access to the zone.
 - For interactive sign-in from MCP clients, that hostname on a domain verified in your Entra tenant, or a subdomain of one. `deploy.sh` checks; without it, everything else works and the summary warns that MCP clients cannot sign in interactively ([ADR 0011](../adr/0011-sign-in.md)).
-- A certificate for that hostname, as a Personal Information Exchange (PFX) or Privacy-Enhanced Mail (PEM) file ([`--certificate-file`](#the-certificate-file)), or later in the Key Vault ([ADR 0031](../adr/0031-gateway-certificate.md), an architecture decision record).
+- A certificate for both hostnames, as a Personal Information Exchange (PFX) or Privacy-Enhanced Mail (PEM) file ([`--certificate-file`](#the-certificate-file)), or later in the Key Vault ([ADR 0031](../adr/0031-gateway-certificate.md), an architecture decision record). One for `*.example.com` covers both default names.
 - **A terminal of your own** (recommended): Linux, macOS, or Windows Subsystem for Linux (WSL) on Windows, with bash 5 or later, the Azure command-line interface (CLI) 2.73.0 or later, jq and curl. macOS ships bash 3.2: install a current one with `brew install bash`. Nothing else: no Docker, editor or copy of the repository. `deploy.sh` checks all of them first and lists everything missing at once, with the command that installs it on macOS (Homebrew) or Debian and Ubuntu, WSL's default. Git Bash on Windows does not work: it turns Azure resource IDs into Windows paths. Only a `deploy.sh` run from a checkout of the repository also needs Bicep 0.36.1 or later (`az bicep upgrade`); a release's carries its template already built. The two versions are the minimums for the template's Microsoft Graph resources ([Microsoft Graph Bicep tools](https://learn.microsoft.com/graph/templates/bicep/quickstart-install-bicep-tools), retrieved 2026-12-11).
 - **Or Azure Cloud Shell** (Bash), which has every tool and needs nothing installed, with two limits. It ends a session after 20 minutes without typing ([Cloud Shell FAQ](https://learn.microsoft.com/azure/cloud-shell/faq-troubleshooting#is-there-a-time-limit-for-cloud-shell-sessions), retrieved 2026-12-21), and a deployment runs longer, so the run may stop before its last steps: [If the run stops partway](#if-the-run-stops-partway) finishes it. And a certificate file you upload there, private key included, stays in Cloud Shell's file share until you delete it, when Cloud Shell uses a storage account.
 - The Admins, Users and readers lists name users or groups by sign-in name, object ID, or a display name that only one of them has; `deploy.sh` stops and lists the matches when a display name is shared. After the deployment, `deploy.sh` gives each Admins or Users group its app role. Assigning a group to an application needs Microsoft Entra ID P1 or P2: if an assignment fails, `deploy.sh` says so and lists the group under what needs attention, and the rest of the deployment stands. Reader groups need no license; they get a database login.
@@ -58,7 +59,7 @@ Two security features are off by default for their cost (SEC-15): `--defender on
 4. Read the preflight results. `deploy.sh` checks tool versions, provider registrations, that the region offers AKS, PostgreSQL 18 and the chosen models, virtual CPU (vCPU) and model quota, name availability (including soft-deleted Key Vault and Foundry resources) and your permissions. Each failure says how to fix it. When a model cannot be used, it lists those that can and asks for another, or with `--yes` stops and prints the command to run next.
 5. Read the plan and the estimated monthly cost, and confirm. Use `--what-if` first to preview the Azure changes without making them.
 6. Wait. Before the deployment starts, `deploy.sh` prints the command that finishes the run if the terminal closes. The deployment takes a while; then `deploy.sh` imports the certificate if you gave one, waits for Flux to install the release, and prints the summary.
-7. Add the address record if `deploy.sh` says so, then open the app and finish [first-run setup](first-run.md).
+7. Add the address records if `deploy.sh` says so, then open the app and finish [first-run setup](first-run.md).
 
 For an unattended run, pass every answer and `--yes`:
 
@@ -75,14 +76,14 @@ On a terminal the scripts print in color; set `NO_COLOR=1` for plain text. Files
 - **PEM:** many issuers give the certificate and the key as separate files. Join them, the certificate first: `cat certificate.pem private-key.pem > breaking-b.pem`. The key must be in Public-Key Cryptography Standards (PKCS) #8 form without a password, which starts with `BEGIN PRIVATE KEY`; `openssl pkcs8 -topk8 -nocrypt -in private-key.pem -out new-key.pem` converts one that is not.
 - **PFX:** without a password. `deploy.sh` has no option for one; import such a file yourself after the deployment, with the command the summary shows and `--password`.
 
-`deploy.sh` checks a PEM file before it creates anything. The [formats](https://learn.microsoft.com/azure/key-vault/certificates/certificate-scenarios#formats-of-import-we-support) are Azure Key Vault's (retrieved 2026-12-29). Keep the file out of the repository. To renew, see the [certificate runbook](../runbooks/certificate.md).
+`deploy.sh` checks the file, and that it is for both hostnames, before it creates anything. The [formats](https://learn.microsoft.com/azure/key-vault/certificates/certificate-scenarios#formats-of-import-we-support) are Azure Key Vault's (retrieved 2026-12-29). Keep the file out of the repository. To renew, see the [certificate runbook](../runbooks/certificate.md).
 
 ## What you get
 
 The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>.txt` on the machine that ran `deploy.sh`:
 
-1. **Addresses:** the app, API docs (`/openapi`), the MCP endpoint (`/mcp`) with the client ID people enter in their MCP client ([connecting](../mcp.md#connecting)); the web app's **AI assistants** page shows both, Grafana (`/grafana`) and health (`/health/ready`), all at `https://<hostname>`.
-2. **Sign-in:** how many of the Admins and Users you named hold their role, and where to add or remove people (the app registration's **Users and groups** page in the Entra admin center).
+1. **Addresses:** the app, the API (`/api/v1`), the MCP endpoint (`/mcp`) with the client ID people enter in their MCP client ([connecting](../mcp.md#connecting)); the web app's **AI assistants** page shows both, all at `https://<hostname>`; and Grafana, at its own hostname.
+2. **Sign-in:** how many of the Admins and Users you named hold their role, and where to add or remove people (the app registration's **Users and groups** page in the Entra admin center). Grafana has [a list of its own](#who-can-open-grafana).
 3. **First data load:** in progress; watch it on the **Status** page.
 
    ![The Status page: what needs attention, including a release in use that changed far more than usual, when Medicare was last checked for new files with the Check for new files now button, then a row each for what you can price, open with the dates of service each payment system can price, Medicare files, AI, tools and addresses, and bulk jobs and the Admin role, closed with their answers.](../screenshots/admin-status.png)
@@ -96,6 +97,12 @@ The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>
 If every Admin you named is a group and none could be given the role, `deploy.sh` prints the summary and then stops with an error: nobody could finish setup. Give a user the Admin role, or run it again with `--admins` naming one.
 
 Run `deploy.sh --show-endpoints` from any signed-in machine to print it again from the deployment's outputs and tags.
+
+## Who can open Grafana
+
+The person who deployed, and nobody else until you add them, Breaking B's Admins included: Grafana has its own app registration with one role, **Viewer**, which lets a person look at the dashboards and change nothing ([ADR 0087](../adr/0087-less-trust-on-azure.md)). To add or remove people, open **Enterprise applications → Breaking B (\<deployment ID\>) Grafana → Users and groups** in the Entra admin center. A pipeline's identity is no person: after a deployment from GitHub Actions, add the first one there.
+
+An Entra administrator who can manage that application can add anyone, themselves included, as they can for every application in the tenant. To hold administrators to approval and a time limit, use [Privileged Identity Management](https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-configure) for their roles.
 
 ## Let Breaking B list its role holders
 
@@ -127,7 +134,7 @@ If the terminal closes, or Cloud Shell ends the session, while the deployment ru
 
 ## Run it again or change settings
 
-Running `deploy.sh` again with the same resource group and `--name` updates the deployment in place, starting from the settings it last ran with; the database and its data stay. Two optional settings are cleared with `none`: `--dns-zone none` stops publishing the address record, and `--api-server-cidrs none` closes the cluster's API server to outside addresses. [Upgrade](upgrade.md) covers moving to a new release.
+Running `deploy.sh` again with the same resource group updates the deployment in it in place, starting from the settings it last ran with; the database and its data stay. When the group holds several deployments, it stops and lists them: say which with `--name`. A new `--name` creates another. Optional settings are cleared with `none`: `--dns-zone none` leaves the address records to you, `--grafana-hostname none` removes Grafana from the cluster, and `--api-server-cidrs none` closes the cluster's API server to outside addresses. [Upgrade](upgrade.md) covers moving to a new release.
 
 `deploy.sh` adds access and never removes it: the Admins, Users and readers you name are granted their access, and anyone granted it earlier, by an earlier run or in the Entra admin center, keeps it when a later run leaves them out. To take access away:
 
@@ -136,7 +143,9 @@ Running `deploy.sh` again with the same resource group and `--name` updates the 
 
 The release's `deploy.sh` also names the commit its tag pointed to when it was released, and Flux reads its manifests at that commit, so moving the tag later changes nothing in your cluster. A `deploy.sh` from a checkout, or `--release` naming another release, uses the tag. The chart and the image digest are one release, so naming another release also needs its digest (`--image-digest`, under **Container image** in that release's notes), unless the deployment last ran with that release.
 
-If the resource group holds a resource with one of the deployment's names that does not carry its deployment ID, `deploy.sh` stops before changing anything. A run that stopped partway is retried with the same `--name`: whatever it created carries the deployment ID, so the rerun updates it. An update also counts the nodes and model capacity the deployment already holds as available to it, so it needs no extra quota. `--subscription` applies to the run only; the Azure CLI's own default is set back when it ends. Moving to another `--dns-zone`, or to none, removes the gateway's role on the previous zone once the deployment succeeds, also when a run in between failed; after a zone or hostname change, delete the old A record yourself, since it still points at this deployment.
+If the resource group holds a resource with one of the deployment's names that does not carry its deployment ID, `deploy.sh` stops before changing anything. A run that stopped partway is retried the same way: whatever it created carries the deployment ID, so the rerun updates it. An update also counts the nodes and model capacity the deployment already holds as available to it, so it needs no extra quota. `--subscription` applies to the run only; the Azure CLI's own default is set back when it ends. After a change of zone or hostname, delete the old A record yourself, since it still points at this deployment; the summary names it. `--size` moves an existing deployment between `standard` and `large` only: `small` uses other machines, which Azure cannot change in a node pool that exists.
+
+Each `api` and `worker` pod may use 3 GiB of memory, which holds two sets of Medicare's data and room to read a third. As more years are loaded a set grows; when a pod's log says `OutOfMemoryException`, raise it with `--app-memory` (2 to 16 GiB; [runbook](../runbooks/crash-loop.md#out-of-memory)).
 
 ## Deploy from GitHub Actions
 
@@ -167,9 +176,10 @@ bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID>
 | Preflight: permission | Ask for the role it names on the subscription or resource group. |
 | Preflight: Azure does not let the subscription create PostgreSQL servers in the region | Some subscriptions, such as Visual Studio, student and sponsored ones, may use [only some regions](https://learn.microsoft.com/azure/postgresql/troubleshoot/how-to-resolve-capacity-errors). Choose another `--location`, or ask Azure support for access. A deployment cannot move: if an earlier run already created resources, [tear them down](teardown.md) first. |
 | Azure did not take the certificate file | See [The certificate file](#the-certificate-file); the message shows Azure's reason. |
-| The app does not answer over Hypertext Transfer Protocol Secure (HTTPS) | Look at **Needs attention**: the certificate must be in the Key Vault as `breaking-b`, and the hostname's address record must point to the gateway's address. If both are so, see [HTTPS and the address](troubleshooting.md#https-and-the-address). |
+| The app or Grafana does not answer over Hypertext Transfer Protocol Secure (HTTPS) | Look at **Needs attention**: the certificate must be in the Key Vault as `breaking-b`, for both hostnames, and each hostname's address record must point to the gateway's address. If all are so, see [HTTPS and the address](troubleshooting.md#https-and-the-address). |
 | Flux has not finished | `deploy.sh --show-endpoints` again later; the [troubleshooting guide](troubleshooting.md#flux) shows how to read Flux's status. |
-| The deployment failed | Run `deploy.sh` again with the `--name` the failure message names and the same other settings, or tear down what was created. Without `--name`, it picks a new name and creates a second set of resources. |
+| The deployment failed | Run `deploy.sh` again with the same settings, or tear down what was created. |
+| The size cannot change | An existing deployment moves only between `standard` and `large`. For another size, deploy a second one with a new `--name` and hostname, then tear down the first. |
 
 ## Related
 

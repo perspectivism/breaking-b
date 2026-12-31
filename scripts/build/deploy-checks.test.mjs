@@ -114,7 +114,6 @@ test("Flux variables are matched between Bicep and the manifests", () => {
     "db_host",
   ]);
   assert.equal(placeholder("api_client_id"), "00000000-0000-0000-0000-000000000000");
-  assert.equal(placeholder("dns_zone_id"), "");
 });
 
 test("Flux fills a variable in after the manifest's quotes are gone", () => {

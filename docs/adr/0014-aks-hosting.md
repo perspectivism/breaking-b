@@ -27,7 +27,7 @@ Spec 2 fixes Azure Kubernetes Service (AKS), Bicep, Helm and Flux, and leaves in
 
 **Ingress:** the [application routing Gateway API](https://learn.microsoft.com/azure/aks/app-routing-gateway-api). It is managed by AKS and adds no separate Azure gateway. It has no rate or request size limits, so the application enforces both.
 
-**Name and certificate.** The automated path syncs [a Key Vault certificate and manages records in an Azure DNS zone](https://learn.microsoft.com/azure/aks/app-routing-gateway-api-dns-tls) (Domain Name System). No source was found for automatic certificates on an Azure DNS label with it. So the maintainer chose to **require a custom domain** (2026-12-08), which [interactive agent sign-in](0011-sign-in.md) needs anyway. Its certificate's issuer and renewal are settled before B12.
+**Name and certificate.** The automated path syncs [a Key Vault certificate and manages records in an Azure DNS zone](https://learn.microsoft.com/azure/aks/app-routing-gateway-api-dns-tls) (Domain Name System). No source was found for automatic certificates on an Azure DNS label with it. So the maintainer chose to **require a custom domain** (2026-12-08), which [interactive agent sign-in](0011-sign-in.md) needs anyway. Its certificate's issuer and renewal are settled before B12. Breaking B does not use the managed records ([ADR 0087](0087-less-trust-on-azure.md)).
 
 **API server:** public, limited to allowed addresses, with Entra sign-in and local accounts off. A private cluster would need a jump host or a connected network for every operator.
 

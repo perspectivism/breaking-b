@@ -102,7 +102,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 **US-18 Control CPT content (EP-06).** As an Admin, I remove CPT content in one action, and nothing derived from it remains. (CPT-06)
 
-**US-19 Watch it run (EP-13).** As an Admin, I open Grafana with my own sign-in; a User cannot. (OBS-04)
+**US-19 Watch it run (EP-13).** As someone given Grafana's Viewer role, I open Grafana with my own sign-in; nobody else can, a Breaking B Admin included. (OBS-04)
 
 ## Operation
 

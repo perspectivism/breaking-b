@@ -39,11 +39,12 @@
 #   --client-id ID             AI_CLIENT_ID: a public client your tenant
 #                              registered, if it blocks the default one
 #   --tenant-id ID             AI_TENANT_ID; none clears either
-#   --max-output-tokens N, --batch-requests N, --daily-requests N,
-#   --batch-searches N, --daily-searches N
+#   --max-output-tokens N, --daily-answers N, --batch-requests N,
+#   --daily-requests N, --batch-searches N, --daily-searches N
 #                              AI_MAX_OUTPUT_TOKENS and so on: first-install
 #                              AI usage limits: 100 to 100,000 tokens; 1 to
-#                              500 requests a batch, 1 to 100,000 a day; 1
+#                              100,000 AI requests a day; for web lookups, 1
+#                              to 500 requests a batch, 1 to 100,000 a day; 1
 #                              to 1,500 searches a batch, 1 to 300,000 a
 #                              day; a batch no more than a day. An Admin's
 #                              saved AI settings are kept. Never asked.
@@ -112,7 +113,7 @@ while (($#)); do
       role=${1#--}; role=${role%-deployment}; bb_flag "AI_DEPLOYMENT_$(tr '[:lower:]' '[:upper:]' <<<"$role")" "${2:?}"; shift ;;
     --client-id) bb_flag AI_CLIENT_ID "${2:?}"; shift ;;
     --tenant-id) bb_flag AI_TENANT_ID "${2:?}"; shift ;;
-    --max-output-tokens | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
+    --max-output-tokens | --daily-answers | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
       bb_flag "AI_$(tr '[:lower:]-' '[:upper:]_' <<<"${1#--}")" "${2:?}"; shift ;;
     --device-code) DEVICE_CODE=1 ;;
     --sign-in) SIGN_IN=1 ;;

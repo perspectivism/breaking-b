@@ -18,6 +18,8 @@ param size string = 'small'
 
 @description('The custom domain name people use, such as breaking-b.example.com (ADR 0014).')
 param hostname string
+@description('Grafana\'s own domain name, such as grafana.example.com, with an application registration of its own (ADR 0087); empty installs no Grafana.')
+param grafanaHostname string = ''
 
 @description('Whether the hostname is on a domain verified in the Entra tenant: then the app\'s identifier is https://<hostname>/mcp, which interactive MCP sign-in needs (ADR 0011); otherwise api://<tenant ID>/<app name>.')
 param hostnameVerified bool = false
@@ -25,10 +27,8 @@ param hostnameVerified bool = false
 @description('Loopback addresses MCP clients sign in at besides /callback, such as the one Codex makes from this deployment\'s address (ADR 0011).')
 param mcpClientCallbacks array = []
 
-@description('An Azure DNS zone\'s resource ID for the hostname\'s record; empty when the operator adds it elsewhere.')
+@description('An Azure DNS zone\'s resource ID, where deploy.sh writes the address records; empty when the operator adds them elsewhere. Kept as a setting for updates and teardown.sh: nothing in Azure or the cluster is given access to the zone.')
 param dnsZoneResourceId string = ''
-@description('DNS zones the deployment used before, where the gateway may still hold its role: kept as a setting so that deploy.sh and teardown.sh find them after a run that failed (INF-02).')
-param previousDnsZones array = []
 
 @description('Whether this deployment created its resource group (INF-02); teardown deletes the group only then.')
 param createdResourceGroup bool = false
@@ -43,6 +43,10 @@ param admins array = []
 param users array = []
 @description('People who may read the database through db-connect.sh (DB-09): name, objectId, objectType.')
 param readers array = []
+
+@description('The nodes the system and user pools have now, read by deploy.sh; 0 on the first deployment.')
+param systemNodeCount int = 0
+param userNodeCount int = 0
 
 @description('Consent for the web app and Grafana sign-in; deploy.sh checks the deployer may grant it.')
 param grantConsent bool = true
@@ -62,6 +66,11 @@ param databaseStorageGiB int = 0
 
 @description('When AKS upgrades Kubernetes patches and node images: a day and a time in UTC, such as Sunday-07:00, for four hours.')
 param updateWindow string = 'Sunday-07:00'
+
+@description('The most memory each app and worker pod may use, in GiB: they hold Medicare\'s data in memory.')
+@minValue(2)
+@maxValue(16)
+param appMemoryGiB int = 3
 
 param aiEnabled bool = false
 @description('Each role\'s model deployment, from deploy.sh\'s preflight: role, deployment, format, model, version, sku, capacity.')
@@ -157,6 +166,8 @@ module cluster 'modules/cluster.bicep' = {
     userVmSize: preset.vmSize
     userMinCount: preset.userMin
     userMaxCount: preset.userMax
+    systemNodeCount: systemNodeCount
+    userNodeCount: userNodeCount
     zones: zones
     vnetName: network.outputs.vnetName
     nodeSubnetName: network.outputs.nodeSubnetName
@@ -222,21 +233,6 @@ module vault 'modules/keyvault.bicep' = {
   }
 }
 
-var dnsZone = empty(dnsZoneResourceId) ? {} : {
-  subscription: split(dnsZoneResourceId, '/')[2]
-  group: split(dnsZoneResourceId, '/')[4]
-  name: last(split(dnsZoneResourceId, '/'))
-}
-
-module dns 'modules/dns-role.bicep' = if (!empty(dnsZoneResourceId)) {
-  name: 'dns-role-${deploymentId}'
-  scope: resourceGroup(dnsZone.?subscription ?? subscription().subscriptionId, dnsZone.?group ?? resourceGroup().name)
-  params: {
-    zoneName: dnsZone.?name ?? ''
-    principalId: ids.gateway.principalId
-  }
-}
-
 module foundry 'modules/foundry.bicep' = if (aiEnabled) {
   name: 'foundry-${deploymentId}'
   params: {
@@ -248,20 +244,34 @@ module foundry 'modules/foundry.bicep' = if (aiEnabled) {
   }
 }
 
+// The unique name repeats in another subscription or resource group of the tenant; these do not (INF-02).
+var directoryTags = ['breaking-b-deployment=${deploymentId}', 'breaking-b-scope=${toLower(resourceGroup().id)}']
+
 module directory 'modules/directory.bicep' = {
   name: 'directory-${deploymentId}'
   params: {
     uniqueName: 'breaking-b-${deploymentId}'
     displayName: 'Breaking B (${deploymentId})'
-    // The unique name repeats in another subscription or resource group of the tenant; these do not (INF-02).
-    tags: ['breaking-b-deployment=${deploymentId}', 'breaking-b-scope=${toLower(resourceGroup().id)}']
+    tags: directoryTags
     hostname: hostname
     hostnameVerified: hostnameVerified
     mcpClientCallbacks: mcpClientCallbacks
-    oidcIssuer: cluster.outputs.oidcIssuer
-    grafanaSubject: 'system:serviceaccount:${namespace}:${release}-grafana'
     admins: admins
     users: users
+    grantConsent: grantConsent
+  }
+}
+
+module grafanaDirectory 'modules/grafana-directory.bicep' = if (!empty(grafanaHostname)) {
+  name: 'grafana-directory-${deploymentId}'
+  params: {
+    uniqueName: 'breaking-b-${deploymentId}-grafana'
+    displayName: 'Breaking B (${deploymentId}) Grafana'
+    tags: directoryTags
+    hostname: grafanaHostname
+    oidcIssuer: cluster.outputs.oidcIssuer
+    subject: 'system:serviceaccount:${namespace}:${release}-grafana'
+    viewerObjectId: deployerType == 'User' ? deployerObjectId : ''
     grantConsent: grantConsent
   }
 }
@@ -321,6 +331,7 @@ module gitops 'modules/gitops.bicep' = {
       api_min_replicas: string(preset.chart.api.autoscaling.minReplicas)
       api_name: ids.api.name
       api_object_id: ids.api.principalId
+      app_memory: '${appMemoryGiB}Gi'
       archive_account: storage.outputs.name
       archive_group: '\'${resourceGroup().name}\''
       certificate_uri: '${vault.outputs.uri}certificates/${certificateName}'
@@ -330,10 +341,12 @@ module gitops 'modules/gitops.bicep' = {
       db_host: database.outputs.host
       db_name: database.outputs.databaseName
       db_readers: string(readers)
-      dns_zone_id: '\'${dnsZoneResourceId}\''
       foundry_endpoint: '\'${aiEnabled ? foundry!.outputs.endpoint : ''}\''
       foundry_region: location
       gateway_client_id: ids.gateway.clientId
+      grafana_client_id: '\'${empty(grafanaHostname) ? '' : grafanaDirectory!.outputs.clientId}\''
+      grafana_enabled: empty(grafanaHostname) ? 'false' : 'true'
+      grafana_hostname: '\'${grafanaHostname}\''
       hostname: hostname
       image_digest: imageDigest
       ingest_client_id: ids.ingest.clientId
@@ -364,10 +377,9 @@ output size string = size
 output createdResourceGroup bool = createdResourceGroup
 output urls object = {
   app: '${publicUrl}/'
-  apiDocs: '${publicUrl}/openapi'
+  api: '${publicUrl}/api/v1'
   mcp: '${publicUrl}/mcp'
-  grafana: '${publicUrl}/grafana/'
-  health: '${publicUrl}/health/ready'
+  grafana: empty(grafanaHostname) ? '' : 'https://${grafanaHostname}/'
 }
 output clusterName string = cluster.outputs.name
 output nodeResourceGroup string = cluster.outputs.nodeResourceGroup
@@ -380,10 +392,13 @@ output foundryEndpoint string = aiEnabled ? foundry!.outputs.endpoint : ''
 output clientId string = directory.outputs.clientId
 output mcpClientId string = directory.outputs.mcpClientId
 output appRoles object = directory.outputs.appRoles
+@description('Grafana\'s service principal, whose consent --show-endpoints checks; empty without Grafana.')
+output grafanaPrincipalId string = empty(grafanaHostname) ? '' : grafanaDirectory!.outputs.principalId
 output mcpScope string = directory.outputs.mcpScope
 output identities array = identity.outputs.identities
 output attention array = attention
-output previousDnsZones array = previousDnsZones
+@description('Where deploy.sh wrote the address records; teardown.sh looks there.')
+output dnsZoneResourceId string = dnsZoneResourceId
 output owned object = {
   resources: concat(
     [
@@ -399,15 +414,17 @@ output owned object = {
     map(identity.outputs.identities, i => i.id),
     aiEnabled ? [foundry!.outputs.id] : []
   )
-  directoryObjects: [
-    directory.outputs.objectId
-    directory.outputs.principalId
-    directory.outputs.mcpClientObjectId
-  ]
+  directoryObjects: concat(
+    [
+      directory.outputs.objectId
+      directory.outputs.principalId
+      directory.outputs.mcpClientObjectId
+    ],
+    empty(grafanaHostname) ? [] : [grafanaDirectory!.outputs.objectId, grafanaDirectory!.outputs.principalId]
+  )
   roleAssignments: concat(
     storage.outputs.roleAssignmentIds,
     vault.outputs.roleAssignmentIds,
-    aiEnabled ? foundry!.outputs.roleAssignmentIds : [],
-    empty(dnsZoneResourceId) ? [] : [dns!.outputs.roleAssignmentId]
+    aiEnabled ? foundry!.outputs.roleAssignmentIds : []
   )
 }

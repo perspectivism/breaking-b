@@ -479,9 +479,6 @@
         "requestTimeout": {
           "type": "string",
           "pattern": "^[0-9]+(ms|s|m|h)$"
-        },
-        "dnsZoneResourceId": {
-          "type": "string"
         }
       }
     },
@@ -594,6 +591,14 @@
         "signIn": {
           "type": "string",
           "enum": ["Anonymous", "Entra"]
+        },
+        "hostname": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+)?$"
+        },
+        "clientId": {
+          "type": "string",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$"
         },
         "storage": {
           "type": "string"

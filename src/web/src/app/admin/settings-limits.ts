@@ -31,6 +31,12 @@ export const settingsLimits = {
     max: 744,
     message: 'Check each dataset every 1 to 744 hours (31 days).',
   },
+  dailyAnswers: {
+    min: 1,
+    max: 100000,
+    whole: true,
+    message: 'Allow from 1 to 100,000 AI requests a day.',
+  },
   dailyRequests: {
     min: 1,
     max: 100000,

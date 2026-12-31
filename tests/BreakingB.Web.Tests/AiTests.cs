@@ -765,6 +765,51 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         }
     }
 
+    // An answer belongs to the estimate it was asked about: one that comes after another was priced is not shown under it.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task An_answer_that_comes_after_a_new_price_is_not_shown_under_it()
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await AskPageAsync(1280);
+            var (release, answered) = (new TaskCompletionSource(), new TaskCompletionSource());
+            await page.RouteAsync("**/api/v1/questions", async route =>
+            {
+                await release.Task;
+                try
+                {
+                    await route.FulfillAsync(new() { ContentType = "application/json", Body = """{"label":"AI answer","answer":[{"text":"It is about the first estimate.","kind":"notice","citations":[]}],"citations":[],"noSource":false,"codes":[],"webSearched":false,"promptVersion":"test"}""" });
+                }
+                catch (PlaywrightException)
+                {
+                    // The page no longer waits for it.
+                }
+
+                answered.SetResult();
+            });
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await ask.GetByLabel("Ask a question").FillAsync("Why this payment system?");
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+            await Expect(ask.Locator(".working")).ToHaveCountAsync(1);
+
+            await page.GetByLabel("Units").First.FillAsync("2");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Reprice claim" }).ClickAsync();
+            await Expect(ask.Locator(".working")).ToHaveCountAsync(0);
+            release.SetResult();
+            await answered.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            await ask.GetByLabel("Ask a question").FillAsync("And now?");
+            await Expect(ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true })).ToBeEnabledAsync();
+            await Expect(ask).Not.ToContainTextAsync("It is about the first estimate.");
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
     // What was sent to web search is shown, since it names the service a question calls "this".
     [Theory]
     [InlineData(1280)]

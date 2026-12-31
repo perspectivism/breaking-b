@@ -18,7 +18,7 @@ Abbreviations: application programming interface (API), architecture decision re
 
 | Path | Look at |
 | --- | --- |
-| Any | The **Status** page (Admins): data in use, checks and warnings; `/health/ready` |
+| Any | The **Status** page (Admins): data in use, checks and warnings |
 | Azure | `deploy.sh --show-endpoints`: the summary and **Needs attention**; Grafana's dashboards and alerts |
 | Kubernetes | `kubectl get pods,jobs -n breaking-b` and `kubectl logs <pod> -n breaking-b`; on Azure, [reach the cluster](../runbooks/README.md#reaching-the-cluster) first |
 | Docker Compose | `docker compose ps` and `docker compose logs <service>` |
@@ -31,6 +31,7 @@ Logs never contain uploaded claims or their contents (BULK-05); never share an u
 | --- | --- |
 | "Need admin approval" at sign-in | Consent was not granted for the organization. An administrator grants it in the Entra admin center (the app registration, **API permissions**, **Grant admin consent**); people cannot consent themselves, since the application requires assignment. |
 | Signed in, but refused | The person holds neither Admin nor User. Assign a role on the app registration's **Users and groups** page; group assignment needs Entra ID P1 or P2. |
+| Grafana refuses someone | Grafana has a list of people of its own, which Breaking B's Admins are not on: [Who can open Grafana](azure.md#who-can-open-grafana). |
 | The Roles page lists nobody | [Let Breaking B list its role holders](azure.md#let-breaking-b-list-its-role-holders). |
 | No Admin can sign in | See the [no Admin runbook](../runbooks/no-admin.md). |
 
@@ -38,9 +39,12 @@ Logs never contain uploaded claims or their contents (BULK-05); never share an u
 
 | Symptom | Cause and fix |
 | --- | --- |
-| The hostname does not resolve | Add the address record that the summary names, or give `--dns-zone` to let the cluster publish it. |
-| The browser reports a certificate error | Import a certificate for the hostname into the Key Vault as `breaking-b` ([ADR 0031](../adr/0031-gateway-certificate.md)); the gateway picks it up within minutes. |
-| On Azure, the certificate and the address record are in place and nothing answers | [Reach the cluster](../runbooks/README.md#reaching-the-cluster), then `kubectl describe gateway breaking-b -n breaking-b` and `kubectl get secretproviderclass,secret,pods -n breaking-b`. Azure copies the certificate into the secret `kv-gw-cert-breaking-b-https` through a pod of that name; without the secret, HTTPS never starts, and that pod's events (`kubectl describe pod`) say why. `AADSTS700211` there means the service account `breaking-b-certificate` lacks its Workload ID label ([Microsoft's guide](https://learn.microsoft.com/troubleshoot/azure/azure-kubernetes/extensions/application-routing-gateway-api-dns-tls)). |
+| The hostname does not resolve | Add the address record that the summary names, or give `--dns-zone` to let `deploy.sh` write it. |
+| The browser reports a certificate error | Import a certificate for the app's and Grafana's hostnames into the Key Vault as `breaking-b` ([ADR 0031](../adr/0031-gateway-certificate.md)); the gateway picks it up within minutes. |
+| HTTPS does not answer: on Azure, the certificate and the address records are in place and nothing answers | [Reach the cluster](../runbooks/README.md#reaching-the-cluster), then `kubectl describe gateway breaking-b -n breaking-b` and `kubectl get secretproviderclass,secret,pods -n breaking-b`. Azure copies the certificate into the secret `kv-gw-cert-breaking-b-https` through a pod of that name; without the secret, HTTPS never starts, and that pod's events (`kubectl describe pod`) say why. `AADSTS700211` there means the service account `breaking-b-certificate` lacks its Workload ID label ([Microsoft's guide](https://learn.microsoft.com/troubleshoot/azure/azure-kubernetes/extensions/application-routing-gateway-api-dns-tls)). If the secret is there, look at the pods Azure makes for the gateway: `kubectl get deploy,rs,pods -n breaking-b -l gateway.networking.k8s.io/gateway-name=breaking-b`. With none running, `kubectl get events -n breaking-b --field-selector reason=FailedCreate` says what refused them, such as Pod Security. |
+| The app answers and Grafana does not | Grafana's hostname needs an address record of its own, and the certificate must be for it too. |
+| "Too many requests" before signing in | Over 1,200 requests a minute came from your internet address without a valid sign-in. It lifts within a minute; look for a program that calls the API without a token. |
+| `/health/ready` answers `404` through the hostname | Meant so: health checks answer only inside the cluster. |
 | The certificate is about to expire | See the [certificate runbook](../runbooks/certificate.md). |
 
 ## Flux

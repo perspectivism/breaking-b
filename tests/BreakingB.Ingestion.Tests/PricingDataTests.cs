@@ -254,13 +254,10 @@ public sealed class PricingDataTests : IAsyncLifetime
                 """);
         }
 
-        // Four snapshots kept, the first one read now the oldest.
+        // Two snapshots kept, the first one read now the oldest.
         var older = (await _bench.QueryAsync<long[]>("SELECT array_agg(id ORDER BY id) FROM release.bundle")).Where(b => b != snapshots.Current!.Bundle).ToArray();
         var cached = await snapshots.ForAsync(older[0], null);
-        foreach (var bundle in older[1..4])
-        {
-            await snapshots.ForAsync(bundle, null);
-        }
+        await snapshots.ForAsync(older[1], null);
 
         await using var holder = await _bench.Database.Source.OpenConnectionAsync(Cancel);
         await using (var transaction = await holder.BeginTransactionAsync(Cancel))
@@ -278,7 +275,7 @@ public sealed class PricingDataTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ENG-08")]
-    public async Task A_fifth_snapshot_read_pushes_out_the_least_recently_used()
+    public async Task A_third_older_snapshot_pushes_out_the_least_recently_used()
     {
         await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench.Database.ConnectionString) { CommandTimeout = 1 }.ConnectionString);
         using var snapshots = new Snapshots(source, _bench.Time);
@@ -294,20 +291,17 @@ public sealed class PricingDataTests : IAsyncLifetime
         }
 
         var older = (await _bench.QueryAsync<long[]>("SELECT array_agg(id ORDER BY id) FROM release.bundle")).Where(b => b != snapshots.Current!.Bundle).ToArray();
-        foreach (var bundle in older[..4])
-        {
-            await snapshots.ForAsync(bundle, null);
-        }
-
-        var second = await snapshots.ForAsync(older[1], null);
+        var first = await snapshots.ForAsync(older[0], null);
+        await snapshots.ForAsync(older[1], null);
+        Assert.Same(first, await snapshots.ForAsync(older[0], null));
         await snapshots.ForAsync(null, monday.AddDays(-1));
 
-        // The first, least recently used, is gone: finding it again needs the locked table. The second, used since, stays.
+        // The second, least recently used, is gone: finding it again needs the locked table. The first, used since, stays.
         await using var holder = await _bench.Database.Source.OpenConnectionAsync(Cancel);
         await using var transaction = await holder.BeginTransactionAsync(Cancel);
         await holder.ExecuteAsync("LOCK TABLE release.bundle IN ACCESS EXCLUSIVE MODE", transaction: transaction);
-        Assert.Same(second, await snapshots.ForAsync(older[1], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
-        await Assert.ThrowsAnyAsync<NpgsqlException>(() => snapshots.ForAsync(older[0], null));
+        Assert.Same(first, await snapshots.ForAsync(older[0], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        await Assert.ThrowsAnyAsync<NpgsqlException>(() => snapshots.ForAsync(older[1], null));
     }
 
     [Fact]
@@ -319,7 +313,7 @@ public sealed class PricingDataTests : IAsyncLifetime
         using var snapshots = new Snapshots(source, _bench.Time);
         var (monday, _) = await CorrectAsync("monday");
         Assert.True(await snapshots.RefreshAsync(Cancel));
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < 2; i++)
         {
             await _bench.ExecuteAsync("""
                 WITH copy AS (INSERT INTO release.bundle (cause) VALUES ('test copy') RETURNING id)
@@ -328,30 +322,23 @@ public sealed class PricingDataTests : IAsyncLifetime
                 """);
         }
 
-        // Four snapshots kept, the first one read now the least recently used.
+        // Two snapshots kept, the first one read now the least recently used.
         var older = (await _bench.QueryAsync<long[]>("SELECT array_agg(id ORDER BY id) FROM release.bundle")).Where(b => b != snapshots.Current!.Bundle).ToArray();
-        var kept = new List<Snapshot>();
-        foreach (var bundle in older[..4])
-        {
-            kept.Add(await snapshots.ForAsync(bundle, null));
-        }
+        await snapshots.ForAsync(older[0], null);
+        var kept = await snapshots.ForAsync(older[1], null);
 
         // A bundle replay reads release.bundle_release and waits on the lock; a read by publication cutoff does not.
         await using var holder = await _bench.Database.Source.OpenConnectionAsync(Cancel);
         await using var transaction = await holder.BeginTransactionAsync(Cancel);
         await holder.ExecuteAsync("LOCK TABLE release.bundle_release IN ACCESS EXCLUSIVE MODE", transaction: transaction);
-        var failing = snapshots.ForAsync(older[4], null);
+        var failing = snapshots.ForAsync(older[2], null);
         await WaitersAsync(holder, 1);
         await snapshots.ForAsync(null, monday.AddDays(-1)).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
         await Assert.ThrowsAnyAsync<Exception>(() => failing);
 
-        // Only the least recently used is gone; the other three are served with no query.
+        // Only the least recently used is gone; the other is served with no query.
         await holder.ExecuteAsync("LOCK TABLE release.bundle IN ACCESS EXCLUSIVE MODE", transaction: transaction);
-        for (var i = 1; i < 4; i++)
-        {
-            Assert.Same(kept[i], await snapshots.ForAsync(older[i], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
-        }
-
+        Assert.Same(kept, await snapshots.ForAsync(older[1], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
         await Assert.ThrowsAnyAsync<NpgsqlException>(() => snapshots.ForAsync(older[0], null));
     }
 

@@ -32,10 +32,10 @@ Abbreviations: architecture decision record (ADR), application programming inter
 | Load from the catalog | If allowed | Yes | If enabled for it | No |
 | Paid web lookup | Approves each, or asks a question | Approves each, or asks a question | If enabled for it, lookups only | No |
 | Batch jobs | Own | Own | No | Own |
-| Settings, approvals, licenses, Grafana | No | Yes | No | No |
+| Settings, approvals, licenses | No | Yes | No | No |
 | Others' jobs | No | Counts and redacted reasons | No | No |
 
-Over MCP there are no batch jobs, settings, approvals or licenses for anyone. Sign-in: [ADR 0011](../adr/0011-sign-in.md). Pod and database permissions: [Identities](deployment.md#identities), [Roles](database.md#roles).
+Over MCP there are no batch jobs, settings, approvals or licenses for anyone. Grafana has an application and one role of its own, Viewer, which none of these roles gives ([ADR 0087](../adr/0087-less-trust-on-azure.md)). Sign-in: [ADR 0011](../adr/0011-sign-in.md). Pod and database permissions: [Identities](deployment.md#identities), [Roles](database.md#roles).
 
 ## Where data may go
 

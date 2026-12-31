@@ -1,7 +1,8 @@
 {{- if and .Values.grafana.enabled .Values.prometheus.enabled }}
 {{- /*
-Grafana at /grafana (OBS-03, OBS-04): Breaking B's dashboards over the
-release's Prometheus, for Admins signed in through Entra (ADR 0018).
+Grafana (OBS-03, OBS-04): Breaking B's dashboards over the release's
+Prometheus, to view only. With Entra it has an address and an application
+registration of its own (ADR 0087); Anonymous serves it at /grafana.
 */}}
 {{- $sel := dict "root" . "component" "grafana" }}
 {{- $entra := eq .Values.grafana.signIn "Entra" }}
@@ -91,9 +92,9 @@ spec:
               value: {{ printf "http://%s-prometheus:9090" (include "bb.name" .) | quote }}
             {{- if $entra }}
             - name: GF_SERVER_ROOT_URL
-              value: {{ printf "%s/grafana/" (required "publicUrl is required for Grafana's Entra sign-in" .Values.publicUrl | trimSuffix "/") | quote }}
+              value: {{ printf "https://%s/" (required "grafana.hostname is required for Grafana's Entra sign-in" .Values.grafana.hostname) | quote }}
             - name: GF_AUTH_AZUREAD_CLIENT_ID
-              value: {{ required "signIn.clientId is required for Grafana's Entra sign-in" .Values.signIn.clientId | quote }}
+              value: {{ required "grafana.clientId is required for Grafana's Entra sign-in" .Values.grafana.clientId | quote }}
             - name: GF_AUTH_AZUREAD_AUTH_URL
               value: {{ printf "https://login.microsoftonline.com/%s/oauth2/v2.0/authorize" (required "signIn.tenantId is required for Grafana's Entra sign-in" .Values.signIn.tenantId) | quote }}
             - name: GF_AUTH_AZUREAD_TOKEN_URL

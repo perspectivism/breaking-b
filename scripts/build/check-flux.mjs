@@ -1,7 +1,7 @@
 // Checks deploy/flux against deploy/bicep (INF-01, K8S-01): every ${name} the Flux manifests use is one the Bicep
 // deployment substitutes, and the reverse; then fills each in as Flux does, after Kustomize has dropped the
 // manifests' quotes, with a placeholder of its kind, and renders the chart with the HelmRelease's values, with and
-// without AI, so a value the chart's schema or templates refuse fails here, not in a cluster.
+// without AI and Grafana, so a value the chart's schema or templates refuse fails here, not in a cluster.
 //
 // Usage: node scripts/build/check-flux.mjs   (needs helm)
 import { execFileSync } from "node:child_process";
@@ -48,8 +48,9 @@ export function used(text) {
 
 /** A placeholder of the variable's kind, by its name. */
 export function placeholder(name) {
-  if (/_id$|_object_id$|client_id$/.test(name) && !/^dns_zone_id$/.test(name)) return GUID;
+  if (/_id$|_object_id$|client_id$/.test(name)) return GUID;
   if (/replicas$/.test(name)) return "2";
+  if (name === "app_memory") return "3Gi";
   if (name === "db_readers") return "[]";
   // Free text that YAML would not read as a string.
   if (name === "ai_limits") return LIMITS;
@@ -57,12 +58,13 @@ export function placeholder(name) {
   if (name === "image_digest") return `sha256:${"0".repeat(64)}`;
   if (name === "public_url") return "https://breaking-b.example.com";
   if (name === "hostname") return "breaking-b.example.com";
+  if (name === "grafana_enabled") return "true";
+  if (name === "grafana_hostname") return "grafana.example.com";
   if (name === "certificate_uri")
     return "https://kv-example.vault.azure.net/certificates/breaking-b";
   if (name === "web_scope") return "https://breaking-b.example.com/mcp/app.access";
   if (name === "foundry_endpoint") return "https://ai-example.openai.azure.com/";
   if (name === "foundry_region") return "eastus2";
-  if (name === "dns_zone_id") return "";
   if (name === "chart_version") return "0.1.0";
   return `example-${name.replaceAll("_", "-")}`;
 }
@@ -109,9 +111,10 @@ function main() {
       .filter((k) => !vars.includes(k))
       .map((k) => `main.bicep sets ${k}, which deploy/flux does not use`),
   ];
-  // The chart's objects with every variable filled in, those of AI empty when it is off.
+  // The chart's objects with every variable filled in, those of AI and Grafana empty when they are off.
   const render = (ai) => {
-    const value = (v) => (!ai && /^(ai|foundry)_/.test(v) ? "" : placeholder(v));
+    const off = (v) => (v === "grafana_enabled" ? "false" : "");
+    const value = (v) => (!ai && /^(ai|foundry|grafana)_/.test(v) ? off(v) : placeholder(v));
     const filled = kustomized(text).replaceAll(/\$\{(\w+)\}/g, (_, v) =>
       strings.includes(v) ? `'${value(v)}'` : value(v),
     );
@@ -133,7 +136,9 @@ function main() {
         ),
       );
     } catch {
-      problems.push(`the chart refuses the HelmRelease's values, AI ${ai ? "on" : "off"}`);
+      problems.push(
+        `the chart refuses the HelmRelease's values, AI and Grafana ${ai ? "on" : "off"}`,
+      );
       return null;
     } finally {
       rmSync(work, { recursive: true, force: true });

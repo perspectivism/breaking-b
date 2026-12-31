@@ -36,17 +36,23 @@ file; flags win, then the environment, then the file, then a prompt):
   --resource-group NAME      RESOURCE_GROUP (default rg-breaking-b);
                              created if missing, otherwise reused
   --name PREFIX              NAME: 3 to 16 lowercase letters and digits
-                             (default breakingb and a random suffix);
-                             also the deployment ID
-  --size SIZE                SIZE: small, standard or large (default small)
+                             (default the deployment already in the resource
+                             group, else breakingb and a random suffix); also
+                             the deployment ID
+  --size SIZE                SIZE: small, standard or large (default small).
+                             An update moves between standard and large only
   --hostname NAME            HOSTNAME: the custom domain name people use,
                              such as breaking-b.example.com (required)
-  --dns-zone ID              DNS_ZONE: resource ID of the Azure DNS zone
-                             for the hostname's record; without it you add
-                             the record at your DNS provider. An update keeps
+  --grafana-hostname NAME    GRAFANA_HOSTNAME: Grafana's own domain name
+                             (default the hostname's first part with -grafana,
+                             such as breaking-b-grafana.example.com); none
+                             leaves Grafana out
+  --dns-zone ID              DNS_ZONE: resource ID of the Azure DNS zone where
+                             deploy.sh writes both names' records; without it
+                             you add them at your DNS provider. An update keeps
                              its zone; none stops using it
   --certificate-file FILE    CERTIFICATE_FILE: a PFX or PEM certificate for
-                             the hostname, imported into the Key Vault. One
+                             both names, imported into the Key Vault. One
                              file with the certificate, its chain and the
                              private key, without a password
   --admins LIST              ADMINS: comma-separated users or groups, by
@@ -67,13 +73,15 @@ file; flags win, then the environment, then the file, then a prompt):
                              has free)
   --<role>-model ID[@VER]    AI_MODEL_<ROLE>: the model for the role
                              (explanations, embeddings, proposals)
-  --max-output-tokens N, --batch-requests N, --daily-requests N,
-  --batch-searches N, --daily-searches N
-                             AI_MAX_OUTPUT_TOKENS, AI_BATCH_REQUESTS,
-                             AI_DAILY_REQUESTS, AI_BATCH_SEARCHES and
-                             AI_DAILY_SEARCHES: first-install AI usage
-                             limits: 100 to 100,000 tokens; 1 to 500
-                             requests a batch, 1 to 100,000 a day; 1 to
+  --max-output-tokens N, --daily-answers N, --batch-requests N,
+  --daily-requests N, --batch-searches N, --daily-searches N
+                             AI_MAX_OUTPUT_TOKENS, AI_DAILY_ANSWERS,
+                             AI_BATCH_REQUESTS, AI_DAILY_REQUESTS,
+                             AI_BATCH_SEARCHES and AI_DAILY_SEARCHES:
+                             first-install AI usage limits: 100 to
+                             100,000 tokens a request; 1 to 100,000 AI
+                             requests a day; for web lookups, 1 to 500
+                             requests a batch, 1 to 100,000 a day, 1 to
                              1,500 searches a batch, 1 to 300,000 a day; a
                              batch no more than a day. Never asked.
   --budget N                 BUDGET: monthly budget alert in US dollars
@@ -85,6 +93,9 @@ file; flags win, then the environment, then the file, then a prompt):
   --api-server-cidrs LIST    API_SERVER_CIDRS: addresses allowed to the
                              cluster's API server (default none). An update
                              keeps its list; none empties it
+  --app-memory GIB           APP_MEMORY: the most memory each app and worker
+                             pod may use, 2 to 16 GiB (default 3). Raise it
+                             when a pod's log says OutOfMemoryException
   --update-window DAY-TIME   UPDATE_WINDOW: when Azure may upgrade the
                              cluster each week, which restarts the app: a day
                              and a time in UTC, for four hours (default

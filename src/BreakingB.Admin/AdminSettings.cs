@@ -77,6 +77,9 @@ public sealed record AiSettings
     [Description("The most output tokens one AI request may use, a model's reasoning included, from 100 to 100,000 (ADM-11).")]
     public int MaxOutputTokens { get; init; } = 16000;
 
+    [Description("AI requests a day for everything except web lookups and search by meaning, across every user and client, from 1 to 100,000. One question or explanation takes one to three. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.")]
+    public int DailyAnswers { get; init; } = 1000;
+
     [Description("Web lookup requests one batch may send, from 1 to 500.")]
     public int BatchRequests { get; init; } = 20;
 
@@ -106,7 +109,7 @@ public sealed record AiSettings
 
     /// <summary>
     /// First-install usage limits from a setup script (ADM-11): a JSON object with any of maxOutputTokens,
-    /// batchRequests, dailyRequests, batchSearches, dailySearches and the days findings are kept, over the defaults. It
+    /// dailyAnswers, batchRequests, dailyRequests, batchSearches, dailySearches and the days findings are kept, over the defaults. It
     /// never turns AI or web lookup on; an Admin does that.
     /// </summary>
     public static (AiSettings? Settings, string? Problem) Limits(string json)
@@ -132,6 +135,7 @@ public sealed record AiSettings
         WebLookup && !Enabled ? "Web lookup needs AI features on."
         : WebLookup && WebLookupTerms != LookupTerms.Id ? $"Read the web lookup terms, then confirm them: send webLookupTerms \"{LookupTerms.Id}\"."
         : SettingsLimits.Problem("maxOutputTokens", MaxOutputTokens)
+            ?? SettingsLimits.Problem("dailyAnswers", DailyAnswers)
             ?? SettingsLimits.Problem("batchRequests", BatchRequests)
             ?? SettingsLimits.Problem("dailyRequests", DailyRequests)
             ?? SettingsLimits.Problem("batchSearches", BatchSearches)

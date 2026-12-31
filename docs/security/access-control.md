@@ -50,7 +50,7 @@ The web app's administration screens are Status, Releases, Sources, Current Proc
 
 ## First-run setup
 
-Until an Admin finishes first-run setup (ADM-10), every path under `/api/v1` but the account and administration, and every MCP call, answers `503`. The build details at `/api/about` and the API description at `/openapi` stay open. People who are not Admins see a waiting page. Setup: [First-run setup](../deployment/first-run.md).
+Until an Admin finishes first-run setup (ADM-10), every path under `/api/v1` but the account and administration, and every MCP call, answers `503`. The build details at `/api/about` stay open, and the API description at `/openapi` to anyone signed in. People who are not Admins see a waiting page. Setup: [First-run setup](../deployment/first-run.md).
 
 ## Current Procedural Terminology content
 

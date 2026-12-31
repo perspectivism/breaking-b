@@ -22,6 +22,9 @@ public sealed class RateLimitOptions
     public int ApplicationPerMinute { get; set; } = 600;
 
     public int CreationsPerHour { get; set; } = 10;
+
+    /// <summary>Requests without a sign-in from one internet address, counted by each instance (<see cref="AddressLimits"/>): room for an office that shares one.</summary>
+    public int AddressPerMinute { get; set; } = 1200;
 }
 
 /// <summary>How long to wait, when a limit is reached.</summary>
@@ -70,7 +73,10 @@ public sealed class RateLimits(NpgsqlDataSource database, RateLimitOptions optio
             return null;
         }
 
-        Limited.Add(1, new KeyValuePair<string, object?>("channel", channel));
+        Refused(channel);
         return new Throttle(start + window - now);
     }
+
+    /// <summary>Counts a request refused for going over a limit.</summary>
+    internal static void Refused(string channel) => Limited.Add(1, new KeyValuePair<string, object?>("channel", channel));
 }

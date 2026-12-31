@@ -71,9 +71,9 @@ spec:
               value: {{ . | quote }}
             {{- end }}
             {{- if and .Values.grafana.enabled .Values.prometheus.enabled .Values.publicUrl }}
-            {{- /* Grafana is served at /grafana under the public address, through the chart's gateway or the operator's (ADM-06). */}}
+            {{- /* Grafana's own address, or /grafana under the public one, through the chart's gateway or the operator's (ADM-06). */}}
             - name: Status__GrafanaUrl
-              value: {{ printf "%s/grafana/" (trimSuffix "/" .Values.publicUrl) | quote }}
+              value: {{ ternary (printf "https://%s/" .Values.grafana.hostname) (printf "%s/grafana/" (trimSuffix "/" .Values.publicUrl)) (ne .Values.grafana.hostname "") | quote }}
             {{- end }}
             {{- if .Values.prometheus.enabled }}
             - name: Prometheus__Url

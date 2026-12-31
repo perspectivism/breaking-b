@@ -5,7 +5,7 @@
 //   names a runbook in docs/runbooks/ that exists; so does the budget alert, which Azure raises;
 // - each dashboard in the operations dashboard table is provisioned, against the provisioned data source, with the
 //   menu that links every Breaking B dashboard;
-// - grafana.ini keeps Entra-only sign-in for Admins, at /grafana, and opens on a provisioned dashboard.
+// - grafana.ini keeps Entra-only sign-in, shares nothing without one, and opens on a provisioned dashboard.
 //
 // Usage: node scripts/build/check-observability.mjs
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -58,6 +58,7 @@ export const GRAFANA = {
   "auth.basic": { enabled: "false" },
   dashboards: { default_home_dashboard_path: `${HOME_PATH}/application.json` },
   metrics: { enabled: "false" },
+  public_dashboards: { enabled: "false" },
   security: {
     content_security_policy: "true",
     cookie_secure: "true",
@@ -65,7 +66,7 @@ export const GRAFANA = {
     x_xss_protection: "false",
   },
   server: { serve_from_sub_path: "true" },
-  snapshots: { external_enabled: "false" },
+  snapshots: { enabled: "false", external_enabled: "false" },
   users: { allow_sign_up: "false" },
 };
 

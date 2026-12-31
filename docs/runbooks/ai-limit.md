@@ -1,12 +1,12 @@
 # AI limit
 
-**Alert** `AiLimit`, info: 80 percent of a daily web lookup limit, requests or billable searches, is used. Days are in Coordinated Universal Time (UTC).
+**Alert** `AiLimit`, info: 80 percent of a daily limit is used: AI requests (`answers`), web lookup requests (`requests`) or billable searches (`searches`). Days are in Coordinated Universal Time (UTC).
 
 Abbreviations: artificial intelligence (AI).
 
 ## What it means
 
-Web lookups stop for the day when a limit is reached; everything else continues. The limits exist to cap cost.
+When the limit on AI requests is reached, questions, explanations and file proposals stop for the day; when one on web lookups is, web lookups stop. Prices, search and everything else continue. The limits exist to cap cost.
 
 ## Check
 

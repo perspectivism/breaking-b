@@ -34,7 +34,7 @@ Spec 2 leaves these to Phase A. **All are targets or starting values, not measur
 | Core Web Vitals budgets (DSN-04) | Largest Contentful Paint 2.5 s, Cumulative Layout Shift 0.1, Interaction to Next Paint 200 ms | The "good" limits in [Web Vitals](https://web.dev/articles/vitals) |
 | Motion and progress delay (DSN-07, WS-07) | 120 ms small, 200 ms large, ease-out; progress after 300 ms | Brief; no flicker on fast answers |
 | Publication bounds (ING-13) | Reported, never held ([decision 0060](../adr/0060-change-checks-report.md)). Warning: over 10 percent of rows removed, or over 5 percent of amounts move over 25 percent. Critical: over 50 percent of rows removed, a fixed limit, or any amount more than doubles or halves. Per-dataset overrides. Drugs: critical over 4 percent double or halve, warning over 15 percent move over 25 percent | Holding kept current prices from every user; a critical finding asks an Admin to keep or roll back. Drug limits move more: in the 15 quarterly changes to October 2026, up to 2.8 and 11 percent |
-| Rate limits per identity (API-03) | Pricing and search 120 a minute, applications 600; jobs and catalog loads 10 an hour; aggregate tolerance 10 percent | Above any person's pace |
+| Rate limits per identity (API-03) | Pricing and search 120 a minute, applications 600; jobs and catalog loads 10 an hour; aggregate tolerance 10 percent. Without a valid sign-in, on Azure: 1,200 a minute from one internet address, counted by each pod ([ADR 0087](../adr/0087-less-trust-on-azure.md)) | Above any person's pace |
 | Request limits (API-03), set in B6 | JSON bodies on `/api` and `/mcp` 1 MiB; 20 errors listed | 50 lines need a small part of the body limit; a large body never makes a large answer |
 | Upload limits (BULK-03, EDI-10) | 100 MB, 50,000 claims and 10,000,000 segments of at most 4,096 characters a file; 50 lines a claim | Bytes and claims are targets. B9 streamed a synthetic file at both, set the segment limit above what it holds, and measured the reader's live memory over that file growing by at most 21 KiB ([limits](../bulk-and-edi.md#limits)) |
 | Job cleanup (ADM-09, BULK-01) | Every 5 minutes; an upload still being read after 1 hour is taken as stopped and deleted | An expired job is refused at once and deleted within 5 minutes; a file at the upload limits took about 3 minutes to read in B9, well inside the hour |
@@ -43,7 +43,7 @@ Spec 2 leaves these to Phase A. **All are targets or starting values, not measur
 | Multi-line cap (MCP-01) | 50 lines a request, REST and MCP | Larger requests are batch jobs. A worksheet import above it offers a CSV job instead |
 | Lookup approval (MCP-01) | Expires after 10 minutes | Long enough to sign in |
 | API deprecation period (API-05) | 6 months | Two quarterly CMS cycles |
-| AI defaults (ADM-11) | 16,000 output tokens a request, the model's reasoning included; web lookup 20 requests a batch and 300 a day; thresholds of 60 and 900 billable searches | Bounded cost; see [Costs](costs.md#ai) |
+| AI defaults (ADM-11) | 16,000 output tokens a request, the model's reasoning included; 1,000 requests a day besides web lookups; web lookup 20 requests a batch and 300 a day; thresholds of 60 and 900 billable searches | Bounded cost; see [Costs](costs.md#ai) |
 | Questions (AI-01, AI-03) | 500 characters; 6 passages; 60,000 characters of trace | Placeholders until P4 measures answers and cost |
 | Policy change analysis (AI-06) | At most 8 changed passages a run | Bounded cost; placeholder until P4 |
 | Plain-language explanation (AI-14) | At most 600 characters | Three short sentences fit; placeholder until P4 |
@@ -174,7 +174,7 @@ Full text: [Spec 2, section 21](../../specs/02-application/spec.md#21-observabil
 | OBS-01 | OpenTelemetry | Traces, metrics and logs from each unit |
 | OBS-02 | In-cluster Prometheus and Grafana | No managed Grafana by default |
 | OBS-03 | Four dashboards as code | Each provisions and queries existing metrics |
-| OBS-04 | Grafana for Admins only | Others are refused; Prometheus is private |
+| OBS-04 | Grafana for people given its Viewer role | Others are refused, Breaking B's Admins included; Prometheus is private |
 | OBS-05 | Alerts with runbooks | Every alert links a runbook |
 | OBS-06 | Degradation and recovery shown | Each drill is documented, and each automatic response is tested before deployment |
 | OBS-07 | No inputs, PHI or CPT in telemetry | Log scans find none |

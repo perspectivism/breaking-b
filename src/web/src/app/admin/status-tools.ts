@@ -1,9 +1,10 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Schemas } from '../api/api';
 import { CopyText } from '../shared/copy-text';
 import { docsLink } from '../shared/docs';
 import { today } from '../worksheet/model';
+import { AdminApi } from './admin-api';
 
 /**
  * What else works with this instance, and how to start with each (ADM-06): the REST API, an AI assistant, Grafana and the database. An
@@ -62,8 +63,17 @@ import { today } from '../worksheet/model';
           >Every request and field</a
         >
       </li>
-      <li><a [href]="a.apiDocs">OpenAPI file</a>, which developer tools read</li>
+      <li>
+        @if (a.signIn) {
+          <!-- A link would arrive without the sign-in the file needs. -->
+          <button type="button" class="link" (click)="download()">OpenAPI file</button>,
+        } @else {
+          <a [href]="a.apiDocs">OpenAPI file</a>,
+        }
+        which developer tools read
+      </li>
     </ul>
+    <p role="status" class="hint">{{ said() }}</p>
 
     <h3>Connect an AI assistant (MCP server)</h3>
     <p>
@@ -117,6 +127,7 @@ import { today } from '../worksheet/model';
   `,
 })
 export class StatusTools {
+  private readonly api = inject(AdminApi);
   readonly addresses = input.required<Schemas['Addresses']>();
   protected readonly signInDocs = docsLink('api.md#get-a-token');
   protected readonly guideDocs = docsLink('api.md');
@@ -130,6 +141,25 @@ export class StatusTools {
     const colon = at?.lastIndexOf(':') ?? -1;
     return at && colon > 0 ? { server: at.slice(0, colon), port: at.slice(colon + 1) } : null;
   });
+  /** Why the OpenAPI file did not download, until the next try. */
+  protected readonly said = signal('');
+
+  protected download(): void {
+    this.said.set('');
+    this.api.apiDescription().subscribe({
+      next: (blob) => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'breaking-b-openapi.json';
+        link.click();
+        URL.revokeObjectURL(link.href);
+      },
+      error: () => {
+        this.said.set('The OpenAPI file could not be downloaded. Try again.');
+      },
+    });
+  }
+
   /** One line, ready to run: New York, since a ZIP code is needed for a local rate. */
   protected readonly example = computed(() => {
     const { api, signIn } = this.addresses();

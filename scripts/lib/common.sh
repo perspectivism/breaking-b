@@ -876,20 +876,6 @@ bb_budgets() {
            and ($group == "" or any(.properties.filter | .. | objects | select(.name? == "ResourceGroupName") | .values[]?; ascii_downcase == ($group | ascii_downcase)))),
          start: (.properties.timePeriod.startDate // "" | .[0:10])}]' <<<"${answer:-"{}"}"
 }
-# bb_zone_roles ZONE PRINCIPAL: the ID of the role assignment the deployment
-# (modules/dns-role.bicep) gave PRINCIPAL, an object ID, on the DNS zone ZONE,
-# a resource ID, as a JSON array: DNS Zone Contributor on the zone itself,
-# which Azure allows once. A role the operator added, or one on a record set in
-# the zone, is not the deployment's to remove. Read live: a deployment run that
-# failed records no outputs.
-bb_zone_roles() {
-  local answer
-  answer=$(bb_az_read rest --method get --url "https://management.azure.com$1/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01&\$filter=principalId%20eq%20'$2'") || return 1
-  jq -c --arg zone "$1" '
-    [.value[]? | select((.properties.scope // "" | ascii_downcase) == ($zone | ascii_downcase)
-      and (.properties.roleDefinitionId // "" | ascii_downcase | endswith("/befefa01-2a29-4197-83a8-272ff33ce314"))) | .id]' <<<"${answer:-"{}"}"
-}
-
 # bb_id_ok ID: whether ID can be a deployment ID: it is part of tags, names,
 # addresses and queries.
 bb_id_ok() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9-]{1,38}[A-Za-z0-9]$ ]]; }
@@ -919,8 +905,8 @@ bb_may() {
 # given as BREAKINGB_AI_MAX_OUTPUT_TOKENS and so on; {} for none.
 bb_ai_limits() {
   local limits='{}' limit value
-  for limit in maxOutputTokens:MAX_OUTPUT_TOKENS batchRequests:BATCH_REQUESTS dailyRequests:DAILY_REQUESTS \
-    batchSearches:BATCH_SEARCHES dailySearches:DAILY_SEARCHES; do
+  for limit in maxOutputTokens:MAX_OUTPUT_TOKENS dailyAnswers:DAILY_ANSWERS batchRequests:BATCH_REQUESTS \
+    dailyRequests:DAILY_REQUESTS batchSearches:BATCH_SEARCHES dailySearches:DAILY_SEARCHES; do
     value=$(bb_optional "AI_${limit#*:}")
     [[ -z $value ]] && continue
     [[ $value =~ ^[1-9][0-9]{0,8}$ ]] || bb_die "${limit%%:*} is a whole number above 0, not $value."

@@ -113,7 +113,7 @@ groups:
         labels:
           severity: info
         annotations:
-          summary: 80 percent of a daily web lookup limit is used.
+          summary: 80 percent of a daily AI limit is used.
           runbook: docs/runbooks/ai-limit.md
 
       - alert: ModelChange

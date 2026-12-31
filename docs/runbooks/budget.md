@@ -17,7 +17,7 @@ The deployment costs more than planned. The budget counts the resource group and
 ## Fix
 
 - AI: lower the daily limits, or turn web lookup or AI off, on **Settings** in administration.
-- Compute: run `deploy.sh` with a smaller `--size`, which lowers the number and size of the nodes. The database's disk keeps its size, since Azure cannot make one smaller. Stopping the cluster when idle [saves most](../specification/costs.md#spending-less).
+- Compute: from `large`, run `deploy.sh --size standard`, which lowers the number and size of the nodes. No deployment changes to or from `small`, whose machines differ: deploy a second one and tear down the first. The database's disk keeps its size, since Azure cannot make one smaller. Stopping the cluster when idle [saves most](../specification/costs.md#spending-less).
 - Expected growth: raise the amount with `deploy.sh --budget`.
 
 ## Related

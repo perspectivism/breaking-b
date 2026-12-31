@@ -99,30 +99,29 @@ if [[ $GROUP_EXISTS == true ]]; then
 fi
 out() { jq -c --arg k "$1" '.[$k].value // empty' <<<"$OUTPUTS"; }
 
-# The gateway's record in the operator's DNS zone, outside the group: the
-# managed external-dns does not delete what it published (Microsoft Learn,
-# app-routing-gateway-api-dns-tls, Limitations; retrieved 2026-12-11).
+# The records deploy.sh wrote in the operator's DNS zone, outside the group,
+# for the app's name and Grafana's: HOSTS holds the names in the zone, one a
+# line, as "HOST RECORD".
 ZONE_ID=$(jq -r '.dnsZoneResourceId.value // empty' <<<"$PARAMS")
-HOST=$(jq -r '.hostname.value // empty' <<<"$PARAMS")
-RECORD=""
-if [[ -n $ZONE_ID && -n $HOST ]]; then
+ZONE=${ZONE_ID##*/}
+HOSTS=""
+if [[ -n $ZONE_ID ]]; then
   ZONE_SUB=$(sed -E 's#^/subscriptions/([^/]+)/.*#\1#' <<<"$ZONE_ID")
   ZONE_GROUP=$(sed -E 's#.*/resource[gG]roups/([^/]+)/.*#\1#' <<<"$ZONE_ID")
-  ZONE=${ZONE_ID##*/}
-  if [[ $HOST == "$ZONE" ]]; then
-    RECORD=@
-  elif [[ $HOST == *".$ZONE" ]]; then
-    RECORD=${HOST%".$ZONE"}
-  fi
+  HOSTS=$(jq -r --arg zone "$ZONE" '.hostname.value, .grafanaHostname.value | select(. != null and . != "")
+    | if . == $zone then "\(.) @" elif endswith("." + $zone) then "\(.) \(rtrimstr("." + $zone))" else empty end' <<<"$PARAMS")
 fi
 dns() { az network dns record-set "$@" --subscription "$ZONE_SUB" -g "$ZONE_GROUP" -z "$ZONE"; }
-# record_ips: the addresses in the A record now, as a JSON array; empty when
-# the record or the zone is gone. Fails when the zone could not be read.
+# record_ips: the addresses in those A records now, as [{host, record, ip}];
+# empty when they or the zone are gone. Fails when the zone could not be read.
 record_ips() {
   local sets
   sets=$(bb_az_read network dns record-set a list --subscription "$ZONE_SUB" -g "$ZONE_GROUP" -z "$ZONE") || return 1
-  jq -c --arg n "$RECORD" '[.[] | select(.name == $n) | (.aRecords // .ARecords // [])[] | .ipv4Address]' <<<"${sets:-[]}"
+  jq -c --arg hosts "$HOSTS" '[($hosts | split("\n")[] | split(" ")) as [$host, $record] | .[] | select(.name == $record)
+    | (.aRecords // .ARecords // [])[] | {host: $host, record: $record, ip: .ipv4Address}]' <<<"${sets:-[]}"
 }
+# as_text: such entries read from standard input, for people.
+as_text() { jq -r 'map("\(.ip) (\(.host))") | join(", ")'; }
 
 # Resources tagged with the ID in this group. Those elsewhere are the node
 # resource group's, where Azure copies the tags and which go with the
@@ -160,21 +159,6 @@ OWNED=$( (out owned | jq '.resources // []'; echo "$TAGGED") | jq -sc 'add | map
     | select($live.tag == $id)) + ($budgets | map(select(.ours) | .id))')
 ROLE_ASSIGNMENTS=$(out owned | jq -c '.roleAssignments // []')
 [[ -n $ROLE_ASSIGNMENTS ]] || ROLE_ASSIGNMENTS='[]'
-# The gateway's role on the DNS zones, read live as well: the record of a run
-# that failed names no role assignment, and the zones outlive the group.
-GATEWAY_ID=$(jq -r 'map(select(test("/userassignedidentities/id-[^/]+-gateway$"; "i"))) | first // empty' <<<"$TAGGED")
-if [[ -n $GATEWAY_ID ]]; then
-  GATEWAY=$(bb_az_read identity show --ids "$GATEWAY_ID" --query principalId | jq -r '. // empty') ||
-    bb_die "Could not read the identity $GATEWAY_ID, whose role on a DNS zone would be left behind; nothing was deleted."
-  while IFS= read -r zone; do
-    [[ -n $zone && -n $GATEWAY ]] || continue
-    if roles=$(bb_zone_roles "$zone" "$GATEWAY"); then
-      ROLE_ASSIGNMENTS=$(jq -c --argjson r "$roles" '. + $r | unique_by(ascii_downcase)' <<<"$ROLE_ASSIGNMENTS")
-    else
-      bb_die "Could not read the role assignments on the DNS zone $zone, where this deployment's gateway may hold one; nothing was deleted."
-    fi
-  done < <({ printf '%s\n' "$ZONE_ID"; jq -r '.previousDnsZones.value[]?' <<<"$PARAMS"; } | tr '[:upper:]' '[:lower:]' | sort -u)
-fi
 
 # The applications, by their unique names, so they are found even without
 # outputs. The same ID in another subscription or resource group of the
@@ -184,7 +168,7 @@ RECORDED_DIRECTORY=$(out owned | jq -c '.directoryObjects // []')
 [[ -n $RECORDED_DIRECTORY ]] || RECORDED_DIRECTORY='[]'
 APPS='[]'
 KEPT_APPS='[]'
-for unique in "breaking-b-$ID" "breaking-b-$ID-mcp"; do
+for unique in "breaking-b-$ID" "breaking-b-$ID-mcp" "breaking-b-$ID-grafana"; do
   if ! app=$(bb_az_read rest --method get --url "https://graph.microsoft.com/v1.0/applications(uniqueName='$unique')?\$select=id,appId,displayName,tags"); then
     FAILED+=("app registration $unique (could not be read)")
   elif [[ -z $app ]]; then
@@ -243,7 +227,7 @@ purge() {
   fi
   apps=$({
     jq -r '.[].id' <<<"$APPS"
-    jq -c --arg n "breaking-b-$ID" '.value[]? | select((.uniqueName == $n or .uniqueName == $n + "-mcp") or ((.tags // []) | index("breaking-b-deployment=" + ($n | ltrimstr("breaking-b-")))))' <<<"${deleted:-"{}"}" |
+    jq -c --arg n "breaking-b-$ID" '.value[]? | select((.uniqueName | IN($n, $n + "-mcp", $n + "-grafana")) or ((.tags // []) | index("breaking-b-deployment=" + ($n | ltrimstr("breaking-b-")))))' <<<"${deleted:-"{}"}" |
       while IFS= read -r app; do
         [[ $(bb_app_owner "$app" "$SCOPE" "$ID" "$RECORDED_DIRECTORY") != ours ]] || jq -r .id <<<"$app"
       done
@@ -280,24 +264,24 @@ if [[ $KEPT_APPS != '[]' ]]; then
 fi
 
 # The gateway's addresses, read while its node resource group still exists:
-# only those are removed from the A record, which may also hold addresses
+# only those are removed from the A records, which may also hold addresses
 # someone else added, or point somewhere else entirely (TDN-02). Once the node
 # group is gone nobody can tell whose a remaining address is, so one that
 # cannot be read while it exists stops here, before anything is deleted.
 GATEWAY_IPS='[]'
 RECORD_IPS='[]'
-if [[ -n $RECORD ]]; then
-  RECORD_IPS=$(record_ips) || bb_die "Could not read the A record $HOST in the DNS zone $ZONE, which may point at this deployment; nothing was deleted."
+if [[ -n $HOSTS ]]; then
+  RECORD_IPS=$(record_ips) || bb_die "Could not read the A records in the DNS zone $ZONE, which may point at this deployment; nothing was deleted."
   if [[ $NODES_EXIST == true ]]; then
     PUBLIC_IPS=$(bb_az_read network public-ip list -g "$NODE_GROUP") ||
       bb_die "Could not read the gateway's address in $NODE_GROUP, so its DNS record could not be cleaned up afterwards; nothing was deleted."
     GATEWAY_IPS=$(jq -c --arg svc "$NAMESPACE/$NAMESPACE-approuting-istio" \
       '[.[] | select((.tags["k8s-azure-service"] // "") | split(",") | index($svc)) | .ipAddress | select(. != null)]' <<<"${PUBLIC_IPS:-[]}")
   elif [[ $RECORD_IPS != '[]' ]]; then
-    FAILED+=("the A record $HOST in the DNS zone $ZONE, which holds $(jq -r 'join(", ")' <<<"$RECORD_IPS"): the cluster is gone, so whether that was its gateway's address cannot be told; delete the record if nothing else uses it")
+    FAILED+=("A records in the DNS zone $ZONE: $(as_text <<<"$RECORD_IPS"). The cluster is gone, so whether that was its gateway's address cannot be told; delete them if nothing else uses them")
   fi
 fi
-OUR_IPS=$(jq -c --argjson g "$GATEWAY_IPS" 'map(select(. as $ip | $g | index($ip)))' <<<"$RECORD_IPS")
+OUR_IPS=$(jq -c --argjson g "$GATEWAY_IPS" 'map(select(.ip | IN($g[])))' <<<"$RECORD_IPS")
 # A recorded role assignment that is already gone needs nothing.
 PRESENT_ASSIGNMENTS='[]'
 while IFS= read -r assignment; do
@@ -351,13 +335,15 @@ fi
   jq -r '.[] | "  - app registration \(.displayName) (\(.appId)) and its service principal, federated credentials and consent"' <<<"$APPS"
   jq -r '.[] | "  - the budget alert " + .' <<<"$SUB_BUDGETS"
   jq -r '.[] | "  - role assignment " + .' <<<"$ROLE_ASSIGNMENTS"
-  if [[ -n $RECORD ]]; then
-    if [[ $OUR_IPS != '[]' ]]; then
-      echo "  - the gateway's address $(jq -r 'join(", ")' <<<"$OUR_IPS") in the A record $HOST in the DNS zone $ZONE"
+  while read -r host _; do
+    [[ -n $host ]] || continue
+    ours=$(jq -r --arg h "$host" 'map(select(.host == $h) | .ip) | join(", ")' <<<"$OUR_IPS")
+    if [[ -n $ours ]]; then
+      echo "  - the gateway's address $ours in the A record $host in the DNS zone $ZONE"
     else
-      echo "  The A record $HOST in the DNS zone $ZONE is kept: $([[ $NODES_EXIST == true || $RECORD_IPS == '[]' ]] && echo "it holds no address of this deployment's gateway" || echo "the cluster is gone, so its gateway's address is not known")."
+      echo "  The A record $host in the DNS zone $ZONE is kept: $([[ $NODES_EXIST == true || $RECORD_IPS == '[]' ]] && echo "it holds no address of this deployment's gateway" || echo "the cluster is gone, so its gateway's address is not known")."
     fi
-  fi
+  done <<<"$HOSTS"
   echo "  - your role assignment on the cluster's $NAMESPACE namespace"
   echo "No GitHub OpenID Connect federated credentials were created by deploy.sh; none are deleted."
 } | bb_sheet >&2
@@ -395,18 +381,17 @@ fi
 while IFS= read -r budget; do
   [[ -z $budget ]] || az rest --method delete --url "https://management.azure.com$budget?api-version=2024-08-01" -o none || FAILED+=("budget alert $budget")
 done < <(jq -r '.[]' <<<"$SUB_BUDGETS")
-# Role assignments outside the group (the DNS zone's) are not removed with it,
-# nor is the record: left behind, it would point at an address Azure may give
-# to someone else. Only the gateway's own addresses are removed; the record
-# set goes once it holds none.
+# DNS records outside the group are not removed with it: left behind, they
+# would point at an address Azure may give to someone else. Only the
+# gateway's own addresses are removed; a record set goes once it holds none.
 while IFS= read -r assignment; do
   [[ -z $assignment ]] || az role assignment delete --ids "$assignment" -o none || FAILED+=("role assignment $assignment")
 done < <(jq -r '.[]' <<<"$ROLE_ASSIGNMENTS")
-while IFS= read -r ip; do
+while read -r host record ip; do
   [[ -n $ip ]] || continue
-  bb_info "Removing $ip from the A record $HOST"
-  dns a remove-record -n "$RECORD" -a "$ip" -o none || FAILED+=("address $ip in the A record $HOST in the DNS zone $ZONE")
-done < <(jq -r '.[]' <<<"$OUR_IPS")
+  bb_info "Removing $ip from the A record $host"
+  dns a remove-record -n "$record" -a "$ip" -o none || FAILED+=("address $ip in the A record $host in the DNS zone $ZONE")
+done < <(jq -r '.[] | "\(.host) \(.record) \(.ip)"' <<<"$OUR_IPS")
 
 if ((WHOLE_GROUP)); then
   bb_info "Deleting the resource group $GROUP (about 15 minutes)."
@@ -491,16 +476,13 @@ while IFS= read -r assignment; do
   found=$(bb_az_read rest --method get --url "https://management.azure.com$assignment?api-version=2022-04-01") || found=unread
   [[ -z $found ]] || FAILED+=("role assignment $assignment")
 done < <(jq -r '.[]' <<<"$ROLE_ASSIGNMENTS")
-if [[ -n $RECORD ]]; then
+if [[ -n $HOSTS ]]; then
   if now=$(record_ips); then
-    still=$(jq -r --argjson ours "$OUR_IPS" 'map(select(. as $ip | $ours | index($ip))) | join(", ")' <<<"$now")
-    [[ -z $still ]] || FAILED+=("address $still in the A record $HOST in the DNS zone $ZONE")
+    still=$(jq -c --argjson ours "$OUR_IPS" 'map(select(IN($ours[])))' <<<"$now")
+    [[ $still == '[]' ]] || FAILED+=("addresses in the DNS zone $ZONE: $(as_text <<<"$still")")
   else
     FAILED+=("the DNS zone $ZONE (could not be read)")
   fi
-  others=$(dns list --query "[?name=='$RECORD' || contains(name, '$RECORD')].{name: name, type: type}" -o json 2>/dev/null |
-    jq -r '.[] | select(.type | endswith("/A") | not) | "\(.type | split("/") | last) \(.name)"' || true)
-  [[ -z $others ]] || bb_warn "Other records for $HOST remain in the DNS zone $ZONE, such as external-dns's ownership records; delete them if nothing else uses them: $(tr '\n' ' ' <<<"$others")"
 fi
 report
 ((PURGE)) || bb_info "The Key Vault and Foundry resource stay soft-deleted for their retention period; teardown.sh --purge removes them now."

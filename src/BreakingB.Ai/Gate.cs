@@ -24,13 +24,14 @@ public sealed record Unavailable(string Reason, string Message)
     public static readonly Unavailable Busy = new("busy", "AI is busy, try again shortly.");
     public static readonly Unavailable Failed = new("failed", "AI could not answer. Try again later.");
     public static readonly Unavailable LookupOff = new("lookup_off", "Web lookup is off on this instance.");
+    public static readonly Unavailable DailyAnswers = new("daily_answers", "Today's limit on AI requests is reached. It resets at 00:00 UTC. An Admin can raise it under Administration → Settings → AI features.");
     public static readonly Unavailable DailyLimit = new("daily_limit", "Today's web lookup limit is reached. It resets at 00:00 UTC.");
     public static readonly Unavailable DailySearches = new("daily_searches", "Today's billable search threshold is reached. It resets at 00:00 UTC.");
     public static readonly Unavailable BatchLimit = new("batch_limit", "Skipped: batch limit reached.");
     public static readonly Unavailable Blocked = new("blocked", "Foundry's safety checks took this for an attempt to change the AI's instructions, so it was not answered.");
 
     /// <summary>Those that can stop a call to the model, for one read back by its reason.</summary>
-    internal static readonly Unavailable[] All = [Off, NotConnected, SignedOut, NoAccess, NoDeployment, Cpt, Busy, Failed, Blocked];
+    internal static readonly Unavailable[] All = [Off, NotConnected, SignedOut, NoAccess, NoDeployment, Cpt, Busy, Failed, DailyAnswers, Blocked];
 }
 
 /// <summary>Where a call's content goes, as the CPT AI use attestation names it (CPT-05).</summary>
@@ -158,7 +159,11 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
 
     public async Task<AiOutcome> AskAsync(AiRequest request, CancellationToken cancellationToken)
     {
-        var call = new Call(request.Feature, request.Role, request.PromptVersion, request.UploadMarked, request.LevelOne, request.Destination) { Check = request.Check };
+        var call = new Call(request.Feature, request.Role, request.PromptVersion, request.UploadMarked, request.LevelOne, request.Destination)
+        {
+            Check = request.Check,
+            Admit = request.Check ? null : AdmitAsync,
+        };
         var (reply, problem, detail, _) = await SendAsync(call, async (deployment, settings, usage) =>
         {
             ClientResult<ResponseResult> result = await foundry.Responses().CreateResponseAsync(Options(request, deployment, settings.MaxOutputTokens), cancellationToken);
@@ -291,6 +296,24 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
 
     private static string? Text(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>
+    /// Whether one more request may start under the day's limit on AI requests. It counts attempts Foundry took on, in the
+    /// ledger every pod shares, and not web searches, embeddings or attempts Foundry turned away. Soft: requests in flight
+    /// can pass it.
+    /// </summary>
+    private async Task<Unavailable?> AdmitAsync(NpgsqlConnection connection, AiSettings settings)
+    {
+        var used = await connection.ExecuteScalarAsync<int>(AnswersToday, new { day = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime) });
+        return used >= settings.DailyAnswers ? Unavailable.DailyAnswers : null;
+    }
+
+    /// <summary>The AI requests of a day that count toward its limit.</summary>
+    public const string AnswersToday =
+        """
+        SELECT count(*)::int FROM ops.ai_usage
+        WHERE window_day = @day AND reserved_searches IS NULL AND role <> 'embeddings' AND outcome NOT IN ('refused', 'throttled')
+        """;
 
     /// <summary>
     /// Whether one more web search may start: the batch's request limit and search threshold, the day's search threshold,

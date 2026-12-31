@@ -2,12 +2,14 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   input,
   linkedSignal,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import type { Subscription } from 'rxjs';
 import { Api, aiProblem, type Schemas } from '../api/api';
@@ -340,8 +342,19 @@ export class AskBox {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
-      clearTimeout(this.slow);
-      this.coming?.reply.unsubscribe();
+      this.stopGeneral();
+      this.sent?.unsubscribe();
+    });
+    // An answer on its way is about the estimate it was asked about: once another is shown, it is not waited for.
+    effect(() => {
+      this.request();
+      untracked(() => {
+        if (this.sent && !this.sent.closed) {
+          this.sent.unsubscribe();
+          clearTimeout(this.slow);
+          this.busy.set(null);
+        }
+      });
     });
   }
 
@@ -483,6 +496,9 @@ export class AskBox {
       .join(', ');
   }
 
+  /** The question about this estimate that is being answered. */
+  private sent: Subscription | null = null;
+
   private send(body: Schemas['QuestionBody'] & { readonly question: string }): void {
     const { question } = body;
     this.busy.set({ question, doing: 'Reading your estimate and CMS documents…' });
@@ -501,7 +517,7 @@ export class AskBox {
       clearTimeout(this.slow);
       this.busy.set(null);
     };
-    this.api.ask(body).subscribe({
+    this.sent = this.api.ask(body).subscribe({
       next: (a) => {
         done();
         this.answer.set(a);

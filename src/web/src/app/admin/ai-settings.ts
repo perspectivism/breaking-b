@@ -10,6 +10,7 @@ import { nextUtcDay, when } from '../shared/when';
 type Ai = Schemas['AiSettings'];
 type LimitKey =
   | 'maxOutputTokens'
+  | 'dailyAnswers'
   | 'batchRequests'
   | 'dailyRequests'
   | 'batchSearches'
@@ -36,6 +37,12 @@ const limits: readonly Setting[] = [
     fallback: 16000,
   },
   {
+    key: 'dailyAnswers',
+    text: 'AI requests a day for questions, explanations and file proposals, for everyone',
+    limit: 'dailyAnswers',
+    fallback: 1000,
+  },
+  {
     key: 'batchRequests',
     text: 'Web lookup requests one batch may send',
     limit: 'batchRequests',
@@ -45,7 +52,7 @@ const limits: readonly Setting[] = [
     key: 'dailyRequests',
     text: 'Web lookup requests a day, for everyone',
     limit: 'dailyRequests',
-    fallback: 100,
+    fallback: 300,
   },
   {
     key: 'batchSearches',
@@ -57,7 +64,7 @@ const limits: readonly Setting[] = [
     key: 'dailySearches',
     text: 'Billable searches after which no more lookups start that day',
     limit: 'dailySearches',
-    fallback: 300,
+    fallback: 900,
   },
 ];
 

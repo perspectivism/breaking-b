@@ -61,7 +61,7 @@ internal static class ClaimAmounts
     /// Each line's allowed amount in one result beside another's, for the same payment system, payee and answers, with the
     /// difference; only what both have.
     /// </summary>
-    public static IEnumerable<(LineBodyResult Line, string? Answer, decimal Before, decimal After)> Differences(IReadOnlyList<LineBodyResult> before, IReadOnlyList<LineBodyResult> after)
+    public static IEnumerable<(LineBodyResult Line, string? Payee, string? Answer, decimal Before, decimal After)> Differences(IReadOnlyList<LineBodyResult> before, IReadOnlyList<LineBodyResult> after)
     {
         foreach (var line in after)
         {
@@ -69,17 +69,34 @@ internal static class ClaimAmounts
             foreach (var e in line.Estimates)
             {
                 // A year with one rate for every clinician, as before 2026, is compared with each rate of a year that has two (ADJ-10).
-                foreach (var o in (old?.Estimates ?? []).Where(o => (o.PaymentSystem, o.Payee, o.Setting) == (e.PaymentSystem, e.Payee, e.Setting)
+                // A line with one setting in each is compared where the change is the setting itself.
+                foreach (var o in (old?.Estimates ?? []).Where(o => (o.PaymentSystem, o.Payee) == (e.PaymentSystem, e.Payee)
+                    && (o.Setting == e.Setting || !(Several(old!.Estimates, x => x.Setting) || Several(line.Estimates, x => x.Setting)))
                     && (o.QpStatus == e.QpStatus || o.QpStatus is null || e.QpStatus is null)))
                 {
                     if (Value(o, "allowed") is { } was && Value(e, "allowed") is { } now)
                     {
-                        yield return (line, Words(new Answer(line.Estimates.Select(x => x.Setting).Distinct().Count() > 1 ? e.Setting : null, e.QpStatus ?? o.QpStatus)), was, now);
+                        // An answer given is no condition: only one that is open in either result is named.
+                        var openQp = Several(line.Estimates, x => x.QpStatus) || Several(old!.Estimates, x => x.QpStatus);
+                        yield return (line, e.Payee, Words(new Answer(Several(line.Estimates, x => x.Setting) ? e.Setting : null, openQp ? e.QpStatus ?? o.QpStatus : null)), was, now);
                     }
                 }
             }
         }
     }
+
+    /// <summary>Why a line has no amount at all: the line's own reason, or those of its estimates; none where any has an amount.</summary>
+    public static IReadOnlyList<ReasonBody> WhyNone(LineBodyResult line) =>
+        line.Unavailable is { } why ? [why]
+        : line.Estimates.Any(e => Value(e, "allowed") is not null) ? []
+        : [.. line.Estimates.Select(e => e.Amounts.GetValueOrDefault("allowed")?.Reason).OfType<ReasonBody>().DistinctBy(r => r.Text)];
+
+    /// <summary>Whether two results give a line the same amounts, denied for the same reason if at all.</summary>
+    public static bool Same(LineBodyResult one, LineBodyResult other) =>
+        OfLine(one).SequenceEqual(OfLine(other)) && one.Estimates.Select(e => Denials.Of(e)?.Text).SequenceEqual(other.Estimates.Select(e => Denials.Of(e)?.Text));
+
+    /// <summary>"line 2", or "line 2, paid to the facility" where the hospital and the clinician are each paid for a line (PS-04).</summary>
+    public static string Named(string line, string? payee) => payee is null ? $"line {line}" : $"line {line}, paid to the {payee}";
 
     public static string Dollars(decimal amount) => $"${amount.ToString("#,0.00", CultureInfo.InvariantCulture)}";
 

@@ -66,6 +66,11 @@ export class AdminApi {
     return this.http.get(`${admin}/settings/export`, { responseType: 'blob' });
   }
 
+  /** The API's OpenAPI description, which only a signed-in caller can read with Entra. */
+  apiDescription(): Observable<Blob> {
+    return this.http.get('/openapi/v1.json', { responseType: 'blob' });
+  }
+
   importSettings(file: unknown): Observable<Schemas['ImportResponse']> {
     return this.http.post<Schemas['ImportResponse']>(`${admin}/settings/import`, file);
   }

@@ -200,20 +200,122 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    [Trait("Req", "API-05")]
+    [Trait("Req", "API-04")]
     [Trait("Req", "K8S-01")]
-    public async Task Production_serves_the_contract_without_sign_in()
+    public async Task The_contract_needs_the_sign_in_the_API_needs()
     {
         using var production = new ProductionFactory(signIn: null, resource: "https://breaking-b.example.com");
-        var response = await production.CreateClient().Get("/openapi/v1.json");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var document = await response.JsonAsync();
-        Assert.Equal("Breaking B API", document.GetProperty("info").GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await production.CreateClient().Get("/openapi/v1.json")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await production.CreateClient().Get("/openapi")).StatusCode);
 
-        // A request's Host header never reaches the public document.
+        // Built once: the same bytes for everyone signed in, with no server named after a request's Host header.
+        var signedIn = api.As("contract-reader");
+        var (first, second) = (await signedIn.Get("/openapi/v1.json"), await signedIn.Get("/openapi/v1.json"));
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(await first.Content.ReadAsStringAsync(Http.Cancel), await second.Content.ReadAsStringAsync(Http.Cancel));
+        var document = await second.JsonAsync();
+        Assert.Equal("Breaking B API", document.GetProperty("info").GetProperty("title").GetString());
         Assert.False(document.TryGetProperty("servers", out var servers) && servers.GetArrayLength() > 0);
-        var bare = await production.CreateClient(new() { AllowAutoRedirect = false }).Get("/openapi");
-        Assert.Equal("/openapi/v1.json", bare.Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, (await signedIn.Get("/openapi")).StatusCode);
+    }
+
+    // Probes ask a pod by its own address; through the public one, whether the instance is healthy is nobody's business.
+    [Fact]
+    [Trait("Req", "SEC-04")]
+    [Trait("Req", "K8S-01")]
+    public async Task Health_checks_do_not_answer_at_the_public_address()
+    {
+        using var production = new ProductionFactory(signIn: null, resource: "https://breaking-b.example.com/mcp");
+        foreach (var path in new[] { "/health/live", "/health/ready", "/Health/live" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(path, "Breaking-B.example.com"));
+        }
+
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync("/health/live", "192.0.2.10:8080"));
+
+        async Task<HttpStatusCode> StatusAsync(string path, string host)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+            request.Headers.Host = host;
+            return (await production.CreateClient().SendAsync(request, Http.Cancel)).StatusCode;
+        }
+    }
+
+    [Fact]
+    [Trait("Req", "SEC-04")]
+    [Trait("Req", "API-03")]
+    public async Task Requests_without_a_sign_in_are_limited_by_address()
+    {
+        using var production = new ProductionFactory(signIn: null, resource: "https://breaking-b.example.com", perAddress: 2);
+        var client = production.CreateClient();
+
+        // The gateway adds the address it was called from last; what stands before it is the caller's own word.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync("/api/v1/glossary", "198.51.100.1, 203.0.113.5")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync("/openapi/v1.json", "198.51.100.2, 203.0.113.5", "Bearer nothing")).StatusCode);
+        var over = await GetAsync("/.well-known/oauth-protected-resource", "198.51.100.3, 203.0.113.5");
+        Assert.Equal(HttpStatusCode.TooManyRequests, over.StatusCode);
+        Assert.InRange(over.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 1, 60);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await GetAsync("/api/v1/glossary", "203.0.113.5", "Bearer nothing")).StatusCode);
+
+        // Another address has its own count, and a request from inside the network has none.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync("/api/v1/glossary", "203.0.113.6")).StatusCode);
+        foreach (var inside in new string?[] { null, null, null })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync("/api/v1/glossary", inside)).StatusCode);
+        }
+
+        Task<HttpResponseMessage> GetAsync(string path, string? forwarded, string? authorization = null)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+            if (forwarded is not null)
+            {
+                request.Headers.Add("X-Forwarded-For", forwarded);
+            }
+
+            if (authorization is not null)
+            {
+                request.Headers.Add("Authorization", authorization);
+            }
+
+            return client.SendAsync(request, Http.Cancel);
+        }
+    }
+
+    [Theory]
+    [Trait("Req", "SEC-04")]
+    [InlineData("203.0.113.5", "203.0.113.5")]
+    [InlineData("::ffff:203.0.113.5", "203.0.113.5")]
+    [InlineData("2001:db8:1:2:3:4:5:6", "20010DB800010002")]
+    [InlineData("2001:db8:1:2::9", "20010DB800010002")]
+    [InlineData("127.0.0.1", null)]
+    [InlineData("fd00::1", null)]
+    [InlineData("203.0.113.5, unknown", null)]
+    [InlineData("", null)]
+    public void An_address_is_counted_as_the_customer_it_belongs_to(string forwarded, string? expected) => Assert.Equal(expected, AddressLimits.Address(forwarded));
+
+    [Theory]
+    [Trait("Req", "SEC-04")]
+    [InlineData(10, 0)]
+    [InlineData(172, 16)]
+    [InlineData(192, 168)]
+    [InlineData(100, 64)]
+    public void A_private_address_can_stand_for_everyone_so_it_is_not_counted(int first, int second) => Assert.Null(AddressLimits.Address($"{first}.{second}.0.4"));
+
+    // A new bundle that cannot be read, for want of memory as well, must not stop the instance that still prices.
+    [Fact]
+    [Trait("Req", "ENG-08")]
+    public async Task Failing_to_read_new_data_never_stops_the_refresh()
+    {
+        var database = Npgsql.NpgsqlDataSource.Create("Host=localhost");
+        await database.DisposeAsync();
+        using var snapshots = new Snapshots(database, TimeProvider.System);
+        snapshots.Use(new BreakingB.Engine.Snapshot());
+        using var refresh = new SnapshotRefresh(snapshots, new LoadPermissions(database), api.Services.GetRequiredService<IConfiguration>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<SnapshotRefresh>.Instance);
+        await refresh.StartAsync(Http.Cancel);
+        await Task.Delay(300, Http.Cancel);
+        Assert.False(refresh.ExecuteTask!.IsCompleted);
+        Assert.NotNull(snapshots.Current);
+        await refresh.StopAsync(Http.Cancel);
     }
 
     [Theory]
@@ -233,7 +335,7 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal(expected, BreakingB.Mcp.PublicAddress.Origin(context, configuration));
     }
 
-    private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name, string? resource = null, string? database = null) : WebApplicationFactory<Program>
+    private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name, string? resource = null, string? database = null, int? perAddress = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -242,6 +344,7 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
             builder.UseSetting("Database:PasswordFile", database is null ? null : "/run/breakingb/db-password");
             builder.UseSetting("Authentication:Mode", signIn);
             builder.UseSetting("Mcp:Resource", resource);
+            builder.UseSetting("RateLimits:AddressPerMinute", (perAddress ?? 1200).ToString(System.Globalization.CultureInfo.InvariantCulture));
             builder.UseSetting("ConnectionStrings:Database", "Host=localhost");
         }
     }

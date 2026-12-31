@@ -58,7 +58,9 @@ gateway:
   enabled: true
   hostname: breaking-b.example.com
   certificateUri: https://breaking-b-kv.vault.azure.net/certificates/breaking-b
-  dnsZoneResourceId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/breaking-b/providers/Microsoft.Network/dnszones/example.com
+grafana:
+  hostname: grafana.example.com
+  clientId: 00000000-0000-0000-0000-000000000000
 networkPolicy:
   databaseCidrs: [10.240.16.0/24]
   cilium: true

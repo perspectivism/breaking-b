@@ -140,7 +140,7 @@ public sealed partial class Questions(
     Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, WebAnswers web, CodeFinder finder, NpgsqlDataSource database, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-9";
+    public const string PromptVersion = "question-10";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
@@ -166,7 +166,8 @@ public sealed partial class Questions(
         line's code (IDs starting with M): its unit limit, whether it is an add-on code and its primary codes, how both sides
         are billed. To say why something was or was not priced, cite the R records that state it. Where Medicare
         denies a line, never say only that it comes to $0.00 or that an edit applies: say what denies it and why, with the
-        limit it is over if there is one, citing the R record of why Medicare denies it. For what someone pays,
+        limit it is over if there is one, citing the R record of why Medicare denies it. Where a record says that units are paid
+        as both sides, say so in its words. For what someone pays,
         take the record of that line's amounts, or of the whole claim's for a total, and give both deductible cases when it
         has both.
         First fill in asksForPrice: true when the question asks what Medicare allows or pays, or what the patient owes, for
@@ -330,6 +331,11 @@ public sealed partial class Questions(
                 return new QuestionOutcome(await YearlyChange.AnswerAsync(pricing, request, now, rights, today), [], null);
             }
 
+            if (WhatIsWrong().IsMatch(question) && priced.Result is { } reviewed)
+            {
+                return new QuestionOutcome(ClaimReview.Answer(reviewed, Named(request, body.Line, question)), [], null);
+            }
+
             levelOne |= await RulesAsync(data, request, body.Line, mayQuoteLevelOne, cancellationToken);
             var always = Length();
             detailed = Detailed(request.Lines, body.Line, question, about, only => Length(only) - always, (lastYear ? LongestTrace / 2 : LongestTrace) - always);
@@ -434,16 +440,25 @@ public sealed partial class Questions(
             model = second.Reply.Model;
         }
 
+        // What a source has to be about to answer for the service asked about.
+        IReadOnlyList<string> named = request is null ? [] : Named(request, body.Line, question);
+        var service = Service(whole, [.. (request?.Lines ?? []).Where(l => named.Count == 0 || named.Contains(l.Id, StringComparer.Ordinal)).Select(l => l.Code.Trim().ToUpperInvariant())], about);
+        var asksRule = reply?.AsksForRule == true || HowOften().IsMatch(question);
         var (kept, review) = Check(reply, data, question);
-        var supported = Supported(kept) && Stated(reply, data);
+        var supported = Supported(kept) && Stated(reply, kept, data, question, service);
 
         // Where Breaking B priced what is asked, its amounts are the answer whatever the model made of the question, and no
-        // web page's take their place.
-        IReadOnlyList<AnswerSentence> prices = request is null ? []
-            : whatIf?.Result is not null ? (reply?.AsksForPrice == true || AsksPrice().IsMatch(question) ? data.Differences() : [])
-            : reply?.AsksForPrice == true ? data.Prices(body.Line is { } one ? [one] : [.. request.Lines.Where(l => Names(question, l)).Select(l => l.Id)])
-            : [];
-        var priceOnly = prices.Count > 0 && reply?.AsksForRule != true;
+        // web page's take their place. A reply that cannot be read says nothing of the question, so its words do.
+        var asksPrice = reply?.AsksForPrice == true || ((whatIf is not null || reply is null) && AsksPrice().IsMatch(question));
+        var prices = request is null || !asksPrice ? [] : whatIf?.Result is not null ? data.Differences() : data.Prices(named);
+        if (data.NotPricedAgain is { } notPriced && (prices.Count > 0 || !asksRule))
+        {
+            prices = [notPriced, .. prices];
+        }
+
+        // A question of one part that asks for a price asks for nothing more, though the model may call it a rule as well.
+        asksRule &= prices.Count == 0 || HowOften().IsMatch(question) || SecondPart().IsMatch(question);
+        var priceOnly = prices.Count > 0 && !asksRule;
         if (!supported && priceOnly)
         {
             (kept, supported) = (prices, true);
@@ -452,7 +467,7 @@ public sealed partial class Questions(
         var aboutMedicare = reply?.AboutMedicare ?? true;
         string? searchedFor = null;
         Unavailable? webProblem = null;
-        var onWeb = false;
+        var (onWeb, unread) = (false, false);
         if ((!supported || reply?.NoSource == true) && !priceOnly && found.Count == 0 && aboutMedicare && searchWeb)
         {
             // "How often is this covered?" finds nothing: the service is named, where every code it could name may be sent to
@@ -468,10 +483,10 @@ public sealed partial class Questions(
             {
                 data.AddPages(pages);
                 var third = await gate.AskAsync(Ask(question, today, data, levelOne || pages.Any(p => p.LevelOne), whatIf, searched: false, onWeb: true, last: true), cancellationToken);
-                webProblem = third.Problem;
+                (webProblem, unread) = (third.Problem, third.Problem is not null);
                 var fromPages = third.Reply is { } last ? Parse(last.Text) : null;
                 var (fromWeb, webReview) = Check(fromPages, data, question);
-                if (Supported(fromWeb) && Stated(fromPages, data))
+                if (Supported(fromWeb) && Stated(fromPages, fromWeb, data, question, service))
                 {
                     (kept, review, model, supported) = (fromWeb, webReview, third.Reply!.Model, true);
                 }
@@ -481,8 +496,18 @@ public sealed partial class Questions(
         if (!supported && prices.Count > 0)
         {
             // The rule asked for has no source, but the price asked for with it is known.
-            kept = reply?.AsksForPrice == true ? [.. prices, new AnswerSentence("I couldn't find a CMS source for the rest of the question.", "notice", [])] : prices;
+            kept = !asksRule ? prices
+                : [.. prices, new AnswerSentence(unread ? $"Pages were found for the rest of the question, but they could not be read: {webProblem!.Message}" : "I couldn't find a CMS source for the rest of the question.", "notice", [])];
             supported = true;
+        }
+        else if (supported && prices.Count > 0 && !ReferenceEquals(kept, prices) && !Data.GivesAmounts(kept))
+        {
+            // The rest of the question was answered, and the price asked for with it was left out.
+            kept = [.. prices, .. kept];
+        }
+        else if (supported && data.NotPricedAgain is { } left && !kept.Any(s => s.Citations.Contains(left.Citations[0])))
+        {
+            kept = [left, .. kept];
         }
 
         if (found.Count > 0 && !kept.Any(s => s.Citations.Any(c => c.StartsWith('C'))))
@@ -492,12 +517,17 @@ public sealed partial class Questions(
         }
         else if (!supported)
         {
-            kept = [new AnswerSentence(NotFound(aboutMedicare, onWeb, webProblem), "notice", [])];
+            kept = [new AnswerSentence(NotFound(aboutMedicare, onWeb, unread, webProblem), "notice", [])];
         }
 
         if (supported)
         {
-            kept = data.WithDenials(kept, reply?.AsksForPrice == true);
+            if (request is not null && whatIf is null && EveryLine().IsMatch(question) && AsksAmounts().IsMatch(question))
+            {
+                kept = data.ForEveryLine(kept, [.. request.Lines.Select(l => l.Id)], Explains().IsMatch(question));
+            }
+
+            kept = data.WithReasons(kept, asksPrice || Nothing().IsMatch(question));
         }
 
         var (sentences, citations) = Once(kept, data);
@@ -524,8 +554,11 @@ public sealed partial class Questions(
             var again = await PriceAgainAsync(request!, change, claim, rights);
             if (again.Result is { } result && (await pricing.ExplainAsync(Changed(request!, change, claim)!)).Result is { } steps)
             {
-                data.AddSteps(steps, again.Lines.Where(detailed.Contains).ToHashSet(StringComparer.Ordinal), "W");
-                data.AddAmounts(result.Lines.Where(l => again.Lines.Contains(l.Id, StringComparer.Ordinal)), Data.Again);
+                // A change to one line can move another's amount, or deny it.
+                var moved = result.Lines.Where(l => again.Lines.Contains(l.Id, StringComparer.Ordinal)
+                    || (priced?.Result?.Lines.FirstOrDefault(f => f.Id == l.Id) is { } was && !ClaimAmounts.Same(was, l))).ToList();
+                data.AddSteps(steps, moved.Select(l => l.Id).Where(detailed.Contains).ToHashSet(StringComparer.Ordinal), "W");
+                data.AddAmounts(moved, Data.Again);
                 data.AddClaimAmounts(result.Lines, Data.Again);
                 if (priced?.Result is { } first)
                 {
@@ -616,8 +649,46 @@ public sealed partial class Questions(
 
     // What Medicare covers or requires is answered only from where it is stated: that a code is an add-on code is no answer
     // to how often it is covered, though it is true and can be cited.
-    private static bool Stated(Reply? reply, Data data) =>
-        reply?.AsksForRule != true || (reply.RuleStatedIn ?? []).Any(id => id.Length > 1 && "PANGM".Contains(id[0], StringComparison.Ordinal) && data.Citations.ContainsKey(id));
+    //
+    // A CMS passage counts only where it is about the service asked about: found with a real model, how often a nerve
+    // procedure is allowed was answered with the rule for a colonoscopy. A limit on the units of a day (M) never says how
+    // often a service is covered.
+    private static bool Stated(Reply? reply, IReadOnlyList<AnswerSentence> kept, Data data, string question, IReadOnlySet<string> service)
+    {
+        var often = HowOften().IsMatch(question);
+        if (reply?.AsksForRule != true && !often)
+        {
+            return true;
+        }
+
+        return (reply?.AsksForRule == true ? reply.RuleStatedIn ?? [] : [.. kept.SelectMany(s => s.Citations)]).Where(data.Citations.ContainsKey)
+            .Any(id => id[0] switch { 'P' => data.IsAbout(id, service), 'M' => !often, 'A' or 'G' or 'N' => true, _ => false });
+    }
+
+    /// <summary>
+    /// The words that tell a source is about the service asked about: its codes, and the words of its description and of the
+    /// question that are not said of every service.
+    /// </summary>
+    private static HashSet<string> Service(string question, IReadOnlyCollection<string> codes, IReadOnlyList<(string Code, string? Description)> about)
+    {
+        var words = Words(question).Concat(about.Where(a => codes.Contains(a.Code)).SelectMany(a => Words(a.Description ?? "")))
+            .Where(w => w.Length > 3 && !w.Any(char.IsDigit)).Select(w => w.TrimEnd('S')).Where(w => w.Length > 3 && !EveryService.Contains(w));
+        return [.. words, .. codes, .. codes.Any(c => c[0] is 'E' or 'K') ? Equipment : []];
+    }
+
+    // Medicare's rules for equipment are written for all of it, not for each kind.
+    private static readonly string[] Equipment = ["DME", "DURABLE"];
+
+    // Said of any service, without a final S.
+    private static readonly HashSet<string> EveryService = new(StringComparer.Ordinal)
+    {
+        "ABOUT", "ADDITIONAL", "ADDL", "AFTER", "AGAIN", "ALLOW", "ALLOWED", "ALSO", "AMOUNT", "ANOTHER", "ANYTHING", "BEFORE", "BENEFICIARY", "BETWEEN", "BILL", "BILLED", "BOTH", "CHARGE", "CLAIM",
+        "CLINICIAN", "CODE", "COST", "COVER", "COVERAGE", "COVERED", "DATE", "DIFFERENT", "DOCTOR", "DOCUMENT", "DOCUMENTATION", "DOE", "DONE", "DURING", "EACH", "EVERY", "FIRST", "FREQUENCY", "FREQUENTLY", "FROM", "GET", "GIVEN",
+        "HAVE", "INCLUDE", "INCLUDED", "INCLUDING", "INTO", "ITEM", "LESS", "LIMIT", "LINE", "LONG", "MANY", "MEDICAL", "MEDICARE", "MINUTE", "MODIFIER", "MONTH", "MORE", "MUCH", "MUST", "NEED", "NEEDED", "OFTEN", "ONLY",
+        "OTHER", "OVER", "PAID", "PATIENT", "PAY", "PAYMENT", "PER", "PERSON", "PLEASE", "PRICE", "PROCEDURE", "PROVIDER", "REPLACE", "REPLACED", "REPLACEMENT", "REPORT", "REPORTED", "REQUIRE", "REQUIRED", "RULE",
+        "SAME", "SERVICE", "SHOULD", "SOON", "SUCH", "THAN", "THAT", "THEIR", "THEM", "THEN", "THERE", "THESE", "THEY", "THIS", "TIME", "TREATMENT", "TYPE", "UNIT", "UNTIL", "USED", "VISIT", "WEEK", "WHAT",
+        "WHEN", "WHERE", "WHETHER", "WHICH", "WILL", "WITH", "WITHIN", "WITHOUT", "WOULD", "YEAR",
+    };
 
     // The lines whose steps are sent: those the question names by number, code or words, then the rest in order, while there
     // is room. At least one, and every line of most claims.
@@ -653,9 +724,32 @@ public sealed partial class Questions(
     }
 
     // Whether the question names the line by its number or its code.
-    private static bool Names(string question, LineBody line) =>
-        Regex.IsMatch(question, $@"\blines?\b[^.?!]*(?<![0-9]){Regex.Escape(line.Id)}(?![0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-        || Words(question).Contains(line.Code.Trim().ToUpperInvariant());
+    private static bool Names(string question, LineBody line) => NumbersLine(question, line.Id) || Words(question).Contains(line.Code.Trim().ToUpperInvariant());
+
+    // The lines a question names, or the one it was asked for; none where it is about any of them.
+    private static IReadOnlyList<string> Named(PriceRequestBody request, string? only, string question) =>
+        only is not null ? [only] : [.. request.Lines.Where(l => Names(question, l)).Select(l => l.Id)];
+
+    /// <summary>Whether the text names a line by its number: "line 2", "lines 1, 2 and 3" or "lines 1 to 3", but not the 1 of "line 2 with 1 unit".</summary>
+    private static bool NumbersLine(string text, string id)
+    {
+        foreach (Match m in LineNumbers().Matches(text))
+        {
+            var said = m.Groups["n"].Captures.Select(c => c.Value).ToList();
+            if (said.Contains(id, StringComparer.OrdinalIgnoreCase)
+                || (m.Groups["to"].Success && said.Count == 2 && int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n)
+                    && int.TryParse(said[0], NumberStyles.None, CultureInfo.InvariantCulture, out var from) && int.TryParse(said[1], NumberStyles.None, CultureInfo.InvariantCulture, out var to) && n >= from && n <= to))
+            {
+                return true;
+            }
+        }
+
+        // An ID that is no number stands on its own after the word.
+        return !id.All(char.IsAsciiDigit) && Regex.IsMatch(text, $@"\blines?\s+#?{Regex.Escape(id)}(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    [GeneratedRegex(@"\blines?\s*#?\s*(?<n>[0-9]+)(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|&)\s+|\s*&\s*|\s*(?<to>-|–|\bto\b|\bthrough\b)\s*)(?:lines?\s*)?#?(?<n>[0-9]+)(?![0-9.,]*\s*(?:%|units?\b|dollars?\b)))*", RegexOptions.IgnoreCase)]
+    private static partial Regex LineNumbers();
 
     private static HashSet<string> Words(string text) => [.. text.ToUpperInvariant().Split([' ', ',', '.', '?', '!', ';', ':', '(', ')', '/', '-', '\'', '"'], StringSplitOptions.RemoveEmptyEntries)];
 
@@ -663,8 +757,9 @@ public sealed partial class Questions(
     private static bool Supported(IReadOnlyList<AnswerSentence> kept) => kept.Any(s => s.Citations.Count > 0);
 
     /// <summary>What an unanswered question says: that nothing was found, and where Breaking B looked or why it did not.</summary>
-    private static string NotFound(bool aboutMedicare, bool onWeb, Unavailable? webProblem) =>
+    private static string NotFound(bool aboutMedicare, bool onWeb, bool unread, Unavailable? webProblem) =>
         !aboutMedicare ? "I can only answer questions about this estimate, medical codes and Medicare's rules."
+        : unread ? $"This estimate and the CMS documents loaded here do not answer this. Pages were found on CMS and Medicare contractor websites, but they could not be read: {webProblem!.Message}"
         : onWeb ? $"{NoSourceText} I looked in this estimate, the CMS documents loaded here, and CMS and Medicare contractor websites."
         : webProblem == Unavailable.LookupOff ? $"{NoSourceText} I looked in this estimate and the CMS documents loaded here. With web lookup on, CMS and Medicare contractor websites are searched too: an Admin can turn it on under Administration > Settings > AI features."
         : webProblem is { } problem ? $"{NoSourceText} I looked in this estimate and the CMS documents loaded here, and could not search the web: {problem.Message}"
@@ -863,9 +958,10 @@ public sealed partial class Questions(
             var citations = given.Where(data.Citations.ContainsKey).ToList();
             (cited, unknownCitations) = (cited + given.Count, unknownCitations + given.Count - citations.Count);
             var kind = sentence.Kind == "fact" && citations.Count > 0 ? "fact" : sentence.Kind == "interpretation" ? "interpretation" : null;
-            if (Given().IsMatch(text))
+            if (Given().IsMatch(text) || data.Contradicts(text, citations))
             {
-                // A sentence about what the model was sent tells the person nothing.
+                // A sentence about what the model was sent tells the person nothing, and one that calls a line denied that
+                // Medicare pays is wrong.
                 continue;
             }
 
@@ -913,13 +1009,51 @@ public sealed partial class Questions(
     [GeneratedRegex(@"^\W*why\b", RegexOptions.IgnoreCase)]
     private static partial Regex Why();
 
+    /// <summary>A question about what is wrong with the claim or a line, which Breaking B's own checks answer.</summary>
+    [GeneratedRegex(
+        @"\b(?:wrong|errors?|issues?|mistakes?|problems?)\s+(?:with|on|in)\s+(?:any|each|every|it|lines?|my|the|these|this)\b(?!\s+(?:codes?|modifiers?|ZIP)\b)|\bready\s+to\s+(?:bill|send|submit)\b|\b(?:what|which\s+lines?)\s+(?:do|must|should)\s+I\s+(?:need\s+to\s+|have\s+to\s+)?(?:correct|fix)\b",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex WhatIsWrong();
+
+    /// <summary>A question about how often a service is covered, which a limit on the units of a day does not answer.</summary>
+    [GeneratedRegex(@"\bhow\s+(?:often|frequently|soon)\b(?![^.?!]*\b(?:a|per|same|each|one)\s+day\b)|\bhow\s+many\s+times\b(?![^.?!]*\b(?:a|per|same|each|one)\s+day\b)|\bfrequency\b|\bhow\s+long\s+(?:before|until)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex HowOften();
+
+    // More than one thing asked: another sentence or clause.
+    [GeneratedRegex(@"[.?!,;:]\s+\S|\b(?:also|and|but|or)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SecondPart();
+
+    [GeneratedRegex(@"\b(?:each|every)\s+(?:single\s+)?line\b|\ball\s+(?:of\s+)?(?:the\s+|these\s+|my\s+)?(?:\w+\s+)?lines\b|\bline[\s-]+by[\s-]+line\b", RegexOptions.IgnoreCase)]
+    private static partial Regex EveryLine();
+
+    [GeneratedRegex(@"\b(?:calculat\w+|explain\w*|worked\s+out|work\s+out)\b|\bhow\s+(?:is|are|was|were)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Explains();
+
+    [GeneratedRegex(@"\bhow much\b|\b(?:allow(?:ed|s)?|amounts?|calculat\w+|costs?|explain\w*|owes?|pa(?:id|y|ys)|prices?|priced|worked out|work out)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AsksAmounts();
+
+    // A question about a line that comes to nothing.
+    [GeneratedRegex(@"\$?\b0(?:\.00)?\b|\b(?:den(?:ied|ies|y)|nothing|zero)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Nothing();
+
+    // Says outright that a line is denied or over its limit, with no "not", "if" or "would" to make it something else.
+    [GeneratedRegex(@"\b(?:is|are|was|were|been|gets?|being)\s+denied\b|\bdenies\s+(?:all|both|each|every|it|lines?|them|this)\b|\b(?:over|above|exceeds?|more than)\s+(?:the|its|their)\s+(?:[\w-]+\s+){0,3}limits?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SaysDenied();
+
+    [GeneratedRegex(@"\b(?:can|could|if|may|might|neither|never|no|none|nor|not|unless|until|when|whether|without|would)\b|n['’]t\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NotOutright();
+
+    [GeneratedRegex(@"(?<=[.!?;])\s+")]
+    private static partial Regex Ends();
+
     /// <summary>A question about an amount, which a new price answers.</summary>
     [GeneratedRegex(@"\bhow much\b|\b(?:amounts?|costs?|owes?|pa(?:id|y|ys)|prices?|priced)\b", RegexOptions.IgnoreCase)]
     private static partial Regex AsksPrice();
 
     // What the model was sent, spoken of as such.
     [GeneratedRegex(
-        @"\b(?:context|data|material|passages?|traces?)(?: (?:that|which))?(?: (?:you|I)(?: have|'ve|’ve| was| were)?| (?:is|are|was|were))? (?:gave|given|provided|sent|shared|shown)\b|\bI (?:was|have been) (?:given|sent)\b|\byou (?:gave|sent) me\b|\bin what was (?:given|provided|sent)\b|\b(?:missing from|in) this view\b",
+        @"\b(?:context|data|material|passages?|traces?)(?: (?:that|which))?(?: (?:you|I)(?: have|'ve|’ve| was| were)?| (?:is|are|was|were))? (?:gave|given|provided|sent|shared|shown)\b|\bI (?:was|have been) (?:given|sent)\b|\byou (?:gave|sent) me\b|\bin what was (?:given|provided|sent)\b|\b(?:missing from|in) this view\b"
+        + @"|\b(?:documents?|excerpts?|information|pages?|sources?|text)(?: (?:that|which))? (?:you|I)(?: have|'ve|’ve| was| were)? (?:gave|given|provided|sent|shared|shown)\b|\b(?:steps?|traces?) (?:given|listed|provided|shown)\b[^.]*\b(?:covers?|only)\b|^This asks (?:about|for|how|what)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex Given();
 
@@ -1098,48 +1232,138 @@ public sealed partial class Questions(
             foreach (var line in lines)
             {
                 var amounts = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var (system, payee, text) in ClaimAmounts.OfLine(line))
+                var parts = ClaimAmounts.OfLine(line).ToList();
+                _seen.Add(line.Id);
+                foreach (var (system, payee, text) in parts)
                 {
-                    AddWithAmounts(line.Id, $"{system}, amounts", text, new { paymentSystem = system, payee }, scenario);
+                    AddWithAmounts(line.Id, $"{system}, amounts", text, new { paymentSystem = system, payee }, scenario, payee);
                     amounts.Add($"R{_results.Count}");
                     if (scenario.Length == 0)
                     {
                         _priced.Add(line.Input.Code.Trim().ToUpperInvariant());
-                        _prices.Add((line.Id, new AnswerSentence($"Line {line.Id}: {text}", "fact", [$"R{_results.Count}"])));
+                        _prices.Add((line.Id, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}: {text}", "fact", [$"R{_results.Count}"])));
                     }
+                    else if (scenario == Again)
+                    {
+                        _again.Add((line.Id, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}, with the change: {text}", "fact", [$"R{_results.Count}"])));
+                    }
+                }
+
+                // A part of the line without an amount is said beside the part that has one, never left out.
+                foreach (var (payee, why) in line.Estimates.Where(e => parts.Count > 0 && !parts.Exists(p => (p.System, p.Payee) == (e.PaymentSystem, e.Payee)))
+                    .Select(e => (e.Payee, Why: e.Amounts.GetValueOrDefault("allowed")?.Reason?.Text)).Where(e => e.Why is not null).Distinct())
+                {
+                    Add(line.Id, "why a part of it has no amount", $"no price. {why}", new { payee }, scenario, payee);
+                    if (scenario.Length == 0)
+                    {
+                        _prices.Add((line.Id, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}: no price. {why}", "fact", [$"R{_results.Count}"])));
+                    }
+                }
+
+                if (parts.Count == 0 && scenario.Length == 0 && ClaimAmounts.WhyNone(line) is { Count: > 0 } lacking)
+                {
+                    var none = $"no price. {string.Join(" ", lacking.Select(r => r.Text))}";
+                    Add(line.Id, "why it has no price", none, new { reasons = lacking.Select(r => r.Reason) }, scenario);
+                    _unpriced[line.Id] = new AnswerSentence($"Line {line.Id}: {none}", "fact", [$"R{_results.Count}"]);
                 }
 
                 foreach (var denial in line.Estimates.Select(Denials.Of).OfType<ReasonBody>().DistinctBy(d => d.Text))
                 {
                     Add(line.Id, "why Medicare denies it", denial.Text, new { reason = denial.Reason }, scenario);
-                    _denied.Add(new Denied(line.Id, scenario, amounts, denial.Text, $"R{_results.Count}"));
+                    _denied.Add(line.Id);
+                    _reasons.Add(new Reason(line.Id, scenario, amounts, denial.Text, $"R{_results.Count}"));
+                }
+
+                // Units paid as the two sides of the body come to less than their number says, and no other record says why.
+                if (_sides.TryGetValue((line.Id, scenario), out var units) && parts.Count > 0)
+                {
+                    var says = $"Medicare pays the {units} units as both sides of the body: 150 percent of the amount for one side, not {units} times it.";
+                    Add(line.Id, "how its units are paid", says, new { }, scenario);
+                    _reasons.Add(new Reason(line.Id, scenario, amounts, says, $"R{_results.Count}"));
                 }
             }
         }
 
-        // A line Medicare denies: the records of its amounts, why it is denied, and the record that says so.
-        private sealed record Denied(string Line, string Scenario, HashSet<string> Amounts, string Text, string Id);
+        // Every line whose amounts are known, and those Medicare denies, as entered or priced again.
+        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _denied = new(StringComparer.Ordinal);
 
-        private readonly List<Denied> _denied = [];
+        // The number of units a line's steps pay as both sides, by line and scenario.
+        private readonly Dictionary<(string Line, string Scenario), string> _sides = [];
+
+        // Why a line's amounts are what they are, where the amounts alone would puzzle: the records of the amounts, what to
+        // say, and the record that says it.
+        private sealed record Reason(string Line, string Scenario, HashSet<string> Amounts, string Text, string Id);
+
+        private readonly List<Reason> _reasons = [];
 
         /// <summary>
-        /// The answer, and why Medicare denies each line whose amounts it gives, where the answer does not say: that a line
-        /// comes to nothing is no answer without what denies it.
+        /// The answer, and for each line whose amounts it gives, why Medicare denies it or pays its units as both sides, where
+        /// the answer does not say: that a line comes to nothing is no answer without what denies it.
         /// </summary>
-        /// <param name="asksForPrice">Whether the question is about a price, so a line's steps are cited for its amounts.</param>
-        public IReadOnlyList<AnswerSentence> WithDenials(IReadOnlyList<AnswerSentence> answer, bool asksForPrice)
+        /// <param name="aboutAmounts">Whether the question is about an amount, so a line's steps are cited for its amounts.</param>
+        public IReadOnlyList<AnswerSentence> WithReasons(IReadOnlyList<AnswerSentence> answer, bool aboutAmounts)
         {
             var cited = answer.SelectMany(s => s.Citations).ToHashSet(StringComparer.Ordinal);
             return
             [
                 .. answer,
-                .. _denied
-                    .Where(d => cited.Any(c => d.Amounts.Contains(c) || (Citations[c].Line == d.Line && c[0] == (d.Scenario == Again ? 'W' : asksForPrice && d.Scenario.Length == 0 ? 'S' : ' ')))
+                .. _reasons
+                    .Where(d => cited.Any(c => d.Amounts.Contains(c) || (Citations[c].Line == d.Line && c[0] == (d.Scenario == Again ? 'W' : aboutAmounts && d.Scenario.Length == 0 ? 'S' : ' ')))
                         && !cited.Any(c => Citations[c].Title.Contains(d.Text, StringComparison.Ordinal)))
                     .DistinctBy(d => (d.Line, d.Text))
                     .Select(d => new AnswerSentence($"Line {d.Line}: {d.Text}", "fact", [d.Id])),
             ];
         }
+
+        /// <summary>Whether a sentence calls a line denied, or over its limit, that no estimate denies.</summary>
+        public bool Contradicts(string text, IReadOnlyList<string> citations)
+        {
+            foreach (var sentence in Ends().Split(text))
+            {
+                if (!SaysDenied().IsMatch(sentence) || NotOutright().IsMatch(sentence))
+                {
+                    continue;
+                }
+
+                var named = _seen.Where(l => NumbersLine(sentence, l)).ToList();
+                var lines = named.Count > 0 ? named : citations.Select(c => Citations[c].Line).OfType<string>().Where(_seen.Contains).Distinct(StringComparer.Ordinal).ToList();
+                if (_seen.Count > 0 && !(lines.Count > 0 ? lines : [.. _seen]).Exists(_denied.Contains))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// The answer to a question about every line, in their order: what the model says of one line, and the estimate's own
+        /// amounts for each it left out or only spoke of with others.
+        /// </summary>
+        public IReadOnlyList<AnswerSentence> ForEveryLine(IReadOnlyList<AnswerSentence> answer, IReadOnlyList<string> lines, bool explains)
+        {
+            var each = answer.ToLookup(s => s.Citations.Select(c => Citations[c].Line).Distinct().ToList() is [{ } one] ? one : null);
+            var missing = lines.Where(l => !each[l].Any()).ToList();
+            if (missing.Count == 0)
+            {
+                return answer;
+            }
+
+            List<AnswerSentence> all =
+            [
+                .. each[null].Where(s => s.Kind == "notice"),
+                .. lines.SelectMany(l => each[l].Any() ? each[l] : _unpriced.TryGetValue(l, out var none) ? [none] : _prices.Where(p => p.Line == l).Select(p => p.Says)),
+            ];
+            return explains ? [.. all, new AnswerSentence("Show the math, under each line, has every step.", "notice", [])] : all;
+        }
+
+        /// <summary>Whether a sentence gives an amount of the estimate, as entered or priced again.</summary>
+        public static bool GivesAmounts(IReadOnlyList<AnswerSentence> answer) =>
+            answer.Any(s => Questions.Dollars().IsMatch(s.Text) && s.Citations.Any(c => c[0] is 'R' or 'S' or 'W'));
+
+        private readonly Dictionary<string, AnswerSentence> _unpriced = new(StringComparer.Ordinal);
+        private readonly List<(string Line, AnswerSentence Says)> _again = [];
 
         // The scenario of a claim priced again with the changes a question asks about.
         public const string Again = "priced again, ";
@@ -1160,22 +1384,33 @@ public sealed partial class Questions(
         /// <summary>How each line's allowed amount differs once priced again.</summary>
         public void AddDifferences(IReadOnlyList<LineBodyResult> first, IReadOnlyList<LineBodyResult> again)
         {
-            foreach (var (line, answer, before, after) in ClaimAmounts.Differences(first, again))
+            foreach (var (line, payee, answer, before, after) in ClaimAmounts.Differences(first, again))
             {
                 var says = $"Medicare allows {ClaimAmounts.Dollars(before)} as entered and {ClaimAmounts.Dollars(after)} priced again, {ClaimAmounts.Change(before, after)}.";
-                AddWithAmounts(line.Id, "the difference", $"{(answer is null ? "" : $"If {answer}: ")}{says}", new { }, Again);
-                _denied.Find(d => d.Line == line.Id && d.Scenario == Again)?.Amounts.Add($"R{_results.Count}");
+                AddWithAmounts(line.Id, "the difference", $"{(answer is null ? "" : $"If {answer}: ")}{says}", new { }, Again, payee);
+                foreach (var reason in _reasons.Where(d => d.Line == line.Id && d.Scenario == Again))
+                {
+                    reason.Amounts.Add($"R{_results.Count}");
+                }
+
                 var with = says.Replace(" priced again,", " with the change,", StringComparison.Ordinal);
-                _differences.Add((before != after, new AnswerSentence($"Line {line.Id}: {(answer is null ? with : $"if {answer}, {with}")}", "fact", [$"R{_results.Count}"])));
+                _differences.Add((line.Id, before != after, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}: {(answer is null ? with : $"if {answer}, {with}")}", "fact", [$"R{_results.Count}"])));
             }
         }
 
         // How each line's allowed amount differs once priced again, as sentences for the person.
-        private readonly List<(bool Changed, AnswerSentence Says)> _differences = [];
+        private readonly List<(string Line, bool Changed, AnswerSentence Says)> _differences = [];
 
-        /// <summary>The lines whose amount a change moves, or each line's when it moves none.</summary>
-        public IReadOnlyList<AnswerSentence> Differences() =>
-            [.. _differences.Where(d => d.Changed || !_differences.Exists(o => o.Changed)).Select(d => d.Says)];
+        /// <summary>
+        /// The lines whose amount a change moves, or each line's when it moves none; for one that had no amount to compare
+        /// with, what it comes to with the change.
+        /// </summary>
+        public IReadOnlyList<AnswerSentence> Differences()
+        {
+            var fresh = _again.Where(a => !_differences.Exists(d => d.Line == a.Line)).ToList();
+            var moved = fresh.Count > 0 || _differences.Exists(d => d.Changed);
+            return [.. _differences.Where(d => d.Changed || !moved).Select(d => d.Says), .. fresh.Select(a => a.Says)];
+        }
 
         // The codes the estimate has an amount for, and what it says of each line and of the whole claim, as sentences.
         private readonly HashSet<string> _priced = new(StringComparer.Ordinal);
@@ -1185,29 +1420,36 @@ public sealed partial class Questions(
         public IReadOnlyList<AnswerSentence> Prices(IReadOnlyList<string> lines) =>
             [.. _prices.Where(p => lines.Count == 0 || lines.Contains(p.Line, StringComparer.Ordinal)).OrderBy(p => p.Line is not null).Select(p => p.Says)];
 
-        private void AddWithAmounts(string? line, string what, string text, object details, string scenario)
+        private void AddWithAmounts(string? line, string what, string text, object details, string scenario, string? payee = null)
         {
             foreach (Match m in Questions.Dollars().Matches(text))
             {
                 Remember(m.Groups["n"].Value);
             }
 
-            Add(line, what, text, details, scenario);
+            Add(line, what, text, details, scenario, payee);
         }
 
         /// <summary>The text with a dollar sign before each of the engine's amounts that lacks one.</summary>
         public string WithDollars(string text) => Bare().Replace(text, m => Parse(m.Value) is { } n && _amounts.Contains(n) ? $"${m.Value}" : m.Value);
 
-        private void Add(string? line, string what, string text, object details, string scenario = "")
+        private void Add(string? line, string what, string text, object details, string scenario = "", string? payee = null)
         {
             var id = $"R{_results.Count + 1}";
-            var where = $"{(line is null ? "All lines" : $"Line {line}")}{(scenario.Length == 0 ? "" : $", {scenario.TrimEnd(' ', ',')}")}";
+            var where = $"{(line is null ? "All lines" : ClaimAmounts.Capital(ClaimAmounts.Named(line, payee)))}{(scenario.Length == 0 ? "" : $", {scenario.TrimEnd(' ', ',')}")}";
             Citations[id] = new CitationBody { Id = id, Kind = "result", Title = $"{where}: {text}", Line = line };
             _results.Add(new { id, line, what = scenario + what, text, details });
         }
 
         /// <summary>Why the claim could not be priced again with changed inputs, so an answer can say so.</summary>
-        public void AddNotPricedAgain(string line, string why) => Add(line.Length == 0 ? null : line, "why it could not be priced again", why, new { }, Again);
+        public void AddNotPricedAgain(string line, string why)
+        {
+            Add(line.Length == 0 ? null : line, "why it could not be priced again", why, new { }, Again);
+            NotPricedAgain = new AnswerSentence($"That change could not be priced: {why}", "fact", [$"R{_results.Count}"]);
+        }
+
+        /// <summary>That a change the question asks about could not be priced, and why.</summary>
+        public AnswerSentence? NotPricedAgain { get; private set; }
 
         private readonly List<object> _claim = [];
         private readonly HashSet<string> _noDetail = new(StringComparer.Ordinal);
@@ -1312,6 +1554,11 @@ public sealed partial class Questions(
                             PaymentSystem = estimate.PaymentSystem,
                             Step = step.Step,
                         };
+                        if (step.Rule.EndsWith(".bilateral", StringComparison.Ordinal) && step.Inputs.FirstOrDefault(v => v.Name == "Units") is { Value: { } units })
+                        {
+                            _sides[(line.Line, prefix == "W" ? Again : scenario)] = units;
+                        }
+
                         foreach (var value in step.Inputs.Append(step.Result).Where(v => v.Format == "dollars"))
                         {
                             Remember(value.Value);
@@ -1400,9 +1647,16 @@ public sealed partial class Questions(
                     LastPage = passage.LastPage,
                 };
                 _passageNumbers[id] = In(passage.Text);
+                _passageWords[id] = Words($"{passage.Section} {passage.Heading} {passage.Text}");
                 _passages.Add(new { id, document = passage.Title, section = passage.Section, heading = passage.Heading, text = passage.Text });
             }
         }
+
+        private readonly Dictionary<string, HashSet<string>> _passageWords = new(StringComparer.Ordinal);
+
+        /// <summary>Whether a CMS passage names the service, by a code or by a word of its own; true where nothing tells services apart.</summary>
+        public bool IsAbout(string id, IReadOnlySet<string> service) =>
+            service.Count == 0 || (_passageWords.TryGetValue(id, out var words) && words.Any(w => service.Contains(w) || service.Contains(w.TrimEnd('S'))));
 
         public string StepsJson() => JsonSerializer.Serialize(_steps, Json);
 

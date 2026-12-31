@@ -8,11 +8,15 @@ public sealed partial class SnapshotRefresh(Snapshots snapshots, LoadPermissions
 {
     private static readonly TimeSpan Soon = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long to wait after a failure that is not the database being away: trying again at once would most likely fail again, and reading a bundle takes memory.</summary>
+    private static readonly TimeSpan Later = TimeSpan.FromMinutes(5);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var every = TimeSpan.FromSeconds(configuration.GetValue("Pricing:RefreshSeconds", 30));
         while (!stoppingToken.IsCancellationRequested)
         {
+            var failed = false;
             try
             {
                 await permissions.RefreshAsync(stoppingToken);
@@ -25,9 +29,16 @@ public sealed partial class SnapshotRefresh(Snapshots snapshots, LoadPermissions
             {
                 Failed(logger, e.GetType().Name);
             }
+            catch (Exception e) when (!stoppingToken.IsCancellationRequested)
+            {
+                // Anything else, a new bundle that does not fit in memory included, leaves the data in use as it is: an
+                // exception that left this loop would stop the whole instance.
+                Kept(logger, e, e.GetType().Name);
+                failed = true;
+            }
 
             // While files load, what can be priced changes by the minute, and someone is waiting for it (ENG-14).
-            await Task.Delay(snapshots.Current is not { } data ? TimeSpan.FromSeconds(2) : data.Loading.Count > 0 && every > Soon ? Soon : every, stoppingToken);
+            await Task.Delay(snapshots.Current is not { } data ? (failed ? every : TimeSpan.FromSeconds(2)) : failed && every < Later ? Later : data.Loading.Count > 0 && every > Soon ? Soon : every, stoppingToken);
         }
     }
 
@@ -36,4 +47,7 @@ public sealed partial class SnapshotRefresh(Snapshots snapshots, LoadPermissions
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not refresh the pricing data: {Error}.")]
     private static partial void Failed(ILogger logger, string error);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not read the new pricing data: {Error}. The data in use stays.")]
+    private static partial void Kept(ILogger logger, Exception exception, string error);
 }

@@ -26,12 +26,12 @@ public sealed class AiGateTests : IAsyncLifetime
 
     private Gate Gate(Foundry foundry, TimeProvider? clock = null) => new(_database.Source, foundry, clock ?? new FixedClock(Now)) { Backoff = TimeSpan.Zero };
 
-    private async Task TurnOnAsync(int maxOutputTokens = 1500, int dailyRequests = 100, int batchSearches = 60)
+    private async Task TurnOnAsync(int maxOutputTokens = 1500, int dailyRequests = 100, int batchSearches = 60, int dailyAnswers = 100)
     {
         await using var connection = await _database.Source.OpenConnectionAsync();
         await Settings.SaveAsync(
             connection, AiSettings.Key,
-            new AiSettings { Enabled = true, MaxOutputTokens = maxOutputTokens, DailyRequests = dailyRequests, BatchSearches = batchSearches, WebLookup = true, WebLookupTerms = LookupTerms.Id }, "test-admin");
+            new AiSettings { Enabled = true, MaxOutputTokens = maxOutputTokens, DailyAnswers = dailyAnswers, DailyRequests = dailyRequests, BatchSearches = batchSearches, WebLookup = true, WebLookupTerms = LookupTerms.Id }, "test-admin");
     }
 
     private static WebSearchRequest Search(Guid batch, int batchSearches = 60) =>
@@ -113,6 +113,33 @@ public sealed class AiGateTests : IAsyncLifetime
         // Admitted under the threshold, the second request's searches take the batch past it: the threshold is soft.
         Assert.Equal((null, null, Unavailable.BatchLimit), (first.Problem, second.Problem, third.Problem));
         Assert.Equal(6, (await LedgerAsync()).Sum(e => (int)e.billable_searches));
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-11")]
+    [Trait("Req", "AI-08")]
+    public async Task Questions_stop_at_the_days_limit_on_AI_requests_and_start_again_the_next_day()
+    {
+        await TurnOnAsync(dailyAnswers: 2);
+        var clock = new MovingClock(Now);
+        var foundry = new RecordedFoundry().Throttled(times: 1, retryAfterSeconds: 0)
+            .Reply("response-text.json").Searched(SyntheticPage).Reply("response-text.json").Searched(SyntheticPage).Reply("response-text.json");
+        var gate = Gate(foundry.Connect(), clock);
+        var cancel = TestContext.Current.CancellationToken;
+
+        // Neither the attempt Foundry turned away nor the web search counts.
+        Assert.Null((await gate.AskAsync(Question(), cancel)).Problem);
+        Assert.Null((await gate.SearchAsync(Search(Guid.CreateVersion7()), cancel)).Problem);
+        Assert.Null((await gate.AskAsync(Question(), cancel)).Problem);
+        var sent = foundry.Requests.Count;
+
+        Assert.Equal(Unavailable.DailyAnswers, (await gate.AskAsync(Question(), cancel)).Problem);
+        Assert.Equal(sent, foundry.Requests.Count);
+
+        // Web lookups have limits of their own, and the next day starts at none.
+        Assert.Null((await gate.SearchAsync(Search(Guid.CreateVersion7()), cancel)).Problem);
+        clock.Now = Now.AddMinutes(2);
+        Assert.Null((await gate.AskAsync(Question(), cancel)).Problem);
     }
 
     private async Task<IReadOnlyList<dynamic>> LedgerAsync()

@@ -22,13 +22,13 @@ Read the release notes first. A release that needs more than a rerun says so the
 
 ## Azure
 
-Run the new release's `deploy.sh` with the same resource group and `--name`, as in [Deploy to Azure](azure.md#steps):
+Run the new release's `deploy.sh` with the same resource group, as in [Deploy to Azure](azure.md#steps):
 
 ```bash
-curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash -s -- --resource-group rg-breaking-b --name <name>
+curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash -s -- --resource-group rg-breaking-b
 ```
 
-It starts from the settings the deployment last ran with, such as its size, hostname, AI models and budget; a flag, variable or config file changes one. It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. The database's disk grows as it fills and Azure cannot make it smaller, so an upgrade, or a smaller `--size`, keeps the larger disk.
+With several deployments in the group it stops and lists them: add `--name`. It starts from the settings the deployment last ran with, such as its size, hostname, AI models and budget; a flag, variable or config file changes one. It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. The database's disk grows as it fills and Azure cannot make it smaller, so an upgrade, or a smaller `--size`, keeps the larger disk. `--size` changes only between `standard` and `large` ([why](azure.md#run-it-again-or-change-settings)).
 
 Azure Kubernetes Service (AKS) installs Kubernetes patches and new node images on its own, which restarts the app's pods. It starts them only in a weekly window of four hours, from Sunday 07:00 Coordinated Universal Time (UTC); `--update-window Saturday-22:30` moves it. Azure may still act outside the window for an [urgent fix](https://learn.microsoft.com/azure/aks/planned-maintenance). Each upgrade adds one node for a while, so keep quota for one more: `deploy.sh` says when there is not enough.
 

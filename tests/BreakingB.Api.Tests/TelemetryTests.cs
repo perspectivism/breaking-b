@@ -360,6 +360,7 @@ public sealed class TelemetryTests(TelemetryTests.Factory api) : IClassFixture<T
 
         Assert.DoesNotContain((await gauges.ReadAsync(cancel)).DatasetAge, m => Has(m, "dataset", "synthetic-gauge"));
         Assert.Equal(7, Assert.Single(state.AiUsed, m => Has(m, "kind", "requests")).Value);
+        Assert.Equal(new AiSettings().DailyAnswers, Assert.Single(state.AiLimit, m => Has(m, "kind", "answers")).Value);
         Assert.Equal(new AiSettings().DailyRequests, Assert.Single(state.AiLimit, m => Has(m, "kind", "requests")).Value);
 
         // Only the latest run of a set counts: 3 of 4 cases passed.

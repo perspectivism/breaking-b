@@ -188,14 +188,14 @@ Errors are problem details (Request for Comments (RFC) [9457](https://www.rfc-ed
 | `413` | A body over 1 mebibyte (MiB); a CPT description upload over 50 megabytes (MB); a bulk job file declaring more than 100 MB |
 | `415` | A bulk job file of another media type, or compressed (`/problems/unsupported-media-type`) |
 | `422` | Nothing can be priced; an idempotency key reused with a different request (`/problems/key-reused`); a bulk job file that cannot be read, including one that declares no length and passes 100 MB (`/problems/upload-rejected`) |
-| `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads and bulk jobs together an hour. Wait for `Retry-After` |
+| `429` | Over the rate limit: 120 requests a minute for a person, 600 for an application, 10 loads and bulk jobs together an hour; or, on Azure, 1,200 a minute from one internet address without a valid sign-in. Wait for `Retry-After` |
 | `503` | Breaking B is still starting (`reason: starting`), or the database is unavailable. Wait for `Retry-After`. Also when older data is already being read for other requests, until first-run setup is finished (`/problems/setup-required`), and when AI cannot answer (`/problems/ai-unavailable`, [Questions and explanations](#questions-and-explanations), [Web lookup](#web-lookup)) |
 
 A `null` counts as the field left out. A `null` inside a list, or in a field that needs a value, and the NUL character anywhere in a request are `400`, naming the field.
 
 ## Compatibility
 
-Version 1 is at `/api/v1`. Within a version, changes only add response fields and optional request fields. A removed or renamed field, a new required field or a changed meaning needs a new version; continuous integration (CI) compares the contract with the last release and fails on such a change. The contract is the OpenAPI document [reference/openapi.json](reference/openapi.json); every instance also serves it, without sign-in, at `/openapi/v1.json` (`/openapi` redirects there).
+Version 1 is at `/api/v1`. Within a version, changes only add response fields and optional request fields. A removed or renamed field, a new required field or a changed meaning needs a new version; continuous integration (CI) compares the contract with the last release and fails on such a change. The contract is the OpenAPI document [reference/openapi.json](reference/openapi.json); every instance also serves it at `/openapi/v1.json` (`/openapi` redirects there), with the sign-in the API needs. An Admin can download it on the **Status** page, under **Tools and addresses**.
 
 Clients must:
 

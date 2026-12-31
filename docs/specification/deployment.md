@@ -32,7 +32,7 @@ flowchart TB
   subgraph rg[Resource group]
     subgraph vnet[Virtual network]
       subgraph aks[AKS]
-        gw[Gateway: /, /api, /mcp, /openapi, /grafana]
+        gw[Gateway: /, /api, /mcp, /openapi; Grafana at its own name]
         api[api pods]
         wk[worker pods]
         ing[ingest jobs]
@@ -83,9 +83,9 @@ In `deploy/bicep/`, using Azure Verified Modules where they fit.
 | `storage` | Storage account | Shared keys off; no public blobs |
 | `foundry` | Foundry and model deployments | Key sign-in off; only when AI is on. Each deployment is named after its role and model, such as `explanations-<model>`, and the chart is given each name (AI-11) |
 | `keyvault` | Key Vault for the gateway's certificate ([ADR 0031](../adr/0031-gateway-certificate.md)) | Azure roles only; soft delete 7 days, purge protection off so teardown can purge |
-| `dns-role` | DNS Zone Contributor for the gateway's identity on the operator's zone | Only with `--dns-zone`; deployed at that zone's resource group |
 | `identity` | Managed identities, federated credentials, role assignments | Least privilege, below |
 | `directory` | Entra application, roles, service principal, users' role assignments | Microsoft Graph extension; assignment required. Groups get their roles from `deploy.sh` afterwards ([ADR 0011](../adr/0011-sign-in.md#group-role-assignments)) |
+| `grafana-directory` | Grafana's Entra application, its Viewer role, and that role for the person deploying | Assignment required; the pod's service account in place of a secret ([ADR 0087](../adr/0087-less-trust-on-azure.md)) |
 | `gitops` | Flux extension and configuration | Applies `deploy/flux` from the release tag, with this deployment's values substituted; verifies the chart's signature |
 | `budget`, `budget-subscription` | Budget alert, one or the other | Amount is a parameter. On the subscription, filtered to the deployment's and the cluster's node resource groups, when the deployer may create it there; otherwise on the deployment's group, without the nodes |
 
@@ -101,9 +101,9 @@ No passwords or keys.
 | `worker` | Read prices and settings; write jobs |
 | `ingest` | Read settings; write releases, prices and documents; write the archive; call the embedding model |
 | `migrate` | Change the schema; create the other identities' database principals |
-| `gateway` | Read the certificate from Key Vault; publish the hostname's record in the named DNS zone |
+| `gateway` | Read the certificate from Key Vault |
 | `scaler` (KEDA) | Read the waiting counts (`queue_reader`) |
-| Grafana | Sign people in through the application registration |
+| Grafana | Sign people in through its own application registration |
 | GitHub, optional | Deploy from a protected environment, through OIDC |
 | Cluster control plane | Network Contributor on the node subnet, which AKS needs in a virtual network it did not create; a user-assigned identity, so it holds the role before the cluster exists |
 
@@ -124,7 +124,7 @@ Graph needs `Application.Read.All`, [granted once](../deployment/azure.md#let-br
 | `ScaledObject` | `worker`: queued jobs, and running jobs with an expired lease; minimum zero |
 | PodDisruptionBudget | `api`: one pod down at a time, so a single pod (Small) never blocks a node drain |
 | NetworkPolicies | Deny by default; [allowed paths](#network-paths) |
-| HTTPRoutes | `/`, `/api`, `/mcp`, `/openapi`, `/grafana`, the MCP metadata address |
+| HTTPRoutes | `/`, `/api`, `/mcp`, `/openapi`, the MCP metadata address; Grafana's, at its own host name |
 | Probes | Startup waits for the first snapshot or an empty database; readiness needs a snapshot once one exists; liveness is the process alone |
 | Prometheus, kube-state-metrics, Grafana | Dashboards and alerts as files |
 

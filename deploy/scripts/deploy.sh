@@ -26,17 +26,23 @@
 #   --resource-group NAME      RESOURCE_GROUP (default rg-breaking-b);
 #                              created if missing, otherwise reused
 #   --name PREFIX              NAME: 3 to 16 lowercase letters and digits
-#                              (default breakingb and a random suffix);
-#                              also the deployment ID
-#   --size SIZE                SIZE: small, standard or large (default small)
+#                              (default the deployment already in the resource
+#                              group, else breakingb and a random suffix); also
+#                              the deployment ID
+#   --size SIZE                SIZE: small, standard or large (default small).
+#                              An update moves between standard and large only
 #   --hostname NAME            HOSTNAME: the custom domain name people use,
 #                              such as breaking-b.example.com (required)
-#   --dns-zone ID              DNS_ZONE: resource ID of the Azure DNS zone
-#                              for the hostname's record; without it you add
-#                              the record at your DNS provider. An update keeps
+#   --grafana-hostname NAME    GRAFANA_HOSTNAME: Grafana's own domain name
+#                              (default the hostname's first part with -grafana,
+#                              such as breaking-b-grafana.example.com); none
+#                              leaves Grafana out
+#   --dns-zone ID              DNS_ZONE: resource ID of the Azure DNS zone where
+#                              deploy.sh writes both names' records; without it
+#                              you add them at your DNS provider. An update keeps
 #                              its zone; none stops using it
 #   --certificate-file FILE    CERTIFICATE_FILE: a PFX or PEM certificate for
-#                              the hostname, imported into the Key Vault. One
+#                              both names, imported into the Key Vault. One
 #                              file with the certificate, its chain and the
 #                              private key, without a password
 #   --admins LIST              ADMINS: comma-separated users or groups, by
@@ -57,13 +63,15 @@
 #                              has free)
 #   --<role>-model ID[@VER]    AI_MODEL_<ROLE>: the model for the role
 #                              (explanations, embeddings, proposals)
-#   --max-output-tokens N, --batch-requests N, --daily-requests N,
-#   --batch-searches N, --daily-searches N
-#                              AI_MAX_OUTPUT_TOKENS, AI_BATCH_REQUESTS,
-#                              AI_DAILY_REQUESTS, AI_BATCH_SEARCHES and
-#                              AI_DAILY_SEARCHES: first-install AI usage
-#                              limits: 100 to 100,000 tokens; 1 to 500
-#                              requests a batch, 1 to 100,000 a day; 1 to
+#   --max-output-tokens N, --daily-answers N, --batch-requests N,
+#   --daily-requests N, --batch-searches N, --daily-searches N
+#                              AI_MAX_OUTPUT_TOKENS, AI_DAILY_ANSWERS,
+#                              AI_BATCH_REQUESTS, AI_DAILY_REQUESTS,
+#                              AI_BATCH_SEARCHES and AI_DAILY_SEARCHES:
+#                              first-install AI usage limits: 100 to
+#                              100,000 tokens a request; 1 to 100,000 AI
+#                              requests a day; for web lookups, 1 to 500
+#                              requests a batch, 1 to 100,000 a day, 1 to
 #                              1,500 searches a batch, 1 to 300,000 a day; a
 #                              batch no more than a day. Never asked.
 #   --budget N                 BUDGET: monthly budget alert in US dollars
@@ -75,6 +83,9 @@
 #   --api-server-cidrs LIST    API_SERVER_CIDRS: addresses allowed to the
 #                              cluster's API server (default none). An update
 #                              keeps its list; none empties it
+#   --app-memory GIB           APP_MEMORY: the most memory each app and worker
+#                              pod may use, 2 to 16 GiB (default 3). Raise it
+#                              when a pod's log says OutOfMemoryException
 #   --update-window DAY-TIME   UPDATE_WINDOW: when Azure may upgrade the
 #                              cluster each week, which restarts the app: a day
 #                              and a time in UTC, for four hours (default
@@ -132,7 +143,7 @@ readonly SYSTEM_MIN_NODES=2 SYSTEM_MAX_NODES=3
 cost() { case $1 in small) echo 450 ;; standard) echo 810 ;; large) echo 1230 ;; esac; }
 readonly NAMESPACE=breaking-b
 readonly CERTIFICATE=breaking-b
-readonly PROVIDERS=(Microsoft.Consumption Microsoft.ContainerService Microsoft.DBforPostgreSQL Microsoft.KeyVault
+readonly PROVIDERS=(Microsoft.Compute Microsoft.Consumption Microsoft.ContainerService Microsoft.DBforPostgreSQL Microsoft.KeyVault
   Microsoft.KubernetesConfiguration Microsoft.ManagedIdentity Microsoft.Network Microsoft.Storage)
 
 # A bundled release asset carries its help in BB_USAGE, since piped it has no file to read.
@@ -151,10 +162,10 @@ BB_ARGS=("$@")
 while (($#)); do
   case $1 in
     --config) BB_CONFIG=${2:?}; [[ -f $BB_CONFIG ]] || bb_die "No config file $BB_CONFIG."; shift ;;
-    --subscription | --location | --resource-group | --name | --size | --hostname | --dns-zone | --certificate-file | \
+    --subscription | --location | --resource-group | --name | --size | --hostname | --grafana-hostname | --dns-zone | --certificate-file | \
       --admins | --users | --readers | --ai | --ai-sku | --ai-capacity | --ai-embeddings-capacity | --budget | --budget-email | \
-      --api-server-cidrs | --update-window | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --repository | --deployment-id | \
-      --max-output-tokens | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
+      --api-server-cidrs | --app-memory | --update-window | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --repository | --deployment-id | \
+      --max-output-tokens | --daily-answers | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
       key=$(tr '[:lower:]-' '[:upper:]_' <<<"${1#--}")
       case $key in MAX_OUTPUT_TOKENS | BATCH_* | DAILY_*) key=AI_$key ;; esac
       bb_flag "$key" "${2:?$1 needs a value}"; shift ;;
@@ -187,6 +198,23 @@ certificate_ok() {
     bb_die "The file $1 holds no private key. Put the certificate, its chain and the private key in one file: cat certificate.pem private-key.pem > breaking-b.pem"
   grep -aq 'BEGIN PRIVATE KEY' "$1" ||
     bb_die "The Key Vault does not take the private key in $1 as it is. Convert the key with openssl pkcs8 -topk8 -nocrypt -in private-key.pem -out new-key.pem, then put the certificate, its chain and the new key in one file."
+}
+# certificate_names FILE: the names the certificate in FILE is for, one a
+# line; nothing when openssl is not here or cannot read the file, such as a
+# PFX file with a password.
+certificate_names() {
+  command -v openssl >/dev/null 2>&1 || return 0
+  { if grep -aq -- '-----BEGIN ' "$1"; then cat "$1"; else openssl pkcs12 -in "$1" -nokeys -passin pass:; fi |
+    openssl crl2pkcs7 -nocrl -certfile /dev/stdin | openssl pkcs7 -print_certs -text -noout; } 2>/dev/null |
+    grep -oE 'DNS:[^,[:space:]]+' | cut -d: -f2 | tr '[:upper:]' '[:lower:]' || true
+}
+# certificate_covers FILE HOST ADVICE: stops when the certificate is for other
+# names, before anything is created. A wildcard stands for one part of a name.
+certificate_covers() {
+  local names
+  names=$(certificate_names "$1")
+  [[ -z $names ]] || grep -qxF -e "$2" -e "*.${2#*.}" <<<"$names" ||
+    bb_die "The certificate in $1 is for $(sort -u <<<"$names" | paste -sd , - | sed 's/,/, /g'), not for $2. $3"
 }
 on() { [[ $(lower "$1") =~ ^(on|1|yes|true)$ ]]; }
 # split LIST: comma-separated items, one a line, trimmed.
@@ -257,16 +285,17 @@ assign_groups() {
 # learn.microsoft.com/graph/permissions-reference (retrieved 2026-12-18).
 readonly GRAPH_READ_APPS=9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30
 
-# consent_state OUTPUTS: whether sign-in consent for everyone exists now:
-# granted, missing, or unknown when it cannot be read (IAM-03). An earlier
-# run, or an administrator, may have granted it.
+# consent_state PRINCIPAL SCOPE...: whether consent for everyone to each
+# SCOPE exists now for the service principal: granted, missing, or unknown
+# when it cannot be read (IAM-03). An earlier run, or an administrator, may
+# have granted it.
 consent_state() {
-  local sp grants
-  sp=$(jq -r '.appRoles.value.principalId // empty' <<<"$1")
+  local sp=$1 grants
+  shift
   grants=$(az rest --method get --url "https://graph.microsoft.com/v1.0/servicePrincipals/$sp/oauth2PermissionGrants" -o json 2>/dev/null) ||
     { echo unknown; return; }
-  jq -r '[.value[] | select(.consentType == "AllPrincipals") | .scope | splits(" +")]
-    | if index("app.access") and index("openid") then "granted" else "missing" end' <<<"$grants"
+  jq -r '[.value[] | select(.consentType == "AllPrincipals") | .scope | splits(" +")] as $held
+    | if $ARGS.positional - $held == [] then "granted" else "missing" end' --args "$@" <<<"$grants"
 }
 
 # role_list_state OUTPUTS: whether the app may read who holds its roles,
@@ -282,7 +311,7 @@ role_list_state() {
 }
 
 summary() {
-  local group=$1 id=$2 outputs details sub location size host cluster node_rg vault attention=() ip
+  local group=$1 id=$2 outputs details sub location size host grafana zone cluster node_rg vault attention=() ip
   local name
   name=$(bb_deployment_name "$group" "$id")
   [[ -n $name ]] || bb_die "No deployment $id in $group."
@@ -295,6 +324,8 @@ summary() {
   [[ -n $location ]] || location=$(az group show -n "$group" --query location -o tsv)
   size=$(out size)
   host=$(par hostname)
+  grafana=$(par grafanaHostname)
+  zone=$(par dnsZoneResourceId)
   cluster=$(out clusterName)
   node_rg=$(out nodeResourceGroup)
   vault=$(out keyVault)
@@ -311,7 +342,10 @@ summary() {
     fi
   done < <(missing_groups "$outputs" "$details")
   local how="An administrator who may grant consent grants it in the Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Permissions, Grant admin consent."
-  case $(consent_state "$outputs") in
+  if [[ -n $grafana && $(consent_state "$(out grafanaPrincipalId)" openid) == missing ]]; then
+    attention+=("Sign-in consent is not granted for Grafana, and nobody can open it until it is. ${how/"($id)"/"($id) Grafana"}")
+  fi
+  case $(consent_state "$(jq -r '.appRoles.value.principalId // empty' <<<"$outputs")" app.access openid) in
     granted) ;;
     missing) attention+=("Sign-in consent is not granted for your organization, and nobody can sign in until it is: Breaking B requires assignment, so people cannot consent themselves. $how") ;;
     *) [[ $(par grantConsent) == true ]] ||
@@ -323,7 +357,7 @@ summary() {
     *) attention+=("Whether Breaking B may read who holds its roles could not be checked. Without that permission, neither the No Admin alert nor its banner can appear: see Let Breaking B list its role holders in the deployment guide (docs/deployment/azure.md).") ;;
   esac
   if ! az keyvault certificate show --vault-name "$vault" -n "$CERTIFICATE" --query id -o tsv >/dev/null 2>&1; then
-    attention+=("Import the certificate for $host (or, if it is there, ask for read access to the vault): az keyvault certificate import --vault-name $vault -n $CERTIFICATE -f <certificate.pfx>. The file holds the certificate, its chain and the private key; if it has a password, add --password. HTTPS starts once it is there (ADR 0031).")
+    attention+=("Import the certificate for $host${grafana:+ and $grafana} (or, if it is there, ask for read access to the vault): az keyvault certificate import --vault-name $vault -n $CERTIFICATE -f <certificate.pfx>. The file holds the certificate, its chain and the private key; if it has a password, add --password. HTTPS starts once it is there (ADR 0031).")
   fi
   # Flux's state: whether the requested release is what runs (DEP-06, DEP-07).
   local flux release
@@ -333,15 +367,27 @@ summary() {
   [[ $flux == Compliant ]] ||
     attention+=("Flux reports ${flux:-no state} for release $release, so that release may not be running yet. Check again later with deploy.sh --show-endpoints; if it stays so, see Troubleshooting in the deployment docs.")
   ip=$(gateway_address "$node_rg" || true)
-  if [[ -z $(par dnsZoneResourceId) ]]; then
-    if [[ -n $ip ]]; then
-      attention+=("At your DNS provider, point $host to $ip (an A record), unless it already does.")
-    else
-      attention+=("The gateway has no public address yet; run deploy.sh --show-endpoints again in a few minutes for the address to point $host to.")
-    fi
+  local name held app
+  if [[ -z $ip ]]; then
+    attention+=("The gateway has no public address yet. Run deploy.sh --show-endpoints again in a few minutes: it shows the address to point $host${grafana:+ and $grafana} to.")
+  elif [[ -z $zone ]]; then
+    attention+=("At your DNS provider, point $host${grafana:+ and $grafana} to $ip (an A record${grafana:+ each}), unless $([[ -n $grafana ]] && echo "they already do" || echo "it already does").")
+  else
+    for name in "$host" $grafana; do
+      held=$(record_addresses "$zone" "$name") || held=unread
+      case $held in
+        "$ip") ;;
+        unread) attention+=("The A record for $name could not be read in the DNS zone ${zone##*/}. It must hold $ip.") ;;
+        "") attention+=("The DNS zone ${zone##*/} has no A record for $name. Run deploy.sh again to add it, or add one that holds $ip.") ;;
+        *) attention+=("The A record for $name in the DNS zone ${zone##*/} holds $held, which this deployment did not write, so it was left alone. Change it to $ip if $name is this deployment's.") ;;
+      esac
+    done
   fi
-  if ! curl -fsS -o /dev/null --max-time 10 "$(out urls | jq -r .health)"; then
-    attention+=("HTTPS is not answering yet at $(out urls | jq -r .health): it needs the certificate, the DNS record and the first start; Flux installs the chart within about 30 minutes of the deployment.")
+  app=$(out urls | jq -r .app)
+  if ! curl -fsS -o /dev/null --max-time 10 "$app"; then
+    attention+=("HTTPS is not answering yet at $app: it needs the certificate, the DNS record and the first start; Flux installs the chart within about 30 minutes of the deployment. If it stays so, see HTTPS does not answer in the troubleshooting guide (docs/deployment/troubleshooting.md).")
+  elif [[ -n $grafana ]] && ! curl -fsS -o /dev/null --max-time 10 "$(out urls | jq -r .grafana)api/health"; then
+    attention+=("Grafana is not answering yet at $(out urls | jq -r .grafana): the certificate must be for $grafana too, and the name needs its own DNS record.")
   fi
 
   cat <<EOF
@@ -349,22 +395,21 @@ summary() {
 Breaking B is deployed.
 
 1. Addresses
-   App:          $(out urls | jq -r .app)
-   API docs:     $(out urls | jq -r .apiDocs)
+   App:          $app
+   API:          $(out urls | jq -r .api) (how to use it: Administration > Status, after signing in)
    MCP endpoint: $(out urls | jq -r .mcp) (client ID for MCP clients: $(out mcpClientId))
-   Grafana:      $(out urls | jq -r .grafana)
-   Health:       $(out urls | jq -r .health)
+   Grafana:      $([[ -n $grafana ]] && out urls | jq -r .grafana || echo "not installed (deploy.sh --grafana-hostname NAME adds it)")
 
 2. Sign-in
    Admins: $(($(par admins | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx Admin))) of those named assigned. Users: $(($(par users | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx User))) of those named assigned.
    deploy.sh adds access and never removes it; earlier assignments stay.
-   To add or remove people: Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Users and groups.
+   To add or remove people: Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Users and groups.$([[ -z $grafana ]] || printf '\n   Grafana has a list of its own, which Breaking B Admins are not on: Enterprise applications, Breaking B (%s) Grafana, Users and groups.%s' "$id" "$([[ $(par deployerType) != User ]] || echo " Whoever last ran deploy.sh is on it.")")
 
 3. First data load
-   The first data load starts by itself. Watch it on the Status page: $(out urls | jq -r .app)admin/status
+   The first data load starts by itself. Watch it on the Status page: ${app}admin/status
 
 4. Next step
-   Sign in as an Admin and finish first-run setup: $(out urls | jq -r .app)admin
+   Sign in as an Admin and finish first-run setup: ${app}admin
 
 5. Deployment
    Subscription: $sub
@@ -396,24 +441,50 @@ EOF
 # show SUMMARY: on standard output, in colour only when that is a terminal.
 show() { if [[ -t 1 ]]; then bb_sheet <<<"$1"; else printf '%s\n' "$1"; fi; }
 
-# remove_zone_roles OUTPUTS PARAMETERS: removes the gateway's role on the DNS
-# zones the deployment used before (INF-02, TDN-02).
-remove_zone_roles() {
-  local gateway zone roles assignment
-  gateway=$(jq -r 'first(.identities.value[]? | select(.unit == "gateway") | .principalId) // empty' <<<"$1")
-  while IFS= read -r zone; do
-    [[ -n $zone ]] || continue
-    if ! roles=$(bb_zone_roles "$zone" "$gateway"); then
-      bb_warn "Could not read the role assignments on the previous DNS zone $zone. Remove the role that id-$(jq -r .name.value <<<"$2")-gateway has there."
-      continue
+# record_url ZONE HOST: the address of HOST's A record in the DNS zone ZONE,
+# a resource ID, in Azure Resource Manager.
+record_url() {
+  local name=${2%".${1##*/}"}
+  [[ $name != "${1##*/}" ]] || name=@
+  echo "https://management.azure.com$1/A/$name?api-version=2018-05-01"
+}
+# record_addresses ZONE HOST: the addresses HOST's A record holds, separated
+# by a comma and a space; nothing without one. Fails when it cannot be read.
+record_addresses() {
+  local record
+  record=$(bb_az_read rest --method get --url "$(record_url "$1" "$2")") || return 1
+  jq -r '[.properties.ARecords[]?.ipv4Address] | join(", ")' <<<"${record:-"{}"}"
+}
+
+# write_records OUTPUTS PARAMETERS: the A records of the app's and Grafana's
+# names in the operator's Azure DNS zone (--dns-zone), written with your own
+# access: nothing in Azure or the cluster is given access to the zone (ADR
+# 0087). A record that holds other addresses and carries no mark of this
+# deployment is left alone; the summary names it.
+write_records() {
+  local zone node_group ip="" host record held body error
+  zone=$(jq -r '.dnsZoneResourceId.value // empty' <<<"$2")
+  [[ -n $zone ]] || return 0
+  node_group=$(jq -r .nodeResourceGroup.value <<<"$1")
+  for _ in $(seq "${BB_ADDRESS_WAITS:-20}"); do
+    ip=$(gateway_address "$node_group" || true)
+    [[ -z $ip ]] || break
+    bb_spin "Waiting for the gateway's public address" sleep "${BB_ADDRESS_SLEEP:-15}"
+  done
+  [[ -n $ip ]] || return 0
+  body=$(jq -nc --arg ip "$ip" --arg id "$ID" '{properties: {TTL: 300, metadata: {breakingbdeployment: $id}, ARecords: [{ipv4Address: $ip}]}}')
+  while IFS= read -r host; do
+    record=$(bb_az_read rest --method get --url "$(record_url "$zone" "$host")") || continue
+    held=$(jq -r --arg ip "$ip" --arg id "$ID" '[.properties.ARecords[]?.ipv4Address]
+      | if . == [$ip] then "right" elif . == [] then "none" else "other" end' <<<"${record:-"{}"}")
+    [[ $held != other || $(jq -r '.properties.metadata.breakingbdeployment // empty' <<<"$record") != "$ID" ]] || held=none
+    [[ $held == none ]] || continue
+    if error=$(az rest --method put --url "$(record_url "$zone" "$host")" --headers Content-Type=application/json --body "$body" -o none 2>&1); then
+      bb_done "Pointed $host to $ip in the DNS zone ${zone##*/}."
+    else
+      bb_warn "Could not write the A record for $host in the DNS zone ${zone##*/}: $(tail -n 1 <<<"$error")"
     fi
-    while IFS= read -r assignment; do
-      [[ -n $assignment ]] || continue
-      bb_info "Removing the gateway's role on the previous DNS zone: $assignment"
-      az role assignment delete --ids "$assignment" -o none ||
-        bb_warn "Could not remove the role assignment $assignment on the previous DNS zone; remove it: az role assignment delete --ids $assignment"
-    done < <(jq -r '.[]' <<<"$roles")
-  done < <(jq -r '.previousDnsZones.value[]?' <<<"$2")
+  done < <(jq -r '.hostname.value, (.grafanaHostname.value // "") | select(. != "")' <<<"$2")
 }
 
 # after_deployment: what follows the deployment, then the summary. Uses
@@ -439,7 +510,6 @@ after_deployment() {
 
   PARAMETERS=$(az deployment group show -g "$GROUP" -n "$(bb_deployment_name "$GROUP" "$ID")" --query properties.parameters -o json)
   assign_groups "$OUTPUTS" "$PARAMETERS"
-  remove_zone_roles "$OUTPUTS" "$PARAMETERS"
   # IAM-04: someone holds the Admin role when the deployment ends. A user
   # always does (Bicep assigns users); a group only once its assignment held.
   local admin_groups held
@@ -496,6 +566,7 @@ after_deployment() {
     bb_warn "Flux reports ${state:-nothing yet}; the chart may still be installing. deploy.sh --show-endpoints shows the state later."
   fi
 
+  write_records "$OUTPUTS" "$PARAMETERS"
   SUMMARY=$(summary "$GROUP" "$ID")
   show "$SUMMARY"
   SAVED=$HOME/breaking-b-$ID.txt
@@ -581,7 +652,33 @@ bb_step "2. Settings"
 GROUP=$(bb_value RESOURCE_GROUP rg-breaking-b "Resource group")
 random_name() { printf 'breakingb%s' "$(bb_random 5)"; }
 NAME_DEFAULT=$(random_name)
+# The deployments this group still holds, by the tags of its resources, with
+# the name each was recorded with: running again without --name updates the
+# one there, and never makes a second beside it.
+HELD='[]'
+if [[ $(az group exists -n "$GROUP") == true ]]; then
+  HELD=$(az resource list -g "$GROUP" -o json | jq -c '[.[].tags["breaking-b-deployment"] // empty] | unique') ||
+    bb_die "Could not list what is in $GROUP; nothing was changed."
+  if [[ $HELD != '[]' ]]; then
+    HELD=$({ bb_az_read deployment group list -g "$GROUP" || echo failed; } | jq -c --argjson held "$HELD" 'sort_by(.properties.timestamp)
+      | map(.properties.parameters // {} | select(.releaseTag != null) | {id: .deploymentId.value, name: .name.value}) as $runs
+      | $held | map(. as $id | {id: $id, name: ([$runs[] | select(.id == $id) | .name] | last // $id)})') ||
+      bb_die "Could not read the deployments in $GROUP; nothing was changed."
+  fi
+fi
+if [[ -z $(bb_optional NAME) ]]; then
+  wanted=$(bb_optional DEPLOYMENT_ID)
+  MINE=$(jq -c --arg id "$wanted" 'map(select($id == "" or .id == $id))' <<<"$HELD")
+  case $(jq length <<<"$MINE") in
+    0) ;;
+    1) NAME_DEFAULT=$(jq -r '.[0].name' <<<"$MINE") ;;
+    *) bb_die "$GROUP holds several deployments: $(jq -r 'map(.name) | join(", ")' <<<"$MINE"). Say which one to update with --name, or give a new --name for another." ;;
+  esac
+fi
 NAME=$(bb_value NAME "$NAME_DEFAULT" "Name prefix")
+# A deployment whose ID is not its name keeps its ID.
+[[ -n $(bb_optional DEPLOYMENT_ID) ]] ||
+  bb_flag DEPLOYMENT_ID "$(jq -r --arg n "$NAME" 'if any(.[]; .id == $n) then "" else [.[] | select(.name == $n) | .id] | last // "" end' <<<"$HELD")"
 [[ $NAME =~ ^[a-z][a-z0-9]{2,15}$ ]] || bb_die "The name prefix is 3 to 16 lowercase letters and digits, starting with a letter: $NAME"
 # An update starts from the settings the deployment last ran with; a flag,
 # variable or config file still changes one (DEP-02).
@@ -608,6 +705,19 @@ SIZE=$(bb_value SIZE "$(was size small)" "Size (small, standard, large)")
 [[ $SIZE =~ ^(small|standard|large)$ ]] || bb_die "The size is small, standard or large, not $SIZE."
 HOST=$(lower "$(bb_value HOSTNAME "$(was hostname "")" "Hostname people use, such as breaking-b.example.com (a domain you own)")")
 [[ $HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || bb_die "Not a hostname: $HOST"
+# Grafana's own name (ADR 0087): beside the app's, so that a certificate for
+# *.example.com is for both. A name such as example.com or example.co.uk has
+# no room beside it, so Grafana's goes under it.
+GRAFANA_DEFAULT=${HOST%%.*}-grafana.${HOST#*.}
+[[ $HOST == *.*.* && ! $HOST =~ ^[^.]+\.[a-z]{2,3}\.[a-z]{2}$ && ${GRAFANA_DEFAULT%%.*} =~ ^.{1,63}$ ]] || GRAFANA_DEFAULT=grafana.$HOST
+if jq -e 'has("grafanaHostname")' <<<"$PREVIOUS" >/dev/null; then
+  GRAFANA_DEFAULT=$(was grafanaHostname "")
+  GRAFANA_DEFAULT=${GRAFANA_DEFAULT:-none}
+fi
+GRAFANA_HOST=$(lower "$(bb_value GRAFANA_HOSTNAME "$GRAFANA_DEFAULT" "Grafana's own address (none leaves Grafana out)")")
+[[ $GRAFANA_HOST != none ]] || GRAFANA_HOST=""
+[[ -z $GRAFANA_HOST || $GRAFANA_HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || bb_die "Not a hostname: $GRAFANA_HOST"
+[[ $GRAFANA_HOST != "$HOST" ]] || bb_die "Grafana needs an address of its own, not $HOST. Give another --grafana-hostname, or none to leave Grafana out."
 # kept NAME PREVIOUS: an optional setting an update keeps, unless it is none.
 kept() {
   local value
@@ -618,10 +728,17 @@ DNS_ZONE=$(kept DNS_ZONE "$(was dnsZoneResourceId "")")
 if [[ -n $DNS_ZONE ]]; then
   zone_name=$(az resource show --ids "$DNS_ZONE" --query name -o tsv 2>/dev/null) ||
     bb_die "No DNS zone $DNS_ZONE, or you may not read it."
-  [[ $HOST == *."$zone_name" || $HOST == "$zone_name" ]] || bb_die "$HOST is not in the DNS zone $zone_name."
+  for name in "$HOST" $GRAFANA_HOST; do
+    [[ $name == *."$zone_name" || $name == "$zone_name" ]] || bb_die "$name is not in the DNS zone $zone_name."
+  done
 fi
 CERTIFICATE_FILE=$(bb_optional CERTIFICATE_FILE)
-[[ -z $CERTIFICATE_FILE ]] || certificate_ok "$CERTIFICATE_FILE"
+if [[ -n $CERTIFICATE_FILE ]]; then
+  certificate_ok "$CERTIFICATE_FILE"
+  certificate_covers "$CERTIFICATE_FILE" "$HOST" "Give the certificate for $HOST, or another --hostname."
+  [[ -z $GRAFANA_HOST ]] ||
+    certificate_covers "$CERTIFICATE_FILE" "$GRAFANA_HOST" "Grafana has an address of its own: give a certificate that is for both names, a --grafana-hostname that this one is for, or --grafana-hostname none to leave Grafana out."
+fi
 AI=$(bb_value AI "$(was aiEnabled off)" "AI features (on, off)")
 # opt NAME DEFAULT: a setting DEP-02 does not ask for.
 opt() { local value; value=$(bb_optional "$1"); printf '%s' "${value:-$2}"; }
@@ -634,6 +751,8 @@ UPDATE_WINDOW=$(lower "$(opt UPDATE_WINDOW "$(was updateWindow Sunday-07:00)")")
 [[ $UPDATE_WINDOW =~ ^(mon|tues|wednes|thurs|fri|satur|sun)day-([01][0-9]|2[0-3]):[0-5][0-9]$ ]] ||
   bb_die "The update window is a day and a time in UTC, such as Sunday-07:00, not $UPDATE_WINDOW."
 UPDATE_WINDOW=${UPDATE_WINDOW^}
+APP_MEMORY=$(opt APP_MEMORY "$(was appMemoryGiB 3)")
+[[ $APP_MEMORY =~ ^([2-9]|1[0-6])$ ]] || bb_die "The app's memory is 2 to 16, in GiB, not $APP_MEMORY."
 # Optional security features, off by default for their cost (SEC-15).
 DEFENDER=$(opt DEFENDER "$(was defender off)")
 AUDIT_LOGS=$(opt AUDIT_LOGS "$(was auditLogs off)")
@@ -760,14 +879,17 @@ SYSTEM_VCPUS=$(vcpus "$SYSTEM_VM_SIZE")
 VCPUS=$(vcpus "$VM_SIZE")
 USAGE=$(az vm list-usage -l "$LOCATION" -o json)
 # An update already holds its nodes, which the usage counts: they are free
-# for it (DEP-04). A node pool's size cannot change in place, so an update
-# stops before deploying when the system pool has another size.
+# for it (DEP-04). A node pool's machine size cannot change in place, so an
+# update stops before deploying when either pool has another.
 POOLS='[]'
 if ((REDEPLOY)); then
   POOLS=$(az aks show -g "$GROUP" -n "aks-$NAME" --query 'agentPoolProfiles[].{name: name, vmSize: vmSize, count: count}' -o json 2>/dev/null) || POOLS='[]'
   held=$(jq -r --arg name system '[.[] | select(.name == $name) | .vmSize] | first // empty' <<<"$POOLS")
   [[ -z $held || $held == "$SYSTEM_VM_SIZE" ]] ||
     bb_die "The cluster's system node pool runs $held; this release needs $SYSTEM_VM_SIZE (AKS system pools need at least 4 vCPUs, and a node pool's size cannot change in place). Tear the deployment down and deploy again, or keep the earlier release."
+  held=$(jq -r '[.[] | select(.name == "user") | .vmSize] | first // empty' <<<"$POOLS")
+  [[ -z $held || $held == "$VM_SIZE" ]] ||
+    bb_die "The app's nodes are $held, and the $SIZE size needs $VM_SIZE. Azure cannot change that in a node pool that exists; nothing was changed. Use --size $(jq -r --arg held "$held" '.variables.presets | to_entries | map(select(.value.vmSize == $held) | .key) | if . == [] then "the deployment was made with" else join(" or ") end' "$TEMPLATE"), or tear the deployment down and deploy again with --size $SIZE (docs/deployment/upgrade.md)."
 fi
 # Quota in each family the pools use, and in total.
 # An automatic upgrade adds one node of a pool while it replaces the others.
@@ -873,12 +995,8 @@ for action in Microsoft.Resources/deployments/write Microsoft.ContainerService/m
     bb_die "You may not $action in $GROUP. Deploying needs Owner, or Contributor with Role Based Access Control Administrator, on the resource group."
 done
 if [[ -n $DNS_ZONE ]]; then
-  bb_may "$DNS_ZONE" Microsoft.Authorization/roleAssignments/write ||
-    bb_die "You may not assign roles on the DNS zone. Ask its Owner, or use --dns-zone none and add the record yourself."
-  # The assignment is made by a deployment of its own in the zone's group.
-  ZONE_SCOPE=${DNS_ZONE%/providers/*}
-  bb_may "$ZONE_SCOPE" Microsoft.Resources/deployments/write ||
-    bb_die "You may not create deployments in the DNS zone's resource group, ${ZONE_SCOPE##*/}, which giving the gateway its role on the zone needs. Ask for Contributor on that group, or use --dns-zone none and add the record yourself."
+  bb_may "$DNS_ZONE" Microsoft.Network/dnsZones/A/write ||
+    bb_die "You may not write records in the DNS zone ${DNS_ZONE##*/}. Ask for DNS Zone Contributor on it, or use --dns-zone none and add the records yourself."
 fi
 
 # The budget alert. The nodes, most of the cost, are in a resource group that
@@ -916,7 +1034,7 @@ if [[ -n $previous ]]; then
     bb_die "Could not read what $previous recorded; nothing was changed."
   [[ -n $RECORDED_APPS && $RECORDED_APPS != null ]] || RECORDED_APPS='[]'
 fi
-for unique in "breaking-b-$ID" "breaking-b-$ID-mcp"; do
+for unique in "breaking-b-$ID" "breaking-b-$ID-mcp" "breaking-b-$ID-grafana"; do
   app=$(bb_az_read rest --method get --url "https://graph.microsoft.com/v1.0/applications(uniqueName='$unique')?\$select=id,appId,displayName,tags") ||
     bb_die "Could not look up the app registration $unique in this tenant, which another deployment may own. Nothing was changed."
   [[ -z $app || $(bb_app_owner "$app" "$GROUP_SCOPE" "$ID" "$RECORDED_APPS") == ours ]] ||
@@ -1092,7 +1210,12 @@ bb_row "Resource group" "$GROUP" "$([[ $GROUP_EXISTS == true ]] && echo "existin
 bb_row "Region" "$LOCATION"
 bb_row "Name prefix" "$NAME" "--name; give it again to update or retry this deployment"
 bb_row "Deployment ID" "$ID"
-bb_row "Address" "https://$HOST/" "$([[ -n $DNS_ZONE ]] && echo "record managed in the DNS zone" || echo "you add the DNS record")"
+bb_row "Address" "https://$HOST/" "$([[ -n $DNS_ZONE ]] && echo "deploy.sh writes the DNS record" || echo "you add the DNS record")"
+if [[ -n $GRAFANA_HOST ]]; then
+  bb_row "Grafana" "https://$GRAFANA_HOST/" "view only, with an address and a list of people of its own"
+else
+  bb_row "Grafana" "not installed"
+fi
 bb_part "What"
 bb_row "Release" "$RELEASE" "$DIGEST"
 bb_row "Size" "$SIZE" "AKS ($(jq -r .tier <<<"$PRESET") tier)
@@ -1105,7 +1228,7 @@ PostgreSQL server
 storage account
 Key Vault for the certificate
 managed identities
-Microsoft Entra app registrations \"Breaking B ($ID)\"
+Microsoft Entra app registrations \"Breaking B ($ID)\"$([[ -n $GRAFANA_HOST ]] && echo ", with one for Grafana")
 budget alert at \$$BUDGET a month, $([[ $BUDGET_COVERS_NODES == true ]] && echo "nodes included" || echo "without the nodes")$(on "$AI" && printf '\nMicrosoft Foundry resource')"
 bb_row "Azure upgrades" "${UPDATE_WINDOW%-*}s from ${UPDATE_WINDOW#*-} UTC" "for four hours; they restart the app"
 bb_part "Who"
@@ -1138,26 +1261,15 @@ if [[ $GROUP_EXISTS == false ]] && ((!WHAT_IF)); then
   bb_done "Created the resource group $GROUP."
 fi
 
-# A new DNS zone or hostname (INF-02, TDN-02): the gateway's role on the
-# previous zone is removed once the deployment stands (after_deployment), and
-# the previous record, which nothing here can tell from another host's, is
-# named for the operator to delete. The previous zones are a setting of the
-# deployment until they hold no such role, so a run that fails forgets none.
+# A new DNS zone or name (INF-02, TDN-02): the previous record is named for the
+# operator to delete, since something else may use it by now.
 OLD_ZONE=$(was dnsZoneResourceId "")
-OLD_HOST=$(was hostname "")
-if [[ -n $OLD_ZONE && ( $(lower "$OLD_ZONE") != $(lower "$DNS_ZONE") || $OLD_HOST != "$HOST" ) ]]; then
-  attend "The A record for $OLD_HOST in the DNS zone ${OLD_ZONE##*/} pointed at this deployment before; delete it if nothing else uses it."
+if [[ -n $OLD_ZONE ]]; then
+  for name in $(was hostname "") $(was grafanaHostname ""); do
+    [[ $(lower "$OLD_ZONE") == "$(lower "$DNS_ZONE")" && ( $name == "$HOST" || $name == "$GRAFANA_HOST" ) ]] ||
+      attend "The A record for $name in the DNS zone ${OLD_ZONE##*/} pointed at this deployment before; delete it if nothing else uses it."
+  done
 fi
-PREVIOUS_ZONES='[]'
-while IFS= read -r zone; do
-  [[ -n $zone && $zone != "$(lower "$DNS_ZONE")" ]] || continue
-  # One that cannot be read is kept for after_deployment, which says so.
-  if principal_id=$(bb_az_read identity show -g "$GROUP" -n "id-$NAME-gateway" --query principalId) &&
-    { [[ -z $principal_id ]] || held=$(bb_zone_roles "$zone" "$(jq -r . <<<"$principal_id")"); }; then
-    [[ -n $principal_id && $held != '[]' ]] || continue
-  fi
-  PREVIOUS_ZONES=$(jq -c --arg z "$zone" '. + [$z]' <<<"$PREVIOUS_ZONES")
-done < <({ split "$(was previousDnsZones "")"; printf '%s\n' "$OLD_ZONE"; } | tr '[:upper:]' '[:lower:]' | sort -u)
 
 # Codex signs in at /callback/<ID>, where the ID is the start of the SHA-256 of the server's address in base64url (seen in
 # codex-cli 0.180.0). Entra accepts only a registered path, so this one is registered with the others (ADR 0011).
@@ -1169,22 +1281,23 @@ CODEX_CALLBACK="http://127.0.0.1/callback/$(printf %b "$CODEX_BYTES" | base64 | 
 
 ATTENTION_JSON=$(if ((${#ATTENTION[@]})); then printf '%s\n' "${ATTENTION[@]}" | jq -R . | jq -sc .; else echo '[]'; fi)
 jq -n \
-  --arg id "$ID" --arg name "$NAME" --arg location "$LOCATION" --arg size "$SIZE" --arg host "$HOST" --argjson verified "$HOSTNAME_VERIFIED" \
+  --arg id "$ID" --arg name "$NAME" --arg location "$LOCATION" --arg size "$SIZE" --arg host "$HOST" --arg grafana "$GRAFANA_HOST" --argjson verified "$HOSTNAME_VERIFIED" \
   --arg codex "$CODEX_CALLBACK" \
   --arg zone "$DNS_ZONE" --argjson created "$CREATED_GROUP" --arg deployer "$DEPLOYER" --arg type "$DEPLOYER_TYPE" \
   --argjson admins "$ADMINS_PARAM" --argjson users "$USERS_PARAM" --argjson readers "$READERS" \
   --argjson consent "$CONSENT" --argjson cidrs "$API_CIDRS" --argjson zones "$(on "$ZONES" && echo true || echo false)" \
-  --arg window "$UPDATE_WINDOW" --argjson disk "$DB_GIB_NOW" \
+  --arg window "$UPDATE_WINDOW" --argjson memory "$APP_MEMORY" --argjson disk "$DB_GIB_NOW" \
   --argjson defender "$(on "$DEFENDER" && echo true || echo false)" --argjson audit "$(on "$AUDIT_LOGS" && echo true || echo false)" \
   --argjson ai "$(on "$AI" && echo true || echo false)" --argjson deployments "$AI_DEPLOYMENTS" \
   --arg limits "$([[ $LIMITS == '{}' ]] || echo "$LIMITS")" --argjson budget "$BUDGET" --argjson emails "$BUDGET_EMAILS" \
   --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --arg repository "$REPOSITORY" --argjson attention "$ATTENTION_JSON" \
-  --argjson previousZones "$PREVIOUS_ZONES" --argjson nodes "$BUDGET_COVERS_NODES" --arg start "$BUDGET_START" '
+  --argjson pools "$POOLS" --argjson nodes "$BUDGET_COVERS_NODES" --arg start "$BUDGET_START" '
+  def nodes($pool): [$pools[] | select(.name == $pool) | .count] | first // 0;
   {"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0",
-   parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, hostnameVerified: $verified, mcpClientCallbacks: [$codex],
-     dnsZoneResourceId: $zone, previousDnsZones: $previousZones, createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
+   parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, grafanaHostname: $grafana, hostnameVerified: $verified, mcpClientCallbacks: [$codex],
+     dnsZoneResourceId: $zone, systemNodeCount: nodes("system"), userNodeCount: nodes("user"), createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
      admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
-     zoneRedundant: $zones, updateWindow: $window, databaseStorageGiB: $disk, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
+     zoneRedundant: $zones, updateWindow: $window, appMemoryGiB: $memory, databaseStorageGiB: $disk, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
      budgetEmails: $emails, budgetCoversNodes: $nodes, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, repository: $repository, attention: $attention}
      + (if $start == "" then {} else {budgetStartDate: $start} end)
      | map_values({value: .}))}' >"$WORK/parameters.json"
@@ -1213,7 +1326,7 @@ bb_info "Deployment ID $ID in resource group $GROUP. If this terminal closes bef
 bb_cloud_shell_note "Then finish with the command above, from a terminal of your own if you can."
 BB_WAITING="Creating the Azure resources" az deployment group create -g "$GROUP" -n "breaking-b-$ID" --template-file "$TEMPLATE" \
   --parameters "@$WORK/parameters.json" -o none ||
-  bb_die "The deployment failed; see the message above. To retry, run deploy.sh again with --name $NAME and the same other settings (without --name it picks a new one and creates a second set of resources), or teardown.sh --resource-group $GROUP --deployment-id $ID to remove what was created."
+  bb_die "The deployment failed; see the message above. To retry, run deploy.sh again with --name $NAME and the same other settings, or teardown.sh --resource-group $GROUP --deployment-id $ID to remove what was created."
 bb_done "The Azure resources are ready."
 
 after_deployment

@@ -71,6 +71,8 @@ builder.Services.AddSingleton<LoadPermissions>();
 builder.Services.AddSingleton<InstanceGates>();
 builder.Services.AddSingleton<WebhookSender>();
 builder.Services.AddSingleton<RateLimits>();
+builder.Services.AddSingleton<AddressLimits>();
+builder.Services.AddSingleton<ContractDocument>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("RateLimits").Get<RateLimitOptions>() ?? new RateLimitOptions());
 builder.Services.AddSingleton<IdempotencyKeys>();
 builder.Services.AddSingleton<BreakingB.Bulk.Jobs.Intake>();
@@ -254,6 +256,19 @@ if (scheme == DevelopmentSignIn.Name)
     app.UseLocalRequestsOnly();
 }
 
+// Probes ask a pod by its own address. Whoever comes through the public one learns nothing about the instance's state.
+var publicHost = BreakingB.Mcp.PublicAddress.Configured(app.Configuration) is { } origin ? new Uri(origin).Host : null;
+app.Use((context, next) =>
+{
+    if (publicHost is not null && context.Request.Path.StartsWithSegments("/health") && context.Request.Host.Host.TrimEnd('.').Equals(publicHost, StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return Task.CompletedTask;
+    }
+
+    return next();
+});
+app.Use(AddressLimits.WithoutTokenAsync);
 app.Use(RequestLimits.LimitBodyAsync);
 
 // The page is served only with its policy, never as a plain file.
@@ -263,6 +278,7 @@ app.MapGet("/index.html", (HttpContext context) => WebApp.Serve(context, page, w
 app.UseResponseCompression();
 app.UseStaticFiles();
 app.UseAuthentication();
+app.Use(AddressLimits.RefusedTokenAsync);
 app.UseAuthorization();
 app.Use(ApiEndpoints.LimitRequestsAsync);
 app.Use(InstanceGates.RequireSetupAsync);
@@ -270,9 +286,10 @@ app.Use(InstanceGates.RequireSetupAsync);
 // Liveness is the process alone; readiness arrives with the first snapshot.
 app.MapHealthChecks("/health/live", new() { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("ready") });
-// The contract is public, as the source is: every deployment serves it without sign-in (K8S-01, DEP-06).
-app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
-app.MapGet("/openapi", () => TypedResults.Redirect("/openapi/v1.json")).AllowAnonymous().ExcludeFromDescription();
+// The contract, behind the same sign-in as the API it describes (API-04, K8S-01).
+app.MapGet(ContractDocument.Path, async (ContractDocument contract) => TypedResults.Bytes(await contract.ReadAsync(), "application/json;charset=utf-8"))
+    .RequireAuthorization().ExcludeFromDescription();
+app.MapGet("/openapi", () => TypedResults.Redirect(ContractDocument.Path)).RequireAuthorization().ExcludeFromDescription();
 
 app.MapApi();
 app.MapAdmin();

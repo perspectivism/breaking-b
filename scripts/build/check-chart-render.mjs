@@ -1,7 +1,8 @@
 // Checks what the Helm chart renders for the portable installation and for restore (K8S-01, K8S-02, SEC-08, ADM-06,
 // OBS-06): an ingress of the operator's own reaches api and Grafana when its namespace is named; the archive claim
-// takes the access mode given; ingest.suspend stops every ingest schedule; the restore Job has resources; api is
-// given Grafana's address under the public one; a smallest number of replicas above the largest is refused.
+// takes the access mode given; ingest.suspend stops every ingest schedule; the restore Job has resources; Grafana has
+// an address of its own, which api is given; the gateway AKS makes meets the namespace's Restricted level and keeps the
+// caller's address; a smallest number of replicas above the largest is refused.
 //
 // Usage: node scripts/build/check-chart-render.mjs   (needs helm)
 // Exit 1 on a finding.
@@ -10,7 +11,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(new URL("../../src/web/package.json", import.meta.url));
-const { loadAll } = require("js-yaml");
+const { load, loadAll } = require("js-yaml");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const chart = "deploy/helm/breaking-b";
 
@@ -73,7 +74,7 @@ export function findings() {
       "api: a stopping pod does not wait for traffic to move away, then finish its requests",
     );
 
-  // ADR 0014: the pods AKS makes for the gateway's certificate and address record run as this account, and Microsoft
+  // ADR 0014: the pods AKS makes for the gateway's certificate run as this account, and Microsoft
   // requires both marks on it (https://learn.microsoft.com/azure/aks/app-routing-gateway-api-dns-tls, retrieved 2026-12-29).
   const holder = find(render([]), "ServiceAccount", "breaking-b-certificate")?.metadata;
   if (
@@ -113,12 +114,44 @@ export function findings() {
   if (!resources?.requests?.memory || !resources?.limits?.memory)
     out.push("restore: the Job has no memory request and limit");
 
-  // ADM-06: the Status page's Grafana address.
-  const api = find(render([]), "Deployment", "breaking-b-api")?.spec?.template?.spec
-    ?.containers?.[0];
-  const url = env(api, "Status__GrafanaUrl");
-  if (!url?.startsWith("https://") || !url.endsWith("/grafana/"))
-    out.push(`api: Status__GrafanaUrl is ${url}`);
+  // ADR 0087: Grafana's own address, on the gateway, at the root and on the Status page (ADM-06).
+  const azure = render([]);
+  const first = (name) => find(azure, "Deployment", name)?.spec?.template?.spec?.containers?.[0];
+  for (const [container, name] of [
+    ["breaking-b-api", "Status__GrafanaUrl"],
+    ["breaking-b-grafana", "GF_SERVER_ROOT_URL"],
+  ])
+    if (env(first(container), name) !== "https://grafana.example.com/")
+      out.push(`${container}: ${name} is ${env(first(container), name)}`);
+  if (
+    find(azure, "HTTPRoute", "breaking-b-grafana")?.spec?.hostnames?.[0] !== "grafana.example.com"
+  )
+    out.push("gateway: Grafana's route does not name its own host");
+  for (const sets of [
+    ["grafana.hostname="],
+    ["grafana.clientId="],
+    ["grafana.hostname=breaking-b.example.com"],
+  ])
+    if (!refuses(sets)) out.push(`grafana: ${sets[0]} is accepted`);
+  if (refuses(["grafana.enabled=false", "grafana.hostname=", "grafana.clientId="]))
+    out.push("grafana: a deployment without it is refused");
+
+  // INF-01, SEC-05: what the gateway's own pods and Service are given.
+  const gateway = find(azure, "Gateway", "breaking-b")?.spec;
+  const options = find(azure, "ConfigMap", gateway?.infrastructure?.parametersRef?.name)?.data;
+  if (
+    load(options?.deployment ?? "")?.spec?.template?.spec?.securityContext?.seccompProfile?.type !==
+    "RuntimeDefault"
+  )
+    out.push("gateway: its pods get no seccomp profile, which the Restricted level requires");
+  const service = load(options?.service ?? "");
+  if (
+    service?.spec?.externalTrafficPolicy !== "Local" ||
+    Object.values(service?.metadata?.annotations ?? { a: 1 }).some((v) => v !== null)
+  )
+    out.push("gateway: its Service does not keep the caller's address as Microsoft documents");
+  if (gateway?.listeners?.some((l) => l.hostname))
+    out.push("gateway: a listener names a host, so one connection cannot serve both");
   return out;
 }
 
@@ -127,6 +160,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const f of out) console.error(f);
   if (out.length) process.exit(1);
   console.log(
-    "check-chart-render: ingress, archive, ingest suspension, restore and Status settings render as documented",
+    "check-chart-render: ingress, gateway, Grafana, archive, ingest suspension, restore and Status settings render as documented",
   );
 }

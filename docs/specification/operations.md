@@ -43,7 +43,7 @@ Metrics by their Prometheus names. Gauges that describe the database come from `
 | `breakingb_ai_tokens_total` | Role, model, type |
 | `breakingb_ai_searches_total` | Role |
 | `breakingb_ai_price`, `breakingb_ai_price_read_seconds` | Model, type: US dollars per million tokens, or per 1,000 web searches, and when read ([decision 0084](../adr/0084-what-ai-costs.md)) |
-| `breakingb_ai_daily_used`, `breakingb_ai_daily_limit` | Kind |
+| `breakingb_ai_daily_used`, `breakingb_ai_daily_limit` | Kind: answers, requests, searches |
 | `breakingb_ai_embedding_mismatch_total` |  |
 | `breakingb_ai_proposals_total` | Kind, decision |
 | `breakingb_ai_evaluation_ratio` | Set, metric, role, model |

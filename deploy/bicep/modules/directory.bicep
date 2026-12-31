@@ -1,7 +1,7 @@
 // Breaking B's Entra application (INF-01, IAM-02, IAM-03, ADR 0011), through the Microsoft Graph Bicep extension:
-// the four roles, the app.access and mcp.access scopes with version 2 tokens, the web app's and Grafana's redirect
-// addresses, Grafana's trust in its own service account, Assignment required, the people given roles, and one
-// public client for MCP clients with loopback redirects.
+// the four roles, the app.access and mcp.access scopes with version 2 tokens, the web app's redirect address,
+// Assignment required, the people given roles, and one public client for MCP clients with loopback redirects.
+// Grafana's application is its own (grafana-directory.bicep, ADR 0087).
 extension 'br:mcr.microsoft.com/bicep/extensions/microsoftgraph/v1.0:1.0.0'
 
 @description('A name unique in the tenant, from the deployment ID.')
@@ -14,8 +14,6 @@ param hostname string
 param hostnameVerified bool
 @description('Loopback addresses MCP clients sign in at besides the ones every deployment registers.')
 param mcpClientCallbacks array
-param oidcIssuer string
-param grafanaSubject string
 
 @description('People or groups given the Admin role: objectId and type (User or Group).')
 param admins array
@@ -78,15 +76,6 @@ resource app 'Microsoft.Graph/applications@v1.0' = {
     ]
   }
   spa: { redirectUris: ['https://${hostname}/'] }
-  web: { redirectUris: ['https://${hostname}/grafana/login/azuread'] }
-
-  // Grafana signs people in as this application, with its pod's token instead of a secret (ADR 0018).
-  resource grafana 'federatedIdentityCredentials@v1.0' = {
-    name: '${app.uniqueName}/grafana'
-    audiences: ['api://AzureADTokenExchange']
-    issuer: oidcIssuer
-    subject: grafanaSubject
-  }
 }
 
 resource principal 'Microsoft.Graph/servicePrincipals@v1.0' = {

@@ -4,9 +4,48 @@ Ingress through the AKS application routing Gateway API (INF-01, ADR 0014):
 HTTPS with a Key Vault certificate the operator syncs, plain HTTP only to
 redirect. Nothing buffers request bodies: uploads stream to api, which
 enforces its own limits (open item 34).
+
+Grafana has a hostname of its own (ADR 0087). Both share one listener that
+names no hostname, and each route names its own: a browser may send requests
+for both names over one connection when one certificate covers them, which a
+listener per name would refuse.
 */}}
 {{- $sel := dict "root" . "component" "gateway" }}
 {{- $host := required "gateway.hostname is required" .Values.gateway.hostname }}
+{{- $hosts := list $host }}
+{{- $grafana := and .Values.grafana.enabled .Values.prometheus.enabled }}
+{{- if $grafana }}
+{{- $hosts = append $hosts (required "grafana.hostname is required with gateway.enabled" .Values.grafana.hostname) }}
+{{- if eq $host .Values.grafana.hostname }}
+{{- fail "grafana.hostname must differ from gateway.hostname: Grafana has an address of its own" }}
+{{- end }}
+{{- end }}
+# What AKS sets on the gateway's own Deployment and Service (https://learn.microsoft.com/azure/aks/istio-gateway-api#configmap-customizations):
+# the seccomp profile the namespace's Restricted level requires, and the caller's address kept, which the limit on
+# requests without a sign-in counts by (SEC-05). Microsoft requires the three health probe settings emptied with Local.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "bb.name" . }}-gateway
+  labels:
+    {{- include "bb.labels" $sel | nindent 4 }}
+data:
+  deployment: |
+    spec:
+      template:
+        spec:
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+  service: |
+    metadata:
+      annotations:
+        service.beta.kubernetes.io/port_80_health-probe_port:
+        service.beta.kubernetes.io/port_80_health-probe_protocol:
+        service.beta.kubernetes.io/port_80_health-probe_request-path:
+    spec:
+      externalTrafficPolicy: Local
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -15,9 +54,13 @@ metadata:
     {{- include "bb.labels" $sel | nindent 4 }}
 spec:
   gatewayClassName: {{ .Values.gateway.className }}
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: {{ include "bb.name" . }}-gateway
   listeners:
     - name: https
-      hostname: {{ $host | quote }}
       port: 443
       protocol: HTTPS
       tls:
@@ -29,7 +72,6 @@ spec:
         namespaces:
           from: Same
     - name: http
-      hostname: {{ $host | quote }}
       port: 80
       protocol: HTTP
       allowedRoutes:
@@ -46,7 +88,7 @@ spec:
   parentRefs:
     - name: {{ include "bb.name" . }}
       sectionName: http
-  hostnames: [{{ $host | quote }}]
+  hostnames: {{ toJson $hosts }}
   rules:
     - filters:
         - type: RequestRedirect
@@ -82,7 +124,7 @@ spec:
       backendRefs:
         - name: {{ include "bb.name" . }}-api
           port: 80
-{{- if .Values.grafana.enabled }}
+{{- if $grafana }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -94,31 +136,12 @@ spec:
   parentRefs:
     - name: {{ include "bb.name" . }}
       sectionName: https
-  hostnames: [{{ $host | quote }}]
+  hostnames: [{{ .Values.grafana.hostname | quote }}]
   rules:
     - matches:
-        - path: { type: PathPrefix, value: /grafana }
+        - path: { type: PathPrefix, value: / }
       backendRefs:
         - name: {{ include "bb.name" . }}-grafana
           port: 80
-{{- end }}
-{{- with .Values.gateway.dnsZoneResourceId }}
----
-# The hostname's A record in the operator's Azure DNS zone, published by the application routing operator.
-apiVersion: approuting.kubernetes.azure.com/v1alpha1
-kind: ExternalDNS
-metadata:
-  name: {{ include "bb.name" $ }}
-  labels:
-    {{- include "bb.labels" $sel | nindent 4 }}
-spec:
-  resourceName: {{ include "bb.name" $ }}-dns
-  dnsZoneResourceIDs:
-    - {{ . | quote }}
-  resourceTypes:
-    - gateway
-  identity:
-    type: workloadIdentity
-    serviceAccount: {{ include "bb.name" $ }}-certificate
 {{- end }}
 {{- end }}

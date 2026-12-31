@@ -16,8 +16,8 @@ image:
 environment: Production
 
 # The public https address, such as https://breaking-b.example.com: MCP's
-# resource (MCP-03), where notices link, Grafana's root and the hourly
-# certificate check. Required in Production.
+# resource (MCP-03), where notices link and the hourly certificate
+# check. Required in Production.
 publicUrl: ""
 
 # A source archive or fork commit for a modified build (LIC-07).
@@ -98,9 +98,13 @@ foundry:
 
 api:
   replicas: 1
+  # Medicare's data is held in memory, about 450 MiB for each release set
+  # (measured with 2026's): the one in use, a newer one while it is read, and
+  # two earlier ones that were asked for. A pod that needs more restarts with
+  # OutOfMemoryException in its log (docs/runbooks/crash-loop.md).
   resources:
-    requests: { cpu: 250m, memory: 768Mi }
-    limits: { memory: 1536Mi }
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 3Gi }
   autoscaling:
     enabled: true
     minReplicas: 1
@@ -116,9 +120,10 @@ worker:
   replicas: 1
   minReplicas: 0
   maxReplicas: 2
+  # As api's: a worker holds the same data.
   resources:
-    requests: { cpu: 250m, memory: 768Mi }
-    limits: { memory: 1536Mi }
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 3Gi }
   # A held job may finish this long after the stop (open item 42).
   stopGraceSeconds: 3000
 
@@ -193,10 +198,6 @@ gateway:
   certificateUri: ""
   # Longest an upload or answer may take through the gateway (open item 34).
   requestTimeout: 600s
-  # An Azure DNS zone's resource ID: the application routing operator then
-  # publishes the hostname's A record. Empty: the operator adds it at their
-  # DNS provider.
-  dnsZoneResourceId: ""
 
 # Every pod may reach only the paths in docs/specification/deployment.md
 # (SEC-08); public HTTPS stands for sites a policy cannot name, and the
@@ -251,10 +252,16 @@ kubeStateMetrics:
 
 grafana:
   enabled: true
-  # Entra: Admins sign in through the application registration, which
-  # trusts Grafana's service account (ADR 0018). Anonymous: read-only
-  # viewers without sign-in, for a test cluster outside Production.
+  # Entra: people given Grafana's Viewer role sign in through Grafana's own
+  # application registration, which trusts its service account (ADR 0018,
+  # 0087). Anonymous: viewers without sign-in, for a test cluster outside
+  # Production.
   signIn: Entra
+  # Grafana's own host name, such as grafana.example.com, and its application
+  # registration's client ID. Required with Entra; the gateway's certificate
+  # must cover the name too.
+  hostname: ""
+  clientId: ""
   storage: 2Gi
   storageClass: ""
   image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64

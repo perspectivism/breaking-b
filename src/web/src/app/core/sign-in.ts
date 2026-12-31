@@ -130,10 +130,13 @@ export class SignIn {
   }
 }
 
+/** What needs the token: the API, and its description, which only a signed-in caller can read with Entra. */
+const signed = ['/api/', '/openapi/'];
+
 /** Sends the Entra access token with every API call. */
 export const bearer: HttpInterceptorFn = (request, next) => {
   const signIn = inject(SignIn);
-  if (!signIn.entra || !request.url.startsWith('/api/')) {
+  if (!signIn.entra || !signed.some((path) => request.url.startsWith(path))) {
     return next(request);
   }
   return from(signIn.token()).pipe(

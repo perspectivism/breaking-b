@@ -134,6 +134,35 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
 
     [Fact]
     [Trait("Req", "ADM-06")]
+    [Trait("Req", "SEC-11")]
+    public async Task With_a_sign_in_the_OpenAPI_file_is_downloaded_by_the_page_and_a_failure_is_said()
+    {
+        var page = await OpenAsync("/admin/setup");
+        await page.RouteAsync("**/api/v1/admin/status", async route =>
+        {
+            var response = await route.FetchAsync();
+            var status = System.Text.Json.Nodes.JsonNode.Parse(await response.TextAsync())!;
+            status["addresses"]!["signIn"] = true;
+            await route.FulfillAsync(new() { Response = response, Body = status.ToJsonString() });
+        });
+        await page.GotoAsync("/admin/status");
+        await page.OpenRowAsync("Tools and addresses");
+        var file = page.Locator("app-status-tools").GetByRole(AriaRole.Button, new() { Name = "OpenAPI file" });
+        var download = await page.RunAndWaitForDownloadAsync(() => file.ClickAsync());
+        Assert.Equal("breaking-b-openapi.json", download.SuggestedFilename);
+        Assert.Contains("\"openapi\"", await File.ReadAllTextAsync(await download.PathAsync(), TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            await page.Locator("app-status-tools").ScreenshotAsync(new() { Path = Path.Combine(folder, "tools-entra.png"), Animations = ScreenshotAnimations.Disabled });
+        }
+
+        await page.RouteAsync("**/openapi/v1.json", route => route.FulfillAsync(new() { Status = 401 }));
+        await file.ClickAsync();
+        await Expect(page.Locator("app-status-tools p.hint[role=status]")).ToHaveTextAsync("The OpenAPI file could not be downloaded. Try again.");
+    }
+
+    [Fact]
+    [Trait("Req", "ADM-06")]
     public async Task Status_shows_the_addresses_and_the_dates_each_payment_system_can_price()
     {
         var page = await OpenAsync("/admin/status");

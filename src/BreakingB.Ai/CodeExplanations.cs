@@ -211,19 +211,16 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
                 Schema = Schema,
             },
             cancellationToken);
-        if (outcome.Problem is { } problem)
+        var text = outcome.Reply is { } said ? Checked(said.Text) : null;
+        if (text is null)
         {
-            return new ExplainOutcome(null, false, problem);
-        }
-
-        if (Checked(outcome.Reply!.Text) is not { } text)
-        {
-            return new ExplainOutcome(null, false, Unavailable.Failed);
+            // One written before a page was found still explains the code better than an error does.
+            return cached is not null && !fresh ? Kept(cached) : new ExplainOutcome(null, false, outcome.Problem ?? Unavailable.Failed);
         }
 
         if (fresh)
         {
-            return new ExplainOutcome(Response(row, text, outcome.Reply.Model, false, []), false, null);
+            return new ExplainOutcome(Response(row, text, outcome.Reply!.Model, false, []), false, null);
         }
 
         // Every page the model was given, once each, whether or not it would say that it used it.
@@ -237,7 +234,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
               SET deployment = excluded.deployment, model_version = excluded.model_version, text = excluded.text, pages = excluded.pages, created_at = excluded.created_at
               WHERE code_explanation.pages IS NULL AND excluded.pages IS NOT NULL
             """,
-            new { row.Code, hash, row.ReleaseId, row.UploadId, PromptVersion, deployment = foundry.Models[ModelRoles.Explanations].Deployment, model = outcome.Reply.Model, text, pages = pages.Length == 0 ? null : JsonSerializer.Serialize(pages, Json), now = clock.GetUtcNow() });
+            new { row.Code, hash, row.ReleaseId, row.UploadId, PromptVersion, deployment = foundry.Models[ModelRoles.Explanations].Deployment, model = outcome.Reply!.Model, text, pages = pages.Length == 0 ? null : JsonSerializer.Serialize(pages, Json), now = clock.GetUtcNow() });
         return new ExplainOutcome(Response(row, text, outcome.Reply.Model, false, pages), false, null);
 
         ExplainOutcome Kept(CachedRow kept) => new(
