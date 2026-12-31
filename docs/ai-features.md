@@ -96,7 +96,8 @@ While AI features are on, **Ask about this price** follows every result, includi
 - each fact cites a line, a calculation step, a record of the result, a loaded file, or a passage of a CMS document or page, numbered and listed once under **Sources**;
 - a sentence no source supports is labeled **Interpretation**;
 - a fact without a citation Breaking B sent, any sentence with a dollar amount that neither the engine nor a cited web page gives, or one naming a code Breaking B did not send, is not shown, and web addresses are removed;
-- when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI; asked about an amount, it gives them even when the model finds no answer;
+- when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI;
+- where the estimate has the price asked about, that price is the answer, even when the model finds none; a web page's amount is never given for a code the estimate prices;
 - a question about every line gets a sentence for each line, and any other at most four;
 - a question about what Medicare covers, allows or requires, such as how often, is answered only from a source that states that rule ([decision 0083](adr/0083-questions-answered-from-amounts-and-rules.md)).
 

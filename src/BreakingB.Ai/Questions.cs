@@ -140,7 +140,7 @@ public sealed partial class Questions(
     Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, WebAnswers web, CodeFinder finder, NpgsqlDataSource database, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-7";
+    public const string PromptVersion = "question-8";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
@@ -167,8 +167,10 @@ public sealed partial class Questions(
         are billed. To say why something was or was not priced, cite the R records that state it. For what someone pays,
         take the record of that line's amounts, or of the whole claim's for a total, and give both deductible cases when it
         has both.
-        First fill in asksForRule and ruleStatedIn. asksForRule is true when the question asks what Medicare covers, allows
-        or requires, such as how often a service is covered, what has to be tried, done or written down first, for which
+        First fill in asksForPrice: true when the question asks what Medicare allows or pays, or what the patient owes, for
+        lines of this claim or for the whole claim, as entered or with changed inputs; false for any other amount, such as the
+        yearly deductible or the price of something not on the claim. Then fill in asksForRule and ruleStatedIn. asksForRule is
+        true when the question asks what Medicare covers, allows or requires, such as how often a service is covered, what has to be tried, done or written down first, for which
         diagnosis, who may do it, or whether it can be billed with or beside something else; it is false when it asks about
         this estimate, its amounts, or how it was priced. ruleStatedIn lists the IDs of the P, A, N, G or M items that state that
         very rule. Leave it empty when they only say something else about the code: that a code is an add-on code says
@@ -202,7 +204,7 @@ public sealed partial class Questions(
 
     private const string AgainInstructions = "The claim was priced again with the changes in priceAgain: its steps have IDs starting with W, and records say what each line comes to in both and the difference. Say what differs, line by line, with both amounts and why.";
     private const string CodesInstructions = "Breaking B's code search ran for the code the question asks for: what it found has IDs starting with C, and the person sees the list. Name the codes that answer the question, with what each is for, citing their IDs, and answer the rest of the question.";
-    private const string WebInstructions = "The question was searched on the web: passages of the pages found have IDs starting with N. Answer from them.";
+    private const string WebInstructions = "The question was searched on the web: passages of the pages found have IDs starting with N. Answer from them, but never give a price from them for a code of the claim that has amounts in the result.";
     private const string NowInstructions = "Answer now, and set priceAgain to null.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -212,8 +214,9 @@ public sealed partial class Questions(
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["asksForRule", "ruleStatedIn", "answer", "noSource", "aboutMedicare", "priceAgain"],
+          "required": ["asksForPrice", "asksForRule", "ruleStatedIn", "answer", "noSource", "aboutMedicare", "priceAgain"],
           "properties": {
+            "asksForPrice": { "type": "boolean" },
             "asksForRule": { "type": "boolean" },
             "ruleStatedIn": { "type": "array", "items": { "type": "string" } },
             "answer": {
@@ -431,17 +434,24 @@ public sealed partial class Questions(
 
         var (kept, review) = Check(reply, data, question);
         var supported = Supported(kept) && Stated(reply, data);
-        if (!supported && whatIf?.Result is not null && AsksPrice().IsMatch(question) && data.Differences() is { Count: > 0 } differences)
+
+        // Where Breaking B priced what is asked, its amounts are the answer whatever the model made of the question, and no
+        // web page's take their place.
+        IReadOnlyList<AnswerSentence> prices = request is null ? []
+            : whatIf?.Result is not null ? (reply?.AsksForPrice == true || AsksPrice().IsMatch(question) ? data.Differences() : [])
+            : reply?.AsksForPrice == true ? data.Prices(body.Line is { } one ? [one] : [.. request.Lines.Where(l => Names(question, l)).Select(l => l.Id)])
+            : [];
+        var priceOnly = prices.Count > 0 && reply?.AsksForRule != true;
+        if (!supported && priceOnly)
         {
-            // The engine priced what was asked, so that is the answer whatever the model made of it: no source is missing.
-            (kept, supported, reply) = (differences, true, reply is null ? null : reply with { NoSource = false });
+            (kept, supported) = (prices, true);
         }
 
         var aboutMedicare = reply?.AboutMedicare ?? true;
         string? searchedFor = null;
         Unavailable? webProblem = null;
         var onWeb = false;
-        if ((!supported || reply?.NoSource == true) && found.Count == 0 && aboutMedicare && searchWeb)
+        if ((!supported || reply?.NoSource == true) && !priceOnly && found.Count == 0 && aboutMedicare && searchWeb)
         {
             // "How often is this covered?" finds nothing: the service is named, where every code it could name may be sent to
             // web search. A dental code never is (AI-04).
@@ -464,6 +474,13 @@ public sealed partial class Questions(
                     (kept, review, model, supported) = (fromWeb, webReview, third.Reply!.Model, true);
                 }
             }
+        }
+
+        if (!supported && prices.Count > 0)
+        {
+            // The rule asked for has no source, but the price asked for with it is known.
+            kept = reply?.AsksForPrice == true ? [.. prices, new AnswerSentence("I couldn't find a CMS source for the rest of the question.", "notice", [])] : prices;
+            supported = true;
         }
 
         if (found.Count > 0 && !kept.Any(s => s.Citations.Any(c => c.StartsWith('C'))))
@@ -624,12 +641,16 @@ public sealed partial class Questions(
         int Named(LineBody line)
         {
             var code = line.Code.Trim().ToUpperInvariant();
-            return Regex.IsMatch(question, $@"\blines?\b[^.?!]*(?<![0-9]){Regex.Escape(line.Id)}(?![0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) || words.Contains(code) ? int.MaxValue
-                : Words(described.GetValueOrDefault(code) ?? "").Count(w => w.Length > 3 && words.Contains(w));
+            return Names(question, line) ? int.MaxValue : Words(described.GetValueOrDefault(code) ?? "").Count(w => w.Length > 3 && words.Contains(w));
         }
-
-        static HashSet<string> Words(string text) => [.. text.ToUpperInvariant().Split([' ', ',', '.', '?', '!', ';', ':', '(', ')', '/', '-', '\'', '"'], StringSplitOptions.RemoveEmptyEntries)];
     }
+
+    // Whether the question names the line by its number or its code.
+    private static bool Names(string question, LineBody line) =>
+        Regex.IsMatch(question, $@"\blines?\b[^.?!]*(?<![0-9]){Regex.Escape(line.Id)}(?![0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+        || Words(question).Contains(line.Code.Trim().ToUpperInvariant());
+
+    private static HashSet<string> Words(string text) => [.. text.ToUpperInvariant().Split([' ', ',', '.', '?', '!', ';', ':', '(', ')', '/', '-', '\'', '"'], StringSplitOptions.RemoveEmptyEntries)];
 
     // An answer stands on something: at least one of its sentences cites what Breaking B sent.
     private static bool Supported(IReadOnlyList<AnswerSentence> kept) => kept.Any(s => s.Citations.Count > 0);
@@ -1071,6 +1092,11 @@ public sealed partial class Questions(
                 foreach (var (system, payee, text) in ClaimAmounts.OfLine(line))
                 {
                     AddWithAmounts(line.Id, $"{system}, amounts", text, new { paymentSystem = system, payee }, scenario);
+                    if (scenario.Length == 0)
+                    {
+                        _priced.Add(line.Input.Code.Trim().ToUpperInvariant());
+                        _prices.Add((line.Id, new AnswerSentence($"Line {line.Id}: {text}", "fact", [$"R{_results.Count}"])));
+                    }
                 }
             }
         }
@@ -1081,6 +1107,10 @@ public sealed partial class Questions(
             foreach (var (payee, text) in ClaimAmounts.OfClaim(lines))
             {
                 AddWithAmounts(null, "the whole claim, amounts", text, new { payee }, scenario);
+                if (scenario.Length == 0)
+                {
+                    _prices.Add((null, new AnswerSentence(text, "fact", [$"R{_results.Count}"])));
+                }
             }
         }
 
@@ -1091,18 +1121,25 @@ public sealed partial class Questions(
             {
                 var says = $"Medicare allows {ClaimAmounts.Dollars(before)} as entered and {ClaimAmounts.Dollars(after)} priced again, {ClaimAmounts.Change(before, after)}.";
                 AddWithAmounts(line.Id, "the difference", $"{(answer is null ? "" : $"If {answer}: ")}{says}", new { }, "priced again, ");
-                if (before != after)
-                {
-                    var with = says.Replace(" priced again,", " with the change,", StringComparison.Ordinal);
-                    _differences.Add(new AnswerSentence($"Line {line.Id}: {(answer is null ? with : $"if {answer}, {with}")}", "fact", [$"R{_results.Count}"]));
-                }
+                var with = says.Replace(" priced again,", " with the change,", StringComparison.Ordinal);
+                _differences.Add((before != after, new AnswerSentence($"Line {line.Id}: {(answer is null ? with : $"if {answer}, {with}")}", "fact", [$"R{_results.Count}"])));
             }
         }
 
         // How each line's allowed amount differs once priced again, as sentences for the person.
-        private readonly List<AnswerSentence> _differences = [];
+        private readonly List<(bool Changed, AnswerSentence Says)> _differences = [];
 
-        public IReadOnlyList<AnswerSentence> Differences() => _differences;
+        /// <summary>The lines whose amount a change moves, or each line's when it moves none.</summary>
+        public IReadOnlyList<AnswerSentence> Differences() =>
+            [.. _differences.Where(d => d.Changed || !_differences.Exists(o => o.Changed)).Select(d => d.Says)];
+
+        // The codes the estimate has an amount for, and what it says of each line and of the whole claim, as sentences.
+        private readonly HashSet<string> _priced = new(StringComparer.Ordinal);
+        private readonly List<(string? Line, AnswerSentence Says)> _prices = [];
+
+        /// <summary>The estimate's own amounts: those of the lines named, or the whole claim's and then each line's.</summary>
+        public IReadOnlyList<AnswerSentence> Prices(IReadOnlyList<string> lines) =>
+            [.. _prices.Where(p => lines.Count == 0 || lines.Contains(p.Line, StringComparer.Ordinal)).OrderBy(p => p.Line is not null).Select(p => p.Says)];
 
         private void AddWithAmounts(string? line, string what, string text, object details, string scenario)
         {
@@ -1334,18 +1371,19 @@ public sealed partial class Questions(
         /// itself cites, so a finding's amount is never told as part of a calculation (ai.md: invented prices). An amount
         /// without its currency counts too: a number after a word for money, or any with a fraction, must be one of the
         /// calculation's own, or stand in a passage the sentence cites. A page fetched from the web for the question may be
-        /// quoted for its amounts, as a finding may.
+        /// quoted for its amounts, as a finding may, but not about a code the estimate has a price for.
         /// </summary>
         public bool AmountsKnown(string text, IReadOnlyList<string> citations)
         {
             var calculated = In(StepsJson() + ResultsJson() + RulesJson());
+            var ours = Code().Matches(text).Any(m => _priced.Contains(m.Value));
             var quoted = citations.SelectMany(c => _passageNumbers.GetValueOrDefault(c) ?? []).ToHashSet();
             return Dollars().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n && Amount(n))
                 && MoneyWords().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n && (Amount(n) || calculated.Contains(n)))
                 && Fractions().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n
                     && (Amount(n) || calculated.Contains(n) || quoted.Contains(n) || (m.Groups["p"].Success && calculated.Contains(n / 100))));
 
-            bool Amount(decimal n) => _amounts.Contains(n) || citations.Any(c => (_findingAmounts.TryGetValue(c, out var found) && found == n) || (_pageNumbers.TryGetValue(c, out var stated) && stated.Contains(n)));
+            bool Amount(decimal n) => _amounts.Contains(n) || citations.Any(c => (_findingAmounts.TryGetValue(c, out var found) && found == n) || (!ours && _pageNumbers.TryGetValue(c, out var stated) && stated.Contains(n)));
         }
 
         private static HashSet<decimal> In(string text) => [.. Numbers().Matches(text).Select(m => Parse(m.Value)).OfType<decimal>()];
@@ -1381,7 +1419,7 @@ public sealed partial class Questions(
     }
 
     /// <summary>The model's reply, as the schema requires it.</summary>
-    internal sealed record Reply(IReadOnlyList<Reply.Sentence>? Answer, bool NoSource, Reply.Change? PriceAgain, bool? AboutMedicare = null, bool? AsksForRule = null, IReadOnlyList<string>? RuleStatedIn = null)
+    internal sealed record Reply(IReadOnlyList<Reply.Sentence>? Answer, bool NoSource, Reply.Change? PriceAgain, bool? AboutMedicare = null, bool? AsksForPrice = null, bool? AsksForRule = null, IReadOnlyList<string>? RuleStatedIn = null)
     {
         internal sealed record Sentence(string? Text, string? Kind, IReadOnlyList<string>? Citations);
 

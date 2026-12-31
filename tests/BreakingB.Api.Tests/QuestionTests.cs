@@ -252,6 +252,64 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.False(answer.GetProperty("webSearched").GetBoolean());
     }
 
+    // Where Breaking B has the price, it is the answer: a page's amount never takes its place, and nothing is searched for.
+    [Theory]
+    [InlineData("What does Medicare pay for this?", 3)]
+    [InlineData("What does the patient owe for line 2?", 1)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task The_estimates_price_answers_a_question_about_it_whatever_the_model_makes_of_it(string question, int sentences)
+    {
+        await WebLookupAsync(true);
+        object second = new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip } };
+        Foundry.Answer(new { asksForPrice = true, asksForRule = false, answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question, request = new { lines = new[] { CaneLine, second } } })).JsonAsync();
+
+        var said = answer.GetProperty("answer").EnumerateArray().Select(s => s.GetProperty("text").GetString()!).ToList();
+        Assert.Equal(sentences, said.Count);
+        Assert.StartsWith(sentences == 1 ? "Line 2: Medicare allows $" : "The whole claim, adding up both lines: Medicare allows $", said[0], StringComparison.Ordinal);
+        Assert.All(answer.GetProperty("answer").EnumerateArray(), s => Assert.Equal(("fact", 1), (s.GetProperty("kind").GetString(), s.GetProperty("citations").GetArrayLength())));
+        Assert.Equal((false, false), (answer.GetProperty("noSource").GetBoolean(), answer.GetProperty("webSearched").GetBoolean()));
+        Assert.Single(Responses);
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task A_price_and_a_rule_asked_together_get_the_estimates_price_and_a_search_for_the_rule()
+    {
+        await WebLookupAsync(true);
+        Foundry.Answer(new { asksForPrice = true, asksForRule = true, ruleStatedIn = Array.Empty<string>(), answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null });
+        Foundry.Searched(["https://www.example.com/nothing"]);
+
+        var answer = await (await _client.Post(Path, new { question = "What does it cost, and how often is it covered?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        var said = answer.GetProperty("answer").EnumerateArray().Select(s => s.GetProperty("text").GetString()!).ToList();
+        Assert.Equal(2, said.Count);
+        Assert.StartsWith("Line 1: Medicare allows $", said[0], StringComparison.Ordinal);
+        Assert.Equal("I couldn't find a CMS source for the rest of the question.", said[1]);
+        Assert.True(answer.GetProperty("webSearched").GetBoolean());
+    }
+
+    // Even when the model does not say that the question is about the price.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task A_web_pages_amount_is_not_given_for_a_code_the_estimate_prices()
+    {
+        const string Official = "https://www.cms.gov/synthetic/prices";
+        await WebLookupAsync(true);
+        _api.Web.Page(Official, "Synthetic: the price of E0100 is $25, and of E0135 $99.");
+        Foundry.Answer(new { asksForPrice = false, asksForRule = false, answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null });
+        Foundry.Searched([Official]);
+        Foundry.Answer(new { answer = new[] { Sentence("E0100 is $25.", "fact", "N1"), Sentence("E0135 is $99.", "fact", "N1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What is the price of canes and walkers?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal("E0135 is $99.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
+    }
+
     // Found with a real model: "the passages you gave do not mention it", which a person never sees, passed for an answer.
     [Theory]
     [InlineData("The passages you gave do not mention this service.", false)]
