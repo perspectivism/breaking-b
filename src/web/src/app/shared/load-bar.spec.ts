@@ -269,7 +269,7 @@ describe('the load bar', () => {
     expect(later.querySelector('progress')?.getAttribute('aria-label')).toBe('2025 prices loaded');
     expect(later.querySelector('.step')?.textContent).toMatch(/Medicare’s 2025 files\s*40%/);
     expect(line(later)).toBe(
-      `You can price ${year} claims now. Breaking B loads 2025 too, because Medicare accepts a claim for up to one year after the service; you can price those claims when this reaches 100%. Before 2026, only ambulance, equipment and supplies, and Part B drugs have prices here.`,
+      `You can price ${year} claims now. Breaking B loads 2025 too, because Medicare accepts a claim for up to one year after the service; you can price those claims when this reaches 100%. Before 2026, only ambulance, DMEPOS and Part B drugs have prices here.`,
     );
     TestBed.resetTestingModule();
     const three = await shown({

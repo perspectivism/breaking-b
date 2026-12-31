@@ -10,7 +10,7 @@ How Medicare Part B pays for each kind of service, from Centers for Medicare & M
 | [Clinical laboratory](clinical-lab.md) | Yes |
 | [Critical access hospitals](critical-access.md) | The clinicians the hospital bills for; its own services are paid at cost |
 | [Hospital outpatient](opps.md) | Yes, with the [2027 changes](opps.md#changes-in-2027) |
-| [Medical equipment and supplies](dmepos.md) | Yes |
+| [Durable medical equipment, prosthetics, orthotics and supplies (DMEPOS)](dmepos.md) | Yes |
 | [Part B drugs](part-b-drugs.md) | Yes |
 | [Physician services](physician-fee-schedule.md) | Yes |
 | [Vaccine administration](vaccine-administration.md) | Yes |
@@ -36,9 +36,9 @@ The biller says with a modifier whether Medicare is expected to cover a line, an
 
 | Modifier | Says | Medicare | The patient owes |
 | --- | --- | --- | --- |
-| EY, on equipment, supplies and nutrition | No order from a physician or other practitioner | Denied, $0 | Not stated by CMS, so unknown |
+| EY, on DMEPOS and nutrition | No order from a physician or other practitioner | Denied, $0 | Not stated by CMS, so unknown |
 | GA | A denial is expected, and the patient signed an ABN | Priced as usual, labeled `denial_expected` | The usual share; the charge if Medicare denies it |
-| GL, on equipment, supplies and nutrition | An upgrade given free of charge | Paid as usual: the item billed is the one Medicare covers | The usual share |
+| GL, on DMEPOS and nutrition | An upgrade given free of charge | Paid as usual: the item billed is the one Medicare covers | The usual share |
 | GX | The patient was told, by choice, that Medicare does not cover it | Denied, $0 | The charge |
 | GY | The law excludes it | Denied, $0 | The charge |
 | GZ | A denial is expected, and the patient signed no ABN | Denied, $0 | Nothing |

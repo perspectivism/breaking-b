@@ -72,7 +72,7 @@ documents:
     url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf
     sections: true
   - id: dmepos-background
-    title: Equipment fee schedule background
+    title: DMEPOS fee schedule background
     dataset: dmepos
     member: 'DMEBACK \d{4}\.pdf'
     review:
@@ -81,7 +81,7 @@ documents:
         sha256: 50b4ce4578b4ab2245fda449658bbb5cb42eedca410a4b27c2f1c0ab6eedf2ab,
       }
   - id: dmepos-readme
-    title: Equipment fee schedule readme
+    title: DMEPOS fee schedule readme
     dataset: dmepos
     member: 'DMEREAD \d{4}\.pdf'
     review:
@@ -101,7 +101,7 @@ documents:
         sha256: 7e99f49f14fb6dc7317834259635da80de0396c290c199bb5979d40bd12b455f,
       }
   - id: mln-mm14697
-    title: "Medicare Learning Network article MM14697: equipment fee schedule for 2027"
+    title: "Medicare Learning Network article MM14697: DMEPOS fee schedule for 2027"
     url: https://www.cms.gov/files/document/mm-14697-dmepos-fee-schedule-cy-2027-update.pdf
     review:
       {

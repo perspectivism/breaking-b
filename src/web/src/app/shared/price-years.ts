@@ -8,4 +8,4 @@ export const firstOffered = 2025;
 export const allFrom = 2026;
 
 /** What has prices in the years before every price list does. */
-export const pricedEarlier = `Before ${String(allFrom)}, only ambulance, equipment and supplies, and Part B drugs have prices here.`;
+export const pricedEarlier = `Before ${String(allFrom)}, only ambulance, DMEPOS and Part B drugs have prices here.`;

@@ -16,7 +16,7 @@ export function estimateOf(estimate: {
 const suppliers: Readonly<Record<string, string>> = {
   ambulance: 'ambulance supplier',
   'clinical-lab': 'laboratory',
-  dmepos: 'equipment supplier',
+  dmepos: 'DMEPOS supplier',
   'vaccine-administration': 'vaccine provider',
 };
 

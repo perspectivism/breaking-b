@@ -42,7 +42,7 @@ public sealed record Snapshot
 
     public Dataset<LabRelease> Lab { get; init; } = new("clinical-lab", "Clinical laboratory fee schedule", []);
 
-    public Dataset<EquipmentRelease> Equipment { get; init; } = new("dmepos", "Equipment fee schedule", []);
+    public Dataset<EquipmentRelease> Equipment { get; init; } = new("dmepos", "DMEPOS fee schedule", []);
 
     public Dataset<PhysicianRelease> Physician { get; init; } = new("physician-fee-schedule", "Physician fee schedule", []);
 

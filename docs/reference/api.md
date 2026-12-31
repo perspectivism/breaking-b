@@ -2509,7 +2509,7 @@ Response `200`:
   "label": "Breaking B's answer",
   "answer": [
     {
-      "text": "A fee schedule lists the most Medicare pays for each service or item. There is one for physicians, one for ambulances, one for laboratory tests, and one for equipment and supplies.",
+      "text": "A fee schedule lists the most Medicare pays for each service or item. There is one for physicians, one for ambulances, one for laboratory tests, and one for DMEPOS (durable medical equipment, prosthetics, orthotics and supplies).",
       "kind": "fact",
       "citations": [
         "cms-fee-schedules"
@@ -7899,7 +7899,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `status` | string | yes | found, notFound or noData. |
 | `zip` | string | yes | The five digits looked up. |
 | `state` | string | yes | The postal abbreviation of the state. |
-| `contractor` | string | yes | The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most equipment and supplies are billed to another, a DME MAC. |
+| `contractor` | string | yes | The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most DMEPOS items are billed to another, a DME MAC. |
 | `contractorName` | string | yes | The company that is that contractor, from CMS's list of them; null for a number the list does not explain. |
 | `locality` | string | yes | The Medicare locality's number. |
 | `area` | string | yes | For ambulances: urban, rural or super_rural. |

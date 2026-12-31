@@ -56,7 +56,7 @@ The codes are Healthcare Common Procedure Coding System (HCPCS) Level II. What c
 - The code, base units and conversion factor are the example's, not a real service's.
 - CMS works no example for the other clinicians such a hospital bills for.
 
-## Medical equipment and supplies
+## Durable medical equipment, prosthetics, orthotics and supplies (DMEPOS)
 
 [How it is priced](payment-systems/dmepos.md). Release DME26-D, for service on 2026-11-15, from [CMS](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d), retrieved 2026-12-08.
 

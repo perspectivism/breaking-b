@@ -16,7 +16,7 @@ Estimates of what Original Medicare Part B pays, from Centers for Medicare & Med
 
 | Area | Content |
 | --- | --- |
-| Payment systems | Equipment and supplies, ambulance and Part B drugs; physician services, anesthesia and laboratory; surgical centers and hospital outpatient; one Medicare contractor's schedule |
+| Payment systems | Durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), ambulance and Part B drugs; physician services, anesthesia and laboratory; surgical centers and hospital outpatient; one Medicare contractor's schedule |
 | Around a price | Charge review, historical pricing, web lookup with its cache, CMS and provider price references, the Medicare data catalog |
 | Ways in | The 17 [canonical entry points](../../specs/02-application/spec.md#3-canonical-entry-points); [User stories](user-stories.md) covers each |
 | Claims | Comma-separated values (CSV), and electronic data interchange (EDI) files: 837P, outpatient 837I, and 835 remittances |
@@ -40,7 +40,7 @@ Estimates of what Original Medicare Part B pays, from Centers for Medicare & Med
 
 | Release | Adds | Why in this order |
 | --- | --- | --- |
-| R1 | The whole platform, with equipment, ambulance and drugs | Needs no Current Procedural Terminology (CPT) license to prove everything end to end |
+| R1 | The whole platform, with DMEPOS, ambulance and drugs | Needs no Current Procedural Terminology (CPT) license to prove everything end to end |
 | R2 | Physician, anesthesia and laboratory; coding edits and reductions; the first contractor schedule | Needs licensed content |
 | R3 | Surgical centers, hospital outpatient, 837I | The hardest rules, built on R2's |
 | R4 | 835 reconciliation | Most useful once the others exist |

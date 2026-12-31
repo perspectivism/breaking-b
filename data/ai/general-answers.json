@@ -128,7 +128,7 @@
       "question": "How do Medicare fee schedules work?",
       "sentences": [
         {
-          "text": "A fee schedule lists the most Medicare pays for each service or item. There is one for physicians, one for ambulances, one for laboratory tests, and one for equipment and supplies.",
+          "text": "A fee schedule lists the most Medicare pays for each service or item. There is one for physicians, one for ambulances, one for laboratory tests, and one for DMEPOS (durable medical equipment, prosthetics, orthotics and supplies).",
           "sources": ["cms-fee-schedules"]
         },
         {

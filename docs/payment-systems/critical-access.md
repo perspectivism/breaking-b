@@ -68,7 +68,7 @@ These have no published price, so no estimate: the line says that Medicare pays 
 
 ## Equipment, braces and supplies
 
-Prosthetics, orthotics and equipment on type of bill 85x are "subject to fee schedule" (S7), so they are priced from the [equipment fee schedule](dmepos.md), not at cost. The claim goes to an A/B MAC, so the hospital unit limits apply. Equipment that is not implanted (hospital outpatient status indicator Y) is billed to a DME MAC, whoever supplies it, and keeps the DME supplier limits ([which table](coding-edits.md#how-breaking-b-applies-them)).
+Prosthetics, orthotics and equipment on type of bill 85x are "subject to fee schedule" (S7), so they are priced from the [DMEPOS fee schedule](dmepos.md), not at cost. The claim goes to an A/B MAC, so the hospital unit limits apply. Equipment that is not implanted (hospital outpatient status indicator Y) is billed to a DME MAC, whoever supplies it, and keeps the DME supplier limits ([which table](coding-edits.md#how-breaking-b-applies-them)).
 
 ## How Breaking B prices it
 

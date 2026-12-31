@@ -1,6 +1,6 @@
 dataset: dmepos
 version: 6
-title: Durable medical equipment, prosthetics, orthotics and supplies fee schedule
+title: DMEPOS fee schedule
 landingPages:
   - https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule
 releasePage: "dmepos-fee-schedule(-items)?/[^/]+$"

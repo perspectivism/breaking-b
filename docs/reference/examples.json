@@ -7885,7 +7885,7 @@
           },
           {
             "dataset": "dmepos",
-            "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
+            "title": "DMEPOS fee schedule",
             "version": 6,
             "origin": "built_in",
             "approvedBy": null,
@@ -8407,7 +8407,7 @@
           },
           {
             "dataset": "dmepos",
-            "title": "Durable medical equipment, prosthetics, orthotics and supplies fee schedule",
+            "title": "DMEPOS fee schedule",
             "version": 6,
             "origin": "built_in",
             "approvedBy": null,
@@ -9883,7 +9883,7 @@
         "label": "Breaking B\u0027s answer",
         "answer": [
           {
-            "text": "A fee schedule lists the most Medicare pays for each service or item. There is one for physicians, one for ambulances, one for laboratory tests, and one for equipment and supplies.",
+            "text": "A fee schedule lists the most Medicare pays for each service or item. There is one for physicians, one for ambulances, one for laboratory tests, and one for DMEPOS (durable medical equipment, prosthetics, orthotics and supplies).",
             "kind": "fact",
             "citations": [
               "cms-fee-schedules"

@@ -708,12 +708,7 @@ describe('The estimated total of a claim (WS-09)', () => {
         .map((c) => [c.name, c.from, c.total && spanText(c.total.allowed), ...c.lines])
         .sort((a, b) => String(a[3]).localeCompare(String(b[3]))),
     ).toEqual([
-      [
-        'Equipment supplier’s claim',
-        'Priced from the equipment and supplies (DMEPOS) fee schedule.',
-        '$20.00',
-        '1',
-      ],
+      ['DMEPOS supplier’s claim', 'Priced from the DMEPOS fee schedule.', '$20.00', '1'],
       ['Laboratory’s claim', 'Priced from the clinical laboratory fee schedule.', '$7.00', '2'],
       ['Ambulance supplier’s claim', 'Priced from the ambulance fee schedule.', '$300.00', '3'],
       ['Surgery center’s claim', '', '$500.00', '4'],
@@ -723,7 +718,7 @@ describe('The estimated total of a claim (WS-09)', () => {
     const two = claims(lines.slice(0, 2), totals.slice(0, 2));
     expect(two).toHaveLength(2);
     expect(claimsText(two)).toBe(
-      'The equipment supplier and the laboratory each bill Medicare for their own part and are paid separately, so these totals are not added together.',
+      'The DMEPOS supplier and the laboratory each bill Medicare for their own part and are paid separately, so these totals are not added together.',
     );
   });
 

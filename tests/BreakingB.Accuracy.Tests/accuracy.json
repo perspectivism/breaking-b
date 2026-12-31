@@ -82,7 +82,7 @@
     },
     {
       "id": "dmepos",
-      "title": "Medical equipment and supplies",
+      "title": "Durable medical equipment, prosthetics, orthotics and supplies (DMEPOS)",
       "document": "payment-systems/dmepos.md",
       "release": "DME26-D",
       "dateOfService": "2026-11-15",

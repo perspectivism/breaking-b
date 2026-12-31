@@ -66,7 +66,7 @@ export function headerProblem(start: Uint8Array | null): string | null {
 export const modeHints: Readonly<Record<string, string>> = {
   download:
     'Downloads the CPT codes and descriptions in CMS’s own pricing files, such as the physician fee schedule. Needs the AMA license that CMS shows, accepted below.',
-  none: 'Prices HCPCS Level II codes only, such as drugs, supplies, equipment and ambulance services. Needs no license.',
+  none: 'Prices HCPCS Level II codes only, such as drugs, DMEPOS and ambulance services. Needs no license.',
   upload:
     'The same, plus descriptions from a CPT data file you license from the AMA, converted to a simple comma-separated file. Prices still come from CMS files.',
 };

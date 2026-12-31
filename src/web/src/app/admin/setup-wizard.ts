@@ -328,8 +328,8 @@ const followEvery = 3000;
             Some codes in Medicare's files belong to others: CPT codes to the American Medical
             Association, dental codes to the American Dental Association, provider taxonomy codes to
             the National Uniform Claim Committee. Breaking B loads them only under a license you
-            accept. Without any, it prices HCPCS Level II codes, such as drugs, supplies, equipment
-            and ambulance services.
+            accept. Without any, it prices HCPCS Level II codes, such as drugs, DMEPOS and ambulance
+            services.
           </p>
           @if (licenses(); as list) {
             <app-license-checklist [licenses]="list" [(chosen)]="chosen" [level]="3" />

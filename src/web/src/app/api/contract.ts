@@ -9392,7 +9392,7 @@ export interface components {
     LocationResponse: {
       /** @description For ambulances: urban, rural or super_rural. */
       area: null | string;
-      /** @description The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most equipment and supplies are billed to another, a DME MAC. */
+      /** @description The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most DMEPOS items are billed to another, a DME MAC. */
       contractor: null | string;
       /** @description The company that is that contractor, from CMS's list of them; null for a number the list does not explain. */
       contractorName: null | string;

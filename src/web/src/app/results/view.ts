@@ -172,7 +172,7 @@ const systemNames: Readonly<Record<string, string>> = {
   anesthesia: 'Anesthesia',
   asc: 'Ambulatory surgical center',
   'clinical-lab': 'Clinical laboratory tests',
-  dmepos: 'Equipment and supplies',
+  dmepos: 'DMEPOS',
   opps: 'Hospital outpatient department',
   'part-b-drugs': 'Part B drugs',
   'physician-fee-schedule': 'Physician fee schedule',
@@ -1269,7 +1269,7 @@ function partName(estimate: Estimate): string {
 const supplierLists: Readonly<Record<string, string>> = {
   ambulance: 'the ambulance fee schedule',
   'clinical-lab': 'the clinical laboratory fee schedule',
-  dmepos: 'the equipment and supplies (DMEPOS) fee schedule',
+  dmepos: 'the DMEPOS fee schedule',
   'part-b-drugs': 'the Part B drug prices',
   'vaccine-administration': 'the vaccine administration rates',
 };
@@ -1300,7 +1300,7 @@ export function claimsText(of: readonly Claim[]): string {
 const priceLists: Readonly<Record<string, string>> = {
   ambulance: 'the ambulance fee schedule',
   'clinical-lab': 'the laboratory fee schedule',
-  dmepos: 'the equipment and supplies fee schedule',
+  dmepos: 'the DMEPOS fee schedule',
   'part-b-drugs': 'the Part B drug prices',
   'physician-fee-schedule': 'the physician fee schedule',
   'vaccine-administration': 'the vaccine administration rates',

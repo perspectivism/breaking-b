@@ -2851,7 +2851,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await page.GetByLabel("Line 1 charge").FillAsync("80");
         await page.WaitForTimeoutAsync(600);
         Assert.Equal(before, prices());
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Equipment and supplies" })).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "DMEPOS" })).ToHaveCountAsync(0);
 
         await page.Locator("#price").ClickAsync();
         await Expect(page.Locator("app-line-result").First).ToContainTextAsync("$200.00");

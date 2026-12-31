@@ -25,5 +25,5 @@ Option 1. The fees are updated once a year ([42 Code of Federal Regulations (CFR
 
 ## Related
 
-- [Equipment and supplies](../payment-systems/dmepos.md#parenteral-and-enteral-nutrition)
+- [DMEPOS](../payment-systems/dmepos.md#parenteral-and-enteral-nutrition)
 - [Decision 0076: A place of service for critical access hospitals](0076-critical-access-hospitals.md)

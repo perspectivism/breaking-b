@@ -419,7 +419,7 @@
       "system": "common",
       "name": "Modifiers that say Medicare does not cover the line",
       "status": "partial",
-      "limits": "GZ, GY and GX deny a line in every payment system, TQ an ambulance line, and EY a line under the equipment, supplies and nutrition fee schedule: Medicare pays nothing. With GY and GX the patient owes the charge; with GZ and TQ nobody does; for EY, CMS's instructions do not say. With GZ beside one of the others, GZ decides. GL is read on equipment, where the item billed is the one Medicare covers, and on nothing else. GA keeps the amount, said to be for the case that Medicare covers the line. AI, CR, FS, GC, GE, GK, GV, GW, KX, Q5 and Q6 change no amount. Whether what the modifier says is true is not checked.",
+      "limits": "GZ, GY and GX deny a line in every payment system, TQ an ambulance line, and EY a line under the DMEPOS or nutrition fee schedule: Medicare pays nothing. With GY and GX the patient owes the charge; with GZ and TQ nobody does; for EY, CMS's instructions do not say. With GZ beside one of the others, GZ decides. GL is read on equipment, where the item billed is the one Medicare covers, and on nothing else. GA keeps the amount, said to be for the case that Medicare covers the line. AI, CR, FS, GC, GE, GK, GV, GW, KX, Q5 and Q6 change no amount. Whether what the modifier says is true is not checked.",
       "evidence": "unverified",
       "sources": [
         {

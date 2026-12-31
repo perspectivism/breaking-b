@@ -12888,7 +12888,7 @@
               "null",
               "string"
             ],
-            "description": "The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most equipment and supplies are billed to another, a DME MAC."
+            "description": "The Part B number of the A/B MAC, the Medicare contractor for Part A and Part B claims; its number for Part A claims is another. Most DMEPOS items are billed to another, a DME MAC."
           },
           "contractorName": {
             "type": [

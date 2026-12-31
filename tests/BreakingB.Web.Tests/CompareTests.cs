@@ -62,10 +62,10 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         await page.GetByLabel("To, up to ten years later").FillAsync("2027-03-31");
         await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
 
-        var chart = page.GetByRole(AriaRole.Img, new() { Name = "Allowed amount, Equipment and supplies" });
+        var chart = page.GetByRole(AriaRole.Img, new() { Name = "Allowed amount, DMEPOS" });
         await Expect(chart).ToHaveAttributeAsync(
             "aria-label",
-            "Allowed amount, Equipment and supplies. 2026-01-01 to 2026-06-30: $100.00; 2026-07-01 to 2026-12-31: $110.00; 2027-01-01 to 2027-03-31: no estimate.");
+            "Allowed amount, DMEPOS. 2026-01-01 to 2026-06-30: $100.00; 2026-07-01 to 2026-12-31: $110.00; 2027-01-01 to 2027-03-31: no estimate.");
         await Expect(page.Locator("app-step-chart line.step")).ToHaveCountAsync(2);
         await Expect(page.Locator("app-step-chart rect.gap")).ToHaveCountAsync(1);
         await Expect(page.GetByText("No comparable estimate")).ToBeVisibleAsync();
