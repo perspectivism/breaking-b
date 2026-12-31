@@ -46,6 +46,11 @@ svg {
   color: var(--color-critical);
 }
 
+// Why something is critical, in a sentence: the icon carries the color, and the words stay easy to read.
+:host(.reason) span {
+  color: var(--color-text);
+}
+
 :host(.muted) {
   color: var(--color-muted);
 }

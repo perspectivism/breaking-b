@@ -766,6 +766,50 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         }
     }
 
+    // A claim priced while Breaking B starts waits for it, with a ring that turns, so it does not look stuck.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "WS-07")]
+    public async Task A_claim_priced_while_Breaking_B_starts_shows_that_it_waits(int width)
+    {
+        var page = await OpenAsync(width);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await AddLineAsync(page);
+        await FillLineAsync(page, 1, Cane, "NU");
+        var starting = true;
+        await page.RouteAsync("**/api/v1/price", route => starting
+            ? route.FulfillAsync(new()
+            {
+                Status = 503,
+                ContentType = "application/problem+json",
+                Headers = new Dictionary<string, string> { ["Retry-After"] = "1" },
+                Body = """{"type":"/problems/unavailable","reason":"starting","detail":"Breaking B is still starting. Try again in a moment."}""",
+            })
+            : route.ContinueAsync());
+        var panel = page.Locator("app-price-panel");
+        await page.Locator("#price").ClickAsync();
+        await Expect(panel.GetByText("Breaking B is starting…")).ToBeVisibleAsync();
+        await Expect(panel.Locator(".spinner")).ToBeVisibleAsync();
+        var (words, cancel) = ((await panel.GetByText("Breaking B is starting…").BoundingBoxAsync())!, (await panel.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).BoundingBoxAsync())!);
+        Assert.True(words.X + words.Width <= cancel.X, $"The words run into Cancel at {width} px.");
+        Assert.True(words.Height < 30, $"The words wrap at {width} px.");
+        Assert.False(await page.OverflowsAsync(), await page.PastTheEdgeAsync());
+        if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+        {
+            foreach (var scheme in new[] { ColorScheme.Dark, ColorScheme.Light })
+            {
+                await page.EmulateMediaAsync(new() { ColorScheme = scheme });
+                await page.WaitForTimeoutAsync(500);
+                await panel.ScreenshotAsync(new() { Path = Path.Combine(folder, $"starting-{width}-{scheme}.png") });
+            }
+        }
+
+        starting = false;
+        await Expect(page.Locator("app-line-result").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+        await Expect(panel.Locator(".spinner")).ToHaveCountAsync(0);
+    }
+
     // Rates that could not be read are asked for again only while the worksheet is on screen, and when it comes back (WS-08, API-03).
     [Fact]
     [Trait("Req", "WS-08")]
@@ -3291,6 +3335,8 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(rate).ToContainTextAsync("Denied");
         await Expect(rate).Not.ToContainTextAsync("$");
         await Expect(page.Locator(".line").First).ToContainTextAsync("Medicare denies every unit");
+        await Expect(page.Locator(".line .denial")).ToContainTextAsync("Medically unlikely edit: 50 units");
+        await Expect(page.Locator(".line").First.GetByText("Medicare denies every unit")).ToHaveCountAsync(1);
         if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
         {
             await page.Locator(".line").First.ScreenshotAsync(new() { Path = Path.Combine(folder, $"denied-{width}.png") });

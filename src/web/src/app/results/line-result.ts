@@ -53,7 +53,11 @@ import { sourceText } from '../shared/source-text';
       }
       @if (denial()) {
         <!-- With its fee schedule amount below, a denied line would read as one Medicare pays. -->
-        <p class="denial">Medicare pays nothing for this line. {{ denial() }}</p>
+        <p class="denial">
+          <app-status kind="critical" class="reason"
+            >Medicare pays nothing for this line. {{ denial() }}</app-status
+          >
+        </p>
       }
       @if (l.coverage; as c) {
         <!-- Just above the amounts, so a not-covered code is seen with them (CODE-06, DSN-06). -->

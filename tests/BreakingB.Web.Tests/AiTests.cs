@@ -40,7 +40,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         await Expect(page.GetByText("Web IQ", new() { Exact = false }).First).ToBeVisibleAsync();
         // It is ticked with AI, and comes back as it was left when AI is unticked and ticked again.
         await Expect(web).ToBeCheckedAsync();
-        await Expect(page.GetByText("Breaking B shows each lookup of a code or rate and asks before sending it. Two are sent at once: a question in Ask about this price that nothing here answers, and a code in Explain in plain language that only a shortened description is loaded for. Microsoft charges for each search.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Breaking B shows each lookup of a code or rate and asks before sending it. Two are sent at once: a question in Ask about this price that nothing here answers, and a code in Explain … in plain language that only a shortened description is loaded for. Microsoft charges for each search.")).ToBeVisibleAsync();
         await web.UncheckAsync();
         await page.GetByLabel("AI features on", new() { Exact = false }).UncheckAsync();
         await page.GetByLabel("AI features on", new() { Exact = false }).CheckAsync();
@@ -374,14 +374,14 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         // AI off: no button.
         var page = await WorksheetAsync("E0100");
         await Expect(page.Locator(".line .description")).ToHaveTextAsync("Synthetic cane, any material");
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Explain in plain language" })).ToHaveCountAsync(0);
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "in plain language" })).ToHaveCountAsync(0);
 
         await web.AiAsync(true);
         try
         {
             web.Foundry.Answer(new { text = "A synthetic walking cane made of any material." });
             page = await WorksheetAsync("E0100", 320);
-            await page.GetByRole(AriaRole.Button, new() { Name = "Explain in plain language" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Explain E0100 in plain language" }).ClickAsync();
 
             // Labeled, beside the description it explains, which stays as it was with its source named.
             var explanation = page.GetByRole(AriaRole.Region, new() { Name = "AI explanation of E0100" });
@@ -422,7 +422,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
                 Body = """{"cached":false,"code":"E0100","label":"AI explanation","text":"A synthetic walking cane made of any material.","original":"Synthetic cane","originalPublisher":"CMS","originalType":"short","promptVersion":"test","source":{"kind":"dataset","dataset":"hcpcs","file":"synthetic.txt"},"pages":"""
                     + (read ? """[{"title":"CMS, Canes","url":"https://www.cms.gov/synthetic/canes","retrievedAt":"2026-05-01T12:00:00Z"},{"title":"medical.example.com, Walking aids","url":"https://medical.example.com/canes","retrievedAt":"2026-05-01T12:00:00Z"}]}""" : "[]}"),
             }));
-            await page.GetByRole(AriaRole.Button, new() { Name = "Explain in plain language" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Explain E0100 in plain language" }).ClickAsync();
             var explanation = page.GetByRole(AriaRole.Region, new() { Name = "AI explanation of E0100" });
             const string Unverified = "No source page could be read, so this explanation is not verified.";
             if (read)
@@ -489,6 +489,39 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
     }
 
     // An explanation takes seconds: a ring turns beside the words until it is there, and nothing on the page moves.
+    // The reason sat under the link, so the link read as explaining the edit.
+    [Theory]
+    [InlineData(320, false)]
+    [InlineData(375, true)]
+    [InlineData(768, false)]
+    [InlineData(1280, true)]
+    [Trait("Req", "AI-14")]
+    [Trait("Req", "WS-08")]
+    public async Task Why_a_line_is_denied_comes_before_the_link_that_explains_its_code(int width, bool dark)
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await WorksheetAsync("E0100", width);
+            await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
+            await page.GetByLabel("ZIP code").FillAsync(TestWorld.Zip);
+            await page.GetByLabel("Line 1 modifiers").FillAsync("NU");
+            await page.GetByLabel("Line 1 units").FillAsync("50");
+            var reason = page.Locator(".line .denial");
+            await Expect(reason).ToContainTextAsync("Medically unlikely edit: 50 units");
+            var link = page.GetByRole(AriaRole.Button, new() { Name = "Explain E0100 in plain language" });
+            var above = (await reason.BoundingBoxAsync())!;
+            Assert.True((await link.BoundingBoxAsync())!.Y >= above.Y + above.Height);
+            Assert.False(await page.OverflowsAsync());
+            await page.WaitForTimeoutAsync(500);
+            await page.LookAsync($"reason-{width}");
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
     [Theory]
     [InlineData(320, false)]
     [InlineData(1280, true)]
@@ -520,7 +553,8 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
             var before = (await line.BoundingBoxAsync())!;
             await button.ClickAsync();
-            await Expect(button).ToHaveTextAsync("Explaining…");
+            await Expect(button.GetByText("Explaining…")).ToBeVisibleAsync();
+            await Expect(button.GetByText("in plain language")).ToBeHiddenAsync();
             await Expect(button.Locator(".spinner")).ToBeVisibleAsync();
             Assert.Equal(before.Height, (await line.BoundingBoxAsync())!.Height);
             await page.WaitForTimeoutAsync(500);
@@ -557,7 +591,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             web.Foundry.Searched([Medical]).Answer(new { text = "A walking frame that folds flat, for someone who needs support on both sides.", pages = FirstPage });
             var page = await WorksheetAsync("E0135", width);
             await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
-            await page.GetByRole(AriaRole.Button, new() { Name = "Explain in plain language" }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Explain E0135 in plain language" }).ClickAsync();
 
             var explanation = page.GetByRole(AriaRole.Region, new() { Name = "AI explanation of E0135" });
             await Expect(explanation).ToContainTextAsync("folds flat");

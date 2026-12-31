@@ -204,9 +204,13 @@ export const todoText = (todo: readonly string[]): string => named(todo).join(' 
           <span class="busy" [class.idle]="!store.inFlight()">
             <span role="status">
               @if (store.inFlight()) {
-                <span class="delayed">{{
-                  patience.starting() ? 'Breaking B is starting…' : 'Pricing…'
-                }}</span>
+                <span class="delayed">
+                  @if (patience.starting()) {
+                    <!-- The one wait here that can be long: a ring that turns shows that it goes on. -->
+                    <span class="spinner" aria-hidden="true"></span>
+                  }
+                  <span>{{ patience.starting() ? 'Breaking B is starting…' : 'Pricing…' }}</span>
+                </span>
               }
             </span>
             <button type="button" class="link" (click)="canceled.emit()">Cancel</button>

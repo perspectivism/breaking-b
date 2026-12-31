@@ -429,6 +429,88 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Contains("why it has no price", Responses.Last(), StringComparison.Ordinal);
     }
 
+    // Found with a real model: it said the amounts stay the same and asked for no price. The words name the change.
+    [Theory]
+    [InlineData("What would the claim pay without the modifier on line 2?")]
+    [InlineData("What does line 2 pay without the NU modifier?")]
+    [InlineData("How much would line 2 pay without modifier NU?")]
+    [Trait("Req", "AI-01")]
+    public async Task A_change_the_model_does_not_ask_for_is_priced_from_the_words(string question)
+    {
+        Foundry.Answer(NoAnswer(price: true));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync(question, CaneOn("1"), CaneOn("2")));
+        Assert.Contains(said, s => s.StartsWith("Line 2, with the change: no price. Enter modifier", StringComparison.Ordinal));
+        Assert.Equal(2, Responses.Count());
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task Units_the_model_does_not_price_are_read_from_the_words()
+    {
+        Foundry.Answer(NoAnswer(price: true));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync("What would line 2 pay with 3 units?", CaneOn("1"), CaneOn("2")));
+        Assert.StartsWith("Line 2: Medicare allows $100.00 as entered and $300.00 with the change", said[0], StringComparison.Ordinal);
+    }
+
+    // Two lines have the modifier: the model is asked which, and without an answer no amount passes for the changed claim's.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_change_with_no_line_is_asked_for_once_more_and_never_guessed()
+    {
+        Foundry.Answer(NoAnswer(price: true));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Assert.Single(Texts(await SaysAsync("What would the claim pay without the modifier?", CaneOn("1"), CaneOn("2"))));
+        Assert.StartsWith("Breaking B could not tell which line to change.", said, StringComparison.Ordinal);
+        Assert.Contains("nothing you are given says what the claim comes to with it", Responses.Last(), StringComparison.Ordinal);
+
+        Foundry.Answer(NoAnswer(price: true));
+        Foundry.Answer(Again("1", modifiers: NewEquipment));
+        Foundry.Answer(NoAnswer(price: true));
+        Assert.StartsWith("Line 1, with the change: Medicare allows $100.00", Texts(await SaysAsync("What would it pay as a new item instead, with a modifier?", CaneOn("1", modifier: null)))[0], StringComparison.Ordinal);
+    }
+
+    // Units the line already has are no change, and cost no second request.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task Units_as_entered_are_no_change()
+    {
+        Foundry.Answer(NoAnswer(price: true));
+        await SaysAsync("What does Medicare pay for line 1 with 2 units?", CaneOn("1", units: 2), CaneOn("2"));
+        Assert.Single(Responses);
+    }
+
+    // The same model opened with "all 12 lines use the physician fee schedule". The rest of what it says stands.
+    [Theory]
+    [InlineData("All 2 lines are priced from the physician fee schedule.", false)]
+    [InlineData("Line 1 is paid under the clinical laboratory fee schedule.", false)]
+    [InlineData("Line 1 is paid under the DMEPOS fee schedule.", true)]
+    [InlineData("Line 1 is not paid under the physician fee schedule.", true)]
+    [Trait("Req", "AI-01")]
+    public async Task A_line_is_put_under_no_fee_schedule_it_is_not_priced_from(string sentence, bool kept)
+    {
+        Foundry.Answer(new { asksForPrice = false, asksForRule = false, answer = new[] { Sentence(sentence + " Line 1 is allowed $100.00.", "fact", "R1", "S1") }, noSource = false, priceAgain = (object?)null });
+        var said = string.Join(' ', Texts(await SaysAsync("Which fee schedule is used here?", CaneOn("1"), CaneOn("2"))));
+        Assert.Equal(kept, said.Contains(sentence, StringComparison.Ordinal));
+        Assert.Contains("Line 1 is allowed $100.00.", said, StringComparison.Ordinal);
+    }
+
+    // "The procedure" names nothing to a search engine.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_search_names_the_service_the_question_points_at()
+    {
+        const string Official = "https://www.cms.gov/synthetic/replacement";
+        await WebLookupAsync(true);
+        _api.Web.Page(Official, "Synthetic: a cane is replaced once every five years.");
+        Foundry.Answer(NoAnswer(price: false, rule: true));
+        Foundry.Searched([Official]);
+        Foundry.Answer(NoAnswer(price: false, rule: true));
+        await SaysAsync("How often can the procedure be billed in a year?", CaneOn("1"));
+        Assert.Contains(Responses, r => r.Contains("The service is E0100: Synthetic cane", StringComparison.Ordinal) && r.Contains("web_search", StringComparison.Ordinal));
+    }
+
     // Two units as both sides are 150 percent of one side only where Medicare's amount is for one side (bilateral indicator 1);
     // under indicator 2 it is for both.
     [Theory]
@@ -1210,7 +1292,7 @@ public sealed class QuestionTests : IAsyncLifetime
     }
 
     // "How often is this covered?" finds nothing on the web: the service and its code are named, and nothing else is. A
-    // wording with a code nobody named is not used.
+    // wording with a code nobody named is not used: the question goes as typed, with the claim's service after it.
     [Theory]
     [InlineData("How often does Medicare cover a standard cane, E0100?", true)]
     [InlineData("How often does Medicare cover a walker, E0149?", false)]
@@ -1225,7 +1307,7 @@ public sealed class QuestionTests : IAsyncLifetime
 
         var answer = await (await _client.Post(Path, new { question = Question, request = new { lines = new[] { CaneLine } } })).JsonAsync();
 
-        Assert.Equal(used ? standalone : Question, answer.GetProperty("searchedFor").GetString());
+        Assert.Equal(used ? standalone : Question + " The service is E0100: Synthetic cane, any material", answer.GetProperty("searchedFor").GetString());
         Assert.Contains(used ? standalone : Question, Responses.Last(), StringComparison.Ordinal);
         Assert.DoesNotContain(Zip, Responses.Last(), StringComparison.Ordinal);
     }

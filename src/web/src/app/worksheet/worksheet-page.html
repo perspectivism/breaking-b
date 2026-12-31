@@ -618,6 +618,12 @@
               </div>
               <div class="details">
                 <div>
+                  <!-- Why it is denied comes first, and apart from the links about the code. -->
+                  @if (rate?.kind === "none" && rate?.denied && rate.text) {
+                    <p class="denial" [class.before]="rate?.asking">
+                      <app-status kind="critical" class="reason">{{ rate.text }}</app-status>
+                    </p>
+                  }
                   @if (item(line); as item) {
                     @if (account.aiOn()) {
                       <app-explain
@@ -671,7 +677,11 @@
                   @if (inputs(line.key)?.unavailable; as reason) {
                     <app-status kind="muted">{{ reason.text }}</app-status>
                   } @else if (
-                    rate?.kind === "none" && !wanting && rate.text && !said(line.key, rate.text)
+                    rate?.kind === "none" &&
+                    !rate.denied &&
+                    !wanting &&
+                    rate.text &&
+                    !said(line.key, rate.text)
                   ) {
                     <app-status [kind]="rate.why?.mark === 'caution' ? 'caution' : 'muted'">{{
                       rate.text

@@ -192,6 +192,17 @@ p {
   .link {
     color: var(--color-on-panel);
   }
+
+  .delayed {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .spinner {
+    // The page's own colors for the ring would not show on the panel.
+    --color-line: transparent;
+    --color-accent: var(--color-on-panel);
+  }
 }
 
 .idle {

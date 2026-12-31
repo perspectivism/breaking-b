@@ -12,7 +12,7 @@ const publishers: Readonly<Record<string, string>> = {
 };
 
 /**
- * **Explain in plain language** beside a code's description (AI-14): Foundry's explanation, labeled **AI
+ * **Explain … in plain language** beside a code's description (AI-14): Foundry's explanation, labeled **AI
  * explanation**, shown beside the description it explains and who published it (EXP-09); the file and row go to
  * **About this code** through `explained`. It never replaces the description.
  */
@@ -54,10 +54,10 @@ const publishers: Readonly<Record<string, string>> = {
         [attr.aria-disabled]="slow() || null"
         (click)="explain()"
       >
+        <span class="ask">Explain {{ code() }} in plain language</span>
         @if (slow()) {
-          <span class="spinner" aria-hidden="true"></span>
+          <span class="wait"><span class="spinner" aria-hidden="true"></span>Explaining…</span>
         }
-        <span>{{ slow() ? 'Explaining…' : 'Explain in plain language' }}</span>
       </button>
     }
     @if (problem()) {
