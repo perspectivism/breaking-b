@@ -61,6 +61,16 @@ public sealed class MigratorTests
         await Migrator.MigrateAsync(database.ConnectionString, [One, Three], TimeSpan.FromSeconds(5), Cancel);
     }
 
+    // A script that converts a large table may take longer than any query should.
+    [Fact]
+    public async Task A_script_may_take_longer_than_a_query()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var impatient = new NpgsqlConnectionStringBuilder(database.ConnectionString) { CommandTimeout = 1 }.ConnectionString;
+        await Migrator.MigrateAsync(impatient, [new SqlScript("0001_slow.sql", "SELECT pg_sleep(2)")], Wait, Cancel);
+        Assert.Equal(1, await CountAppliedAsync(database));
+    }
+
     [Fact]
     public async Task Waiting_for_the_lock_is_limited()
     {
@@ -105,6 +115,53 @@ public sealed class MigratorTests
         // Migration 0059: findings kept before it were checked against words anywhere on the page, so none is kept.
         await Migrator.MigrateAsync(database.ConnectionString, scripts, Wait, Cancel);
         Assert.Equal(0, await after.ExecuteScalarAsync<int>("SELECT count(*)::int FROM search.lookup_finding"));
+    }
+
+    // Migration 0085: edits stored a release at a time are stored once, and every release reads as it did (ADR 0086).
+    [Fact]
+    [Trait("Req", "DB-03")]
+    public async Task Coding_edits_loaded_before_are_kept_once_and_read_as_before()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        var scripts = Migrator.EmbeddedScripts.ToList();
+        var before = scripts.FindIndex(s => s.Name.Contains("0085_", StringComparison.Ordinal));
+        await Migrator.MigrateAsync(database.ConnectionString, scripts[..before], Wait, Cancel);
+        const string rows =
+            """
+            SELECT concat_ws('|', r.name, e.service_dates, e.column_one, e.column_two, e.effective, e.deletion, e.modifier_indicator, e.rationale, e.not_applicable)
+            FROM ref.edit_ptp e JOIN release.release r ON r.id = e.release_id ORDER BY 1
+            """;
+        await using var connection = await database.Source.OpenConnectionAsync(Cancel);
+
+        // Synthetic: three quarters of one part, a quarter of another, loaded newest first. Edit 1 is in all three quarters,
+        // 2 left after the first, 3 came with the last, 4 is missing from the middle one, and 5 got an end date.
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title) VALUES ('ncci-ptp-practitioner', 'Synthetic');
+            INSERT INTO release.terms (source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license) VALUES ('x', '2026-12-08', 'x', true, true, true, true, false);
+            INSERT INTO release.release (dataset_id, name, part_of, year, landing_url, link, published_at)
+              SELECT 'ncci-ptp-practitioner', concat('Edits v', q, ' part ', p), concat('Edits v', q), 2026, 'x', concat('x', q, p), now() - q * interval '1 day'
+              FROM (VALUES (1, 1), (2, 1), (3, 1), (3, 2)) v(q, p);
+            INSERT INTO release.artifact (release_id, file_name, landing_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+              SELECT r.id, 'x', 'x', repeat('0', 64), 1, 'import', t.id, now() FROM release.release r, release.terms t;
+            INSERT INTO ref.edit_ptp (release_id, service_dates, column_one, column_two, effective, deletion, modifier_indicator, rationale, not_applicable, artifact_id, source_member, source_row)
+              SELECT r.id, daterange(('2026-01-01'::date + v.q * interval '3 months')::date, ('2026-04-01'::date + v.q * interval '3 months')::date), 'G000' || v.edit, 'J0001', '2026-01-01',
+                CASE WHEN v.edit = 5 AND v.q = 3 THEN '2026-09-30'::date END, '1', 'Synthetic', CASE WHEN v.edit = 5 AND v.q = 3 THEN '{}'::text[] ELSE '{deletion}' END, a.id, r.name, v.q * 10 + v.edit
+              FROM (VALUES (1, 1, 1), (2, 1, 1), (3, 1, 1), (1, 1, 2), (3, 1, 3), (1, 1, 4), (3, 1, 4), (1, 1, 5), (2, 1, 5), (3, 1, 5), (3, 2, 1)) v(q, p, edit)
+                JOIN release.release r ON r.name = concat('Edits v', v.q, ' part ', v.p) JOIN release.artifact a ON a.release_id = r.id;
+            """);
+        var read = (await connection.QueryAsync<string>(rows)).ToList();
+        Assert.Equal(11, read.Count);
+
+        await Migrator.MigrateAsync(database.ConnectionString, scripts, Wait, Cancel);
+        Assert.Equal(read, await connection.QueryAsync<string>(rows));
+        Assert.Equal(
+            ["part 1|G0001|1-|11", "part 1|G0002|1-2|12", "part 1|G0003|3-|33", "part 1|G0004|1-2|14", "part 1|G0004|3-|34", "part 1|G0005|1-3|15", "part 1|G0005|3-|35", "part 2|G0001|1-|31"],
+            await connection.QueryAsync<string>(
+                """
+                SELECT concat(s.part, '|', p.column_one, '|', p.listed_from, '-', p.listed_until, '|', p.source_row)
+                FROM ref.edit_ptp_pair p JOIN ref.edit_ptp_series s ON s.id = p.series_id ORDER BY 1
+                """));
     }
 
     // Migration 0052: a file published before it is taken to have had its Level I rows loaded when its release holds a

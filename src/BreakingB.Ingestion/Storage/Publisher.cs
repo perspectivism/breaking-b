@@ -49,7 +49,7 @@ internal static class Publisher
             transaction);
         foreach (var (table, file) in files)
         {
-            await table.PublishAsync(transaction);
+            await table.PublishAsync(transaction, artifact.Id, file.Member, dates);
             await connection.ExecuteAsync(
                 """
                 INSERT INTO release.source_field (artifact_id, table_name, member, field, published_name, position, length)

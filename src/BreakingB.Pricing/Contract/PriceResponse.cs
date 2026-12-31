@@ -351,7 +351,7 @@ public sealed record SourceBody
     [Description("For file: the dates of service the release is effective for, around the one priced.")]
     public DateRangeBody? Effective { get; init; }
 
-    [Description("For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.")]
+    [Description("For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.")]
     public string? Method { get; init; }
 
     public Uri? Url { get; init; }

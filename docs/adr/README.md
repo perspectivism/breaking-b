@@ -91,6 +91,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0083: Questions answered from amounts and rules, not from what happens to be near](0083-questions-answered-from-amounts-and-rules.md) | Accepted | AI-01, AI-04, AI-07, RES-03 |
 | [0084: The AI cost estimate uses Microsoft's prices for the models in use](0084-what-ai-costs.md) | Accepted | OBS-03, AI-10, AI-11 |
 | [0085: The search box lists matches by words at once, then close matches](0085-search-in-two-steps.md) | Accepted | SRCH-02, SRCH-03, SRCH-05, AI-02 |
+| [0086: Each coding edit pair is stored once, with the lists that have it](0086-coding-edit-pairs-stored-once.md) | Accepted | DB-03, DB-04, DB-05, ENG-08, EXP-03, ING-13, ING-19, CPT-06 |
 
 ## Related
 

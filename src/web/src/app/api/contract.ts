@@ -10396,7 +10396,7 @@ export interface components {
       /** @description file, input, step, policy, rule or supplied. */
       kind: string;
       line?: null | string;
-      /** @description For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount. */
+      /** @description For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since. */
       method?: null | string;
       /** @description For policy and rule: the parameter or rule. */
       name?: null | string;

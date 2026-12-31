@@ -83,6 +83,26 @@ public sealed class CodingEditTests
         Assert.Empty(estimate.Amounts[AmountKind.Allowed].BeforeEdits);
     }
 
+    // An edit an earlier quarter listed already is cited from that quarter's file, and the source says so (EXP-03, ADR 0086).
+    [Fact]
+    [Trait("Req", "EXP-03")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void An_edit_unchanged_since_an_earlier_quarter_says_which_file_its_row_is_from()
+    {
+        var rows = new PairTable.Builder();
+        rows.Add(A, B, rows.Terms(new PairTerms(On("2025-01-01"), null, '1', "Synthetic rationale", 1, null)), 7);
+        var file = new SourceFile(Guid.Empty, "edit_ptp", "earlier.txt");
+        var table = new PairTable(new Dictionary<int, (SourceFile, string)> { [1] = (file, "Synthetic earlier list"), [2] = (new SourceFile(Guid.Empty, "edit_ptp", "later.txt"), "Synthetic later list") }, rows);
+
+        RowSource Source(int list) => (RowSource)Assert.Single(Assert.Single(
+            Price(Request(Line("1", A), Line("2", B)), Edits(new PairEdits(table, list, false)), Rates).Requested.Estimate("2").Checks, c => c.Rule == "common.ptp-edits").Findings).Source!;
+
+        Assert.Equal((new FileRow(file, 7), null), (Source(1).Row, Source(1).Method));
+        Assert.Equal(
+            (new FileRow(file, 7), "The row is from Synthetic earlier list, the first file loaded with this pair. This release lists it unchanged."),
+            (Source(2).Row, Source(2).Method));
+    }
+
     // Transmittal 2259: XE, XP, XS and XU bypass an edit from the column one code too, for dates of service from July 1,
     // 2019; until then they had to be on the column two code. Chapter 23, 20.9.1, part 1.A, says the same of an anatomic
     // modifier, and what the same one on both codes does, from June 3, 2025. Before, a modifier whose effect is not settled

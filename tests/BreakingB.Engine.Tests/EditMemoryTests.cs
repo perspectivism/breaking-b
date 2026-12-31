@@ -32,7 +32,7 @@ public sealed class EditMemoryTests
         var held = GC.GetTotalMemory(forceFullCollection: true) - before;
 
         TestContext.Current.TestOutputHelper?.WriteLine($"{count} PTP edits for {setting} hold {held / 1_048_576.0:0.0} MiB.");
-        Assert.Equal(count, edits.Count);
+        Assert.Equal(count, edits.Table.Count);
         Assert.InRange(held, 1, 40L * 1_048_576);
         Assert.NotNull(edits.Find(codes[5], codes[5], new DateOnly(2027, 1, 15)));
         GC.KeepAlive(edits);

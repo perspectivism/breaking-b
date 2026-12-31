@@ -269,7 +269,10 @@ internal static class CodingEdits
 
             var (release, edit) = found;
 
-            var source = dataset.Source(release, edit.Row, "column_two", line.Day);
+            var source = dataset.Source(release, edit.Row, "column_two", line.Day) with
+            {
+                Method = edit.FirstListedIn is { } first ? $"The row is from {first}, the first file loaded with this pair. This release lists it unchanged." : null,
+            };
             (string, string)[] details = [("one", edit.ColumnOne), ("oneLine", other.Line.Id), ("two", edit.ColumnTwo), ("release", release.Name)];
             Reason reason;
             if (edit.Modifier == '0')

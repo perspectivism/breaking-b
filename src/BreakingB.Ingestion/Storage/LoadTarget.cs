@@ -107,7 +107,7 @@ public sealed class LoadTarget
             new("deletion", ColumnKind.Date, Key: true, Optional: true),
             new("modifier_indicator", ColumnKind.Text, Key: true),
             new("rationale", ColumnKind.Text, Key: true),
-        ]),
+        ], isListedOnce: true),
         new("hcpcs_code",
         [
             new("code", ColumnKind.Code, Key: true),
@@ -460,9 +460,10 @@ public sealed class LoadTarget
         ]),
     }.ToDictionary(t => t.Table);
 
-    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns, Reference? reference = null, bool isShortList = false, bool onlyChecked = false, bool isCarried = false)
+    private LoadTarget(string table, IReadOnlyList<TargetColumn> columns, Reference? reference = null, bool isShortList = false, bool onlyChecked = false, bool isCarried = false, bool isListedOnce = false)
     {
         IsCarried = isCarried;
+        IsListedOnce = isListedOnce;
         IsOnlyChecked = onlyChecked;
         IsShortList = isShortList;
         Table = table;
@@ -481,6 +482,12 @@ public sealed class LoadTarget
 
     /// <summary>Whether a release without the file prices with the rows of the newest one before it that year (PS-DME).</summary>
     public bool IsCarried { get; }
+
+    /// <summary>
+    /// Whether the table is a view that shows each release its rows, which are stored once for every release that has them
+    /// (ADR 0086): <see cref="PairLists"/> writes and deletes them.
+    /// </summary>
+    public bool IsListedOnce { get; }
 
     /// <summary>
     /// Whether only a check reads it, never a price. Any other table's file, unless its rows are carried through the year,

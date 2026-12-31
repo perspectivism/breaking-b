@@ -8761,7 +8761,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `name` | string |  | For policy and rule: the parameter or rule. |
 | `title` | string |  | For file: the dataset's name. For policy: the source document's title. |
 | `effective` | [DateRangeBody](#daterangebody) |  | For file: the dates of service the release is effective for, around the one priced. |
-| `method` | string |  | For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount. |
+| `method` | string |  | For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since. |
 | `url` | string (uri) |  |  |
 | `retrieved` | string (date) |  |  |
 

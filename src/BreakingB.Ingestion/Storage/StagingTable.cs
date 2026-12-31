@@ -41,6 +41,7 @@ internal sealed class StagingTable
         await connection.ExecuteAsync($"""
             DROP TABLE IF EXISTS {table.Name};
             CREATE UNLOGGED TABLE {table.Name} (LIKE ref.{target.Table} INCLUDING CONSTRAINTS INCLUDING GENERATED);
+            {(target.IsListedOnce ? PairLists.ConstraintsSql(table.Name) : "")}
             """);
         return table;
     }
@@ -113,8 +114,9 @@ internal sealed class StagingTable
     }
 
     /// <summary>Moves the rows into the reference table, in the caller's transaction.</summary>
-    public Task PublishAsync(NpgsqlTransaction transaction) =>
-        _connection.ExecuteAsync(
+    public Task PublishAsync(NpgsqlTransaction transaction, Guid artifact, string member, DateSpan dates) => Target.IsListedOnce
+        ? PairLists.PublishAsync(_connection, transaction, Name, _release, artifact, member, dates)
+        : _connection.ExecuteAsync(
             $"INSERT INTO ref.{Target.Table} ({Columns}) SELECT {Columns} FROM {Name}; DROP TABLE {Name}", transaction: transaction, commandTimeout: 0);
 
     /// <summary>Without the dataset's lock the table stays: another process may be filling it by now.</summary>

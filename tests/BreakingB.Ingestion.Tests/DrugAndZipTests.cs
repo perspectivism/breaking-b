@@ -639,8 +639,12 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         {
             await _bench.ExecuteAsync(
                 """
-                INSERT INTO ref.edit_ptp (release_id, service_dates, column_one, column_two, effective, modifier_indicator, rationale, not_applicable, artifact_id, source_member, source_row)
-                VALUES (@release, '[2026-10-01,2027-01-01)', @one, @two, '2026-10-01', @indicator, 'r', '{}', @artifact, 'm', @row)
+                INSERT INTO ref.edit_ptp_series (dataset_id, part) VALUES ('part-b-drugs', '') ON CONFLICT DO NOTHING;
+                INSERT INTO ref.edit_ptp_list (release_id, series_id, number, service_dates, artifact_id, source_member)
+                  SELECT @release, id, 1, '[2026-10-01,2027-01-01)', @artifact, 'm' FROM ref.edit_ptp_series ON CONFLICT DO NOTHING;
+                INSERT INTO ref.edit_ptp_terms (effective, modifier_indicator, rationale, not_applicable) VALUES ('2026-10-01', @indicator, 'r', '{}') ON CONFLICT DO NOTHING;
+                INSERT INTO ref.edit_ptp_pair (series_id, terms_id, listed_from, source_row, column_one, column_two)
+                  SELECT s.id, t.id, 1, @row, @one, @two FROM ref.edit_ptp_series s, ref.edit_ptp_terms t WHERE t.modifier_indicator = @indicator;
                 """,
                 new { release, artifact, one, two, indicator, row });
         }

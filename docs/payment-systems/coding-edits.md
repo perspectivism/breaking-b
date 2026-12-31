@@ -72,7 +72,8 @@ A PTP row has a column one code, a column two code, effective and deletion dates
 - **Denied.** The fee schedule amount stands. The allowed amount, Medicare's payment and the patient's responsibility are $0, with a trace step that cites the edit's row, a label at the top of the estimate, and the charge not compared.
 - **Add-on codes.** A primary code is looked for on the same date. When edits deny every listed primary code on the claim and the add-on code is type 1, it is denied too, and so is an add-on code that depends on it. Otherwise the check gives a finding and no amount changes: without any primary code on the date, CMS says "rarely", not never, and for types 2 and 3 the contractor may accept a code CMS does not list. The estimate's **Attention** and the worksheet line then say that the code is paid only with a primary code.
 - **Findings.** Each check lists what it found: the edit, the lines it concerns, the release and the row ([API reference](../reference/api.md)). A check that ran and found nothing says "No published edit matched the checks performed."
-- **Memory.** The edits are held in memory with the bundle: 21.1 mebibytes (MiB) for the practitioner PTP edits of a quarter and 16.7 for the hospital ones, as measured in [ADR 0036](../adr/0036-coding-edits.md).
+- **Memory.** The edits are held in memory with the bundle: 21.1 mebibytes (MiB) for the practitioner PTP edits of a quarter and 16.7 for the hospital ones, as measured in [ADR 0036](../adr/0036-coding-edits.md). Quarters share the pairs they have in common.
+- **The row cited.** A pair is stored once, and its row is that of the first file loaded with it. When that is another quarter's file, the source names the release it is from ([ADR 0086](../adr/0086-coding-edit-pairs-stored-once.md)).
 
 ## Check completeness
 
@@ -127,6 +128,7 @@ Against the canonical list in [Spec 2 section 3](../../specs/02-application/spec
 ## Related
 
 - [ADR 0036: Coding edits in memory](../adr/0036-coding-edits.md)
+- [ADR 0086: Each coding edit pair is stored once](../adr/0086-coding-edit-pairs-stored-once.md)
 - [Data pipeline](../data-pipeline.md)
 - [Payment systems](README.md)
 - [Pricing engine](../specification/pricing-engine.md)

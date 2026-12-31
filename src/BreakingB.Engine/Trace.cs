@@ -27,7 +27,10 @@ public sealed record RowSource(string Dataset, Guid Release, string ReleaseName,
     /// <summary>The dates of service the release prices around the day priced.</summary>
     public DateRange? Effective { get; init; }
 
-    /// <summary>How CMS sets a published amount, in words, with its source; null when the engine does not say.</summary>
+    /// <summary>
+    /// How CMS sets a published amount, in words, with its source, or why the row is of another release's file; null when
+    /// there is nothing to say.
+    /// </summary>
     public string? Method { get; init; }
 }
 

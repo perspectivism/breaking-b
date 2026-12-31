@@ -55,6 +55,9 @@ erDiagram
   "ops.release_command" ||--o{ "ops.release_import" : command_id
   "ops.release_command" ||--o{ "release.command_outcome" : command_id
   "ops.webhook" ||--o{ "ops.alert_delivery" : webhook_id
+  "ref.edit_ptp_series" ||--o{ "ref.edit_ptp_list" : series_id
+  "ref.edit_ptp_series" ||--o{ "ref.edit_ptp_pair" : series_id
+  "ref.edit_ptp_terms" ||--o{ "ref.edit_ptp_pair" : terms_id
   "release.artifact" ||--o{ "ref.anesthesia_base_units" : artifact_id
   "release.artifact" ||--o{ "ref.anesthesia_conversion" : artifact_id
   "release.artifact" ||--o{ "ref.anesthesia_share" : artifact_id
@@ -68,7 +71,7 @@ erDiagram
   "release.artifact" ||--o{ "ref.drug_not_payable" : artifact_id
   "release.artifact" ||--o{ "ref.edit_add_on" : artifact_id
   "release.artifact" ||--o{ "ref.edit_mue" : artifact_id
-  "release.artifact" ||--o{ "ref.edit_ptp" : artifact_id
+  "release.artifact" ||--o{ "ref.edit_ptp_list" : artifact_id
   "release.artifact" ||--o{ "ref.hcpcs_code" : artifact_id
   "release.artifact" ||--o{ "ref.hcpcs_modifier" : artifact_id
   "release.artifact" ||--o{ "ref.hospital_enrollment" : artifact_id
@@ -110,6 +113,7 @@ erDiagram
   "release.artifact" ||--o{ "release.source_field" : artifact_id
   "release.bundle" ||--o{ "job.job" : bundle_id
   "release.bundle" ||--o{ "release.bundle_release" : bundle_id
+  "release.dataset" ||--o{ "ref.edit_ptp_series" : dataset_id
   "release.dataset" ||--o{ "release.notice" : dataset_id
   "release.dataset" ||--o{ "release.release" : dataset_id
   "release.document" ||--o{ "release.document_version" : document_id
@@ -133,7 +137,7 @@ erDiagram
   "release.release" ||--o{ "ref.drug_not_payable" : release_id
   "release.release" ||--o{ "ref.edit_add_on" : release_id
   "release.release" ||--o{ "ref.edit_mue" : release_id
-  "release.release" ||--o{ "ref.edit_ptp" : release_id
+  "release.release" ||--o{ "ref.edit_ptp_list" : release_id
   "release.release" ||--o{ "ref.hcpcs_code" : release_id
   "release.release" ||--o{ "ref.hcpcs_modifier" : release_id
   "release.release" ||--o{ "ref.hospital_enrollment" : release_id
@@ -193,7 +197,7 @@ erDiagram
 
 <!-- end -->
 
-Each payment system has its own rate table, because their columns differ. Every row of `ref` names its release, file, archive member and row number. `release.source_field` adds the published name and position of each field, once for each file.
+Each payment system has its own rate table, because their columns differ. Every row of `ref` names its release, file, archive member and row number. The procedure-to-procedure coding edits are the exception, since each quarter's table repeats nearly all of the last one: `ref.edit_ptp_pair` has each edit once, with the first list that has it and the first later one that does not, and the view `ref.edit_ptp` shows each release its rows ([ADR 0086](../adr/0086-coding-edit-pairs-stored-once.md)). Its row number is that of the first file loaded with the edit. `release.source_field` adds the published name and position of each field, once for each file.
 
 ## Dates and history
 
@@ -207,7 +211,7 @@ Each payment system has its own rate table, because their columns differ. Every 
 
 1. Copy a file into its own `staging` table, without indexes, using binary `COPY`.
 2. Check it, then build indexes.
-3. In one transaction: move the rows into `ref`, mark the release published, add a bundle and notify listeners on `pricing_bundle`.
+3. In one transaction: move the rows into `ref` (of the coding edits, only what the last list did not have), mark the release published, add a bundle and notify listeners on `pricing_bundle`.
 
 A **bundle** is the set of releases in use at one moment, each with the dates of service it prices (`serves`), so that one release prices each date. The newest bundle is current. Readers stay with one bundle, so they never see half a release. A rollback adds a bundle without the bad release.
 

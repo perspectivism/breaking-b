@@ -37,73 +37,97 @@ public sealed record UnitLimits(FrozenDictionary<string, UnitLimit> Limits, bool
 
 /// <summary>A procedure-to-procedure (PTP) edit in effect: the column two code is denied when reported with the column one code.</summary>
 /// <param name="Modifier">The correct coding modifier indicator: 0 no modifier bypasses it, 1 an NCCI-associated modifier may, 9 not applicable.</param>
-public sealed record PairEdit(string ColumnOne, string ColumnTwo, DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale, FileRow Row);
+/// <param name="FirstListedIn">The earlier release whose file the row is of, when the edit was in that one already; null when it is the one asked.</param>
+public sealed record PairEdit(string ColumnOne, string ColumnTwo, DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale, FileRow Row, string? FirstListedIn);
 
 /// <summary>
-/// One part of a quarter's PTP edits for a setting, held compactly: there are millions. Only the rows in effect on some
-/// date the release prices are loaded.
+/// One part of a quarter's PTP edits for a setting: one list of a <see cref="PairTable"/>, which the lists of the other
+/// quarters share.
 /// </summary>
-public sealed class PairEdits
+/// <param name="list">Which of the table's lists.</param>
+/// <param name="filtered">Whether the release was loaded without its Level I rows (CPT-09).</param>
+public sealed class PairEdits(PairTable table, int list, bool filtered)
 {
-    private readonly FrozenDictionary<string, ushort> _codes;
-    private readonly Terms[] _terms;
-    private readonly uint[] _pairs;
-    private readonly int[] _termsOf;
-    private readonly int[] _rows;
-    private readonly SourceFile _file;
-
+    /// <summary>The edits of one file.</summary>
     /// <param name="rows">Column one, column two, effective, deletion (none: still in effect), indicator, rationale and row number.</param>
     /// <param name="filtered">Whether the release was loaded without its Level I rows (CPT-09).</param>
     public PairEdits(SourceFile file, IEnumerable<(string One, string Two, DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale, int Row)> rows, bool filtered)
-        : this(file, Collect(rows), filtered)
+        : this(OneFile(file, rows), 1, filtered)
     {
     }
 
-    /// <param name="filtered">Whether the release was loaded without its Level I rows (CPT-09).</param>
-    public PairEdits(SourceFile file, Builder rows, bool filtered)
+    public bool Filtered => filtered;
+
+    /// <summary>The table it is a list of.</summary>
+    public PairTable Table => table;
+
+    /// <summary>The edit with column one <paramref name="one"/> and column two <paramref name="two"/> in effect on the day, if any.</summary>
+    public PairEdit? Find(string one, string two, DateOnly day) => table.Find(list, one, two, day);
+
+    private static PairTable OneFile(SourceFile file, IEnumerable<(string One, string Two, DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale, int Row)> rows)
     {
-        _file = file;
-        Filtered = filtered;
+        var builder = new PairTable.Builder();
+        var known = new Dictionary<PairTerms, int>();
+        foreach (var r in rows)
+        {
+            var terms = new PairTerms(r.Effective, r.Deletion, r.Modifier, r.Rationale, 1, null);
+            if (!known.TryGetValue(terms, out var index))
+            {
+                known[terms] = index = builder.Terms(terms);
+            }
+
+            builder.Add(r.One, r.Two, index, r.Row);
+        }
+
+        return new PairTable(new Dictionary<int, (SourceFile, string)> { [1] = (file, string.Empty) }, builder);
+    }
+}
+
+/// <summary>What many PTP edits have in common: CMS changes a table once a quarter, with one of a few rationales.</summary>
+/// <param name="ListedFrom">The first list that has the edit.</param>
+/// <param name="ListedUntil">The first later list that does not; null while the last one loaded has it.</param>
+public sealed record PairTerms(DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale, int ListedFrom, int? ListedUntil);
+
+/// <summary>
+/// The PTP edits of one part of CMS's table in every quarter loaded, held compactly: there are millions, and a quarter's are
+/// nearly all the last one's again, so each is held once with the lists that have it (ADR 0086).
+/// </summary>
+public sealed class PairTable
+{
+    private readonly FrozenDictionary<string, ushort> _codes;
+    private readonly PairTerms[] _terms;
+    private readonly uint[] _pairs;
+    private readonly int[] _termsOf;
+    private readonly int[] _rows;
+    private readonly IReadOnlyDictionary<int, (SourceFile File, string Release)> _lists;
+
+    /// <param name="lists">Each list's file, and its release's name.</param>
+    public PairTable(IReadOnlyDictionary<int, (SourceFile File, string Release)> lists, Builder rows)
+    {
+        _lists = lists;
         (_codes, _terms, _pairs, _termsOf, _rows) = rows.Sorted();
     }
 
-    private static Builder Collect(IEnumerable<(string One, string Two, DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale, int Row)> rows)
-    {
-        var builder = new Builder();
-        foreach (var r in rows)
-        {
-            builder.Add(r.One, r.Two, r.Effective, r.Deletion, r.Modifier, r.Rationale, r.Row);
-        }
-
-        return builder;
-    }
-
-    // What many edits have in common: CMS changes a table once a quarter, with one of a few rationales.
-    internal readonly record struct Terms(DateOnly Effective, DateOnly? Deletion, char Modifier, string Rationale);
-
-    /// <summary>Takes a release's edits one at a time, so its rows are never all held as text.</summary>
+    /// <summary>Takes the edits one at a time, so the rows are never all held as text.</summary>
     public sealed class Builder
     {
         private readonly Dictionary<string, ushort> _codes = [];
-        private readonly Dictionary<Terms, int> _terms = [];
+        private readonly List<PairTerms> _terms = [];
         private readonly List<(uint Pair, int Terms, int Row)> _edits = [];
 
-        public void Add(string one, string two, DateOnly effective, DateOnly? deletion, char modifier, string rationale, int row)
+        /// <summary>Takes what edits have in common, and gives the number to add them with.</summary>
+        public int Terms(PairTerms terms)
         {
-            var terms = new Terms(effective, deletion, modifier, rationale);
-            if (!_terms.TryGetValue(terms, out var index))
-            {
-                _terms[terms] = index = _terms.Count;
-            }
-
-            _edits.Add((Pair(Code(one), Code(two)), index, row));
+            _terms.Add(terms);
+            return _terms.Count - 1;
         }
 
-        internal (FrozenDictionary<string, ushort> Codes, PairEdits.Terms[] Terms, uint[] Pairs, int[] TermsOf, int[] Rows) Sorted()
+        public void Add(string one, string two, int terms, int row) => _edits.Add((Pair(Code(one), Code(two)), terms, row));
+
+        internal (FrozenDictionary<string, ushort> Codes, PairTerms[] Terms, uint[] Pairs, int[] TermsOf, int[] Rows) Sorted()
         {
-            PairEdits.Terms[] terms = [.. _terms.OrderBy(t => t.Value).Select(t => t.Key)];
-            _edits.Sort((a, b) => a.Pair != b.Pair ? a.Pair.CompareTo(b.Pair) : terms[a.Terms].Effective.CompareTo(terms[b.Terms].Effective));
-            return (_codes.ToFrozenDictionary(), terms, [.. _edits.Select(e => e.Pair)], [.. _edits.Select(e => e.Terms)], [.. _edits.Select(e => e.Row)]);
+            _edits.Sort((a, b) => a.Pair != b.Pair ? a.Pair.CompareTo(b.Pair) : _terms[a.Terms].Effective.CompareTo(_terms[b.Terms].Effective));
+            return (_codes.ToFrozenDictionary(), [.. _terms], [.. _edits.Select(e => e.Pair)], [.. _edits.Select(e => e.Terms)], [.. _edits.Select(e => e.Row)]);
         }
 
         // Two codes make one 32-bit key: CMS's tables name about 20,000, and there are fewer than 65,536 numbers.
@@ -118,12 +142,10 @@ public sealed class PairEdits
         }
     }
 
-    public bool Filtered { get; }
-
+    /// <summary>How many edits it holds, for all its lists.</summary>
     public int Count => _pairs.Length;
 
-    /// <summary>The edit with column one <paramref name="one"/> and column two <paramref name="two"/> in effect on the day, if any.</summary>
-    public PairEdit? Find(string one, string two, DateOnly day)
+    internal PairEdit? Find(int list, string one, string two, DateOnly day)
     {
         if (!_codes.TryGetValue(one, out var a) || !_codes.TryGetValue(two, out var b))
         {
@@ -145,9 +167,10 @@ public sealed class PairEdits
         for (; i < _pairs.Length && _pairs[i] == pair; i++)
         {
             var terms = _terms[_termsOf[i]];
-            if (terms.Effective <= day && (terms.Deletion is not { } end || day < end))
+            if (terms.Effective <= day && (terms.Deletion is not { } end || day < end) && terms.ListedFrom <= list && (terms.ListedUntil is not { } until || list < until))
             {
-                return new PairEdit(one, two, terms.Effective, terms.Deletion, terms.Modifier, terms.Rationale, new FileRow(_file, _rows[i]));
+                var (file, release) = _lists[terms.ListedFrom];
+                return new PairEdit(one, two, terms.Effective, terms.Deletion, terms.Modifier, terms.Rationale, new FileRow(file, _rows[i]), terms.ListedFrom == list ? null : release);
             }
         }
 

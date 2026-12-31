@@ -895,28 +895,68 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK (((units >= (0)::numeric) AND (units = trunc(units))))`
 - `CHECK ((indicator = ANY (ARRAY['1'::text, '2'::text, '3'::text])))`
 
-### ref.edit_ptp
+### ref.edit_ptp_list
 
 | Column | Type | Required | Default |
 | --- | --- | --- | --- |
 | `release_id` | uuid | yes |  |
+| `series_id` | smallint | yes |  |
+| `number` | integer | yes |  |
 | `service_dates` | daterange | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+
+- `PRIMARY KEY (release_id)`
+- `UNIQUE (series_id, number)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `FOREIGN KEY (series_id) REFERENCES ref.edit_ptp_series(id)`
+- `CHECK ((number > 0))`
+
+### ref.edit_ptp_pair
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `series_id` | smallint | yes |  |
+| `terms_id` | integer | yes |  |
+| `listed_from` | integer | yes |  |
+| `listed_until` | integer |  |  |
+| `source_row` | integer | yes |  |
 | `column_one` | text | yes |  |
 | `column_two` | text | yes |  |
+
+- `UNIQUE NULLS NOT DISTINCT (series_id, column_one, column_two, terms_id, listed_until)`
+- `FOREIGN KEY (series_id) REFERENCES ref.edit_ptp_series(id)`
+- `FOREIGN KEY (terms_id) REFERENCES ref.edit_ptp_terms(id)`
+- `CHECK ((listed_until > listed_from))`
+
+### ref.edit_ptp_series
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | smallint | yes | identity |
+| `dataset_id` | text | yes |  |
+| `part` | text | yes |  |
+
+- `PRIMARY KEY (id)`
+- `UNIQUE (dataset_id, part)`
+- `FOREIGN KEY (dataset_id) REFERENCES release.dataset(id)`
+
+### ref.edit_ptp_terms
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `id` | integer | yes | identity |
 | `effective` | date | yes |  |
 | `deletion` | date |  |  |
 | `modifier_indicator` | text | yes |  |
 | `rationale` | text | yes |  |
 | `not_applicable` | text[] | yes |  |
-| `artifact_id` | uuid | yes |  |
-| `source_member` | text | yes |  |
-| `source_row` | integer | yes |  |
 
-- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
-- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `PRIMARY KEY (id)`
+- `UNIQUE NULLS NOT DISTINCT (effective, deletion, modifier_indicator, rationale, not_applicable)`
 - `CHECK ((deletion >= effective))`
 - `CHECK ((modifier_indicator = ANY (ARRAY['0'::text, '1'::text, '9'::text])))`
-- `INDEX btree (release_id, column_one, column_two)`
 
 ### ref.hcpcs_code
 

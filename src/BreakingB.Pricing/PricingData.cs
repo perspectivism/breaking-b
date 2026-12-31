@@ -180,57 +180,101 @@ public static class PricingData
             await FilteredAsync(connection, release));
     }
 
-    // The PTP edits held by a bundle in use, by release: there are millions, and most releases are in every bundle, so the
-    // next bundle and those kept for replay share them. A release's rows change only when its Level I rows are loaded or
-    // removed (CPT-06), which the state says.
-    private static readonly ConcurrentDictionary<Guid, (string State, WeakReference<PairEdits> Edits)> HeldPairs = new();
+    // The PTP edits held by a bundle in use, by their state: there are millions, so the releases of a series, the next bundle
+    // and those kept for replay share them. A series' rows change only when a list is added to it or its licensed rows are
+    // removed (CPT-06, CPT-11), which the state says.
+    private static readonly ConcurrentDictionary<string, HeldPairTable> HeldPairs = new(StringComparer.Ordinal);
 
-    // Only the edits in effect on some date the release is for: a row deleted on its effective date never is.
-    private static async Task<PairEdits> ReadPairEditsAsync(NpgsqlConnection connection, Guid release)
+    // The releases of a series are read side by side at a start: the first reads for all, and the others wait for it.
+    private sealed class HeldPairTable
     {
-        var state = await PairStateAsync(connection, release);
-        if (HeldPairs.TryGetValue(release, out var held) && held.State == state && held.Edits.TryGetTarget(out var same))
-        {
-            return same;
-        }
+        public SemaphoreSlim Turn { get; } = new(1);
 
-        var files = new SourceFiles("edit_ptp");
-        SourceFile? file = null;
-        var rows = new PairEdits.Builder();
-        await foreach (var r in connection.QueryUnbufferedAsync<(string One, string Two, DateOnly Effective, DateOnly? Deletion, string Modifier, string Rationale, Guid Artifact, string Member, int Number)>(
-            """
-            SELECT column_one, column_two, effective, deletion, modifier_indicator, rationale, artifact_id, source_member, source_row
-            FROM ref.edit_ptp
-            WHERE release_id = @release AND effective < upper(service_dates) AND (deletion IS NULL OR deletion > greatest(effective, lower(service_dates)))
-            """,
-            new { release }))
-        {
-            file ??= files.Row(r.Artifact, r.Member, r.Number).File;
-            rows.Add(r.One, r.Two, r.Effective, r.Deletion, r.Modifier[0], r.Rationale, r.Number);
-        }
-
-        var edits = new PairEdits(file ?? new SourceFile(Guid.Empty, "edit_ptp", string.Empty), rows, await FilteredAsync(connection, release));
-        if (await PairStateAsync(connection, release) == state)
-        {
-            HeldPairs[release] = (state, new WeakReference<PairEdits>(edits));
-        }
-
-        foreach (var gone in HeldPairs.Where(h => !h.Value.Edits.TryGetTarget(out _)))
-        {
-            HeldPairs.TryRemove(gone);
-        }
-
-        return edits;
+        public WeakReference<PairTable>? Table { get; set; }
     }
 
-    // What decides the rows of a release: the copy of its files, whose Level I rows are loaded or not, and its dates.
-    private static Task<string> PairStateAsync(NpgsqlConnection connection, Guid release) =>
-        connection.QuerySingleAsync<string>(
-            $"""
-            SELECT concat_ws('|', r.service_dates, (SELECT string_agg(concat_ws(' ', a.id, {LevelOneLeftOut}), ',' ORDER BY a.id) FROM release.artifact a WHERE a.release_id = r.id))
-            FROM release.release r WHERE r.id = @release
+    private static async Task<PairEdits> ReadPairEditsAsync(NpgsqlConnection connection, Guid release)
+    {
+        var filtered = await FilteredAsync(connection, release);
+        var list = await connection.QuerySingleOrDefaultAsync<(short Series, int Number)?>(
+            "SELECT series_id, number FROM ref.edit_ptp_list WHERE release_id = @release", new { release });
+        if (list is not { } listed)
+        {
+            return new PairEdits(new SourceFile(Guid.Empty, "edit_ptp", string.Empty), [], filtered);
+        }
+
+        var state = await PairStateAsync(connection, listed.Series);
+        var held = HeldPairs.GetOrAdd(state, _ => new HeldPairTable());
+        await held.Turn.WaitAsync();
+        try
+        {
+            if (held.Table is null || !held.Table.TryGetTarget(out var table))
+            {
+                table = await ReadPairTableAsync(connection, listed.Series);
+                held.Table = await PairStateAsync(connection, listed.Series) == state ? new WeakReference<PairTable>(table) : null;
+            }
+
+            return new PairEdits(table, listed.Number, filtered);
+        }
+        finally
+        {
+            held.Turn.Release();
+            foreach (var gone in HeldPairs.Where(h => h.Value.Table is { } table && !table.TryGetTarget(out _)))
+            {
+                HeldPairs.TryRemove(gone);
+            }
+        }
+    }
+
+    // Only the edits in effect on some date a list that has them is for: a row deleted on its effective date never is.
+    private static async Task<PairTable> ReadPairTableAsync(NpgsqlConnection connection, short series)
+    {
+        var files = new SourceFiles("edit_ptp");
+        var lists = (await connection.QueryAsync<(int Number, Guid Artifact, string Member, string Release)>(
+            "SELECT l.number, l.artifact_id, l.source_member, r.name FROM ref.edit_ptp_list l JOIN release.release r ON r.id = l.release_id WHERE l.series_id = @series",
+            new { series })).ToDictionary(l => l.Number, l => (files.Row(l.Artifact, l.Member, 0).File, l.Release));
+        var terms = (await connection.QueryAsync<(int Id, DateOnly Effective, DateOnly? Deletion, string Modifier, string Rationale)>(
+            "SELECT id, effective, deletion, modifier_indicator, rationale FROM ref.edit_ptp_terms")).ToDictionary(t => t.Id);
+        var rows = new PairTable.Builder();
+        var known = new Dictionary<(int Terms, int From, int? Until), int>();
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT p.column_one, p.column_two, p.terms_id, p.listed_from, p.listed_until, p.source_row
+            FROM ref.edit_ptp_pair p JOIN ref.edit_ptp_terms t ON t.id = p.terms_id
+            WHERE p.series_id = $1 AND EXISTS (SELECT FROM ref.edit_ptp_list l
+              WHERE l.series_id = p.series_id AND l.number >= p.listed_from AND (p.listed_until IS NULL OR l.number < p.listed_until)
+                AND t.effective < upper(l.service_dates) AND (t.deletion IS NULL OR t.deletion > greatest(t.effective, lower(l.service_dates))))
             """,
-            new { release });
+            connection);
+        command.Parameters.AddWithValue(series);
+        command.CommandTimeout = 0;
+
+        // Read by hand: a mapper would make an object of every number of millions of rows.
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var key = (reader.GetInt32(2), reader.GetInt32(3), reader.IsDBNull(4) ? (int?)null : reader.GetInt32(4));
+            if (!known.TryGetValue(key, out var index))
+            {
+                var shared = terms[key.Item1];
+                known[key] = index = rows.Terms(new PairTerms(shared.Effective, shared.Deletion, shared.Modifier[0], shared.Rationale, key.Item2, key.Item3));
+            }
+
+            rows.Add(reader.GetString(0), reader.GetString(1), index, reader.GetInt32(5));
+        }
+
+        return new PairTable(lists, rows);
+    }
+
+    // What decides the rows of a series: its lists, and the copy of each one's file, whose Level I and dental rows are loaded or not.
+    private static async Task<string> PairStateAsync(NpgsqlConnection connection, short series) =>
+        (await connection.ExecuteScalarAsync<string>(
+            $"""
+            SELECT string_agg(concat_ws('|', l.release_id, l.number, l.service_dates,
+              (SELECT string_agg(concat_ws(' ', a.id, {LevelOneLeftOut}, a.dental_published), ',' ORDER BY a.id) FROM release.artifact a WHERE a.release_id = l.release_id)), ';' ORDER BY l.number)
+            FROM ref.edit_ptp_list l WHERE l.series_id = @series
+            """,
+            new { series }))!;
 
     private static async Task<AscCodePairs> ReadAscCodePairsAsync(NpgsqlConnection connection, Guid release)
     {

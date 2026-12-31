@@ -521,7 +521,7 @@
                                       ]
                                     },
                                     "method": {
-                                      "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                      "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                                       "type": [
                                         "string",
                                         "null"
@@ -663,7 +663,7 @@
                                       "$ref": "#/properties/lines/items/properties/estimates/items/properties/trace/items/properties/inputs/items/properties/source/properties/effective"
                                     },
                                     "method": {
-                                      "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                      "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                                       "type": [
                                         "string",
                                         "null"
@@ -1552,7 +1552,7 @@
                               ]
                             },
                             "method": {
-                              "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                              "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                               "type": [
                                 "string",
                                 "null"
@@ -1764,7 +1764,7 @@
                         "$ref": "#/properties/lines/items/properties/required/items/properties/indicator/properties/source/properties/effective"
                       },
                       "method": {
-                        "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                        "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                         "type": [
                           "string",
                           "null"
@@ -1932,7 +1932,7 @@
                           "$ref": "#/properties/lines/items/properties/required/items/properties/indicator/properties/source/properties/effective"
                         },
                         "method": {
-                          "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                          "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                           "type": [
                             "string",
                             "null"
@@ -3010,7 +3010,7 @@
                             ]
                           },
                           "method": {
-                            "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                            "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                             "type": [
                               "string",
                               "null"
@@ -3147,7 +3147,7 @@
                         "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                       },
                       "method": {
-                        "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                        "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                         "type": [
                           "string",
                           "null"
@@ -3741,7 +3741,7 @@
                                     "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                                   },
                                   "method": {
-                                    "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                    "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                                     "type": [
                                       "string",
                                       "null"
@@ -3980,7 +3980,7 @@
                                           "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                                         },
                                         "method": {
-                                          "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                          "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                                           "type": [
                                             "string",
                                             "null"
@@ -4122,7 +4122,7 @@
                                           "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                                         },
                                         "method": {
-                                          "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                          "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                                           "type": [
                                             "string",
                                             "null"
@@ -4354,7 +4354,7 @@
                                           "$ref": "#/properties/estimate/properties/lines/items/properties/coverage/properties/source/properties/effective"
                                         },
                                         "method": {
-                                          "description": "For file: how CMS sets the published amount, in words, with its source. Breaking B prices from the published amount.",
+                                          "description": "For file: how CMS sets the published amount, in words, with its source; Breaking B prices from the published amount. For a coding edit, which earlier release the row is from, when it is unchanged since.",
                                           "type": [
                                             "string",
                                             "null"

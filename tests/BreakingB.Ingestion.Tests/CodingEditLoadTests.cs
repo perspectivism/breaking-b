@@ -106,10 +106,10 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
 
         // The next snapshot holds the same edits, not a second copy, until the release's rows change (ENG-08).
         var again = (await SnapshotAsync(PricingData.ReadAsync)).PractitionerPairs.AllOn(day);
-        Assert.All(parts.Zip(again), p => Assert.Same(p.First.Data, p.Second.Data));
+        Assert.All(parts.Zip(again), p => Assert.Same(p.First.Data.Table, p.Second.Data.Table));
         await _bench.ExecuteAsync("UPDATE release.artifact SET level_one_published = NOT level_one_published, filtered_sha256 = repeat('a', 64)");
         var changed = (await SnapshotAsync(PricingData.ReadAsync)).PractitionerPairs.AllOn(day);
-        Assert.All(parts.Zip(changed), p => Assert.NotSame(p.First.Data, p.Second.Data));
+        Assert.All(parts.Zip(changed), p => Assert.NotSame(p.First.Data.Table, p.Second.Data.Table));
         await _bench.ExecuteAsync("UPDATE release.artifact SET level_one_published = NOT level_one_published, filtered_sha256 = NULL");
 
         // The next table: until its second part is published, the whole before it keeps pricing. Its first part matches
@@ -131,6 +131,67 @@ public sealed class CodingEditLoadTests : IAsyncDisposable
                 "Practitioner PTP Edits v331r0 part 2|{[2027-04-01,2027-07-01)}",
             ],
             await _bench.ListAsync<string>("SELECT name || '|' || serves::text FROM release.active_releases() ORDER BY name"));
+    }
+
+    // An edit is stored once, with the lists that have it: the next quarter writes only what CMS added or ended, an edit it
+    // lists again later starts anew, and taking a quarter out of use writes nothing (ADR 0086).
+    [Fact]
+    [Trait("Req", "DB-03")]
+    [Trait("Req", "ENG-08")]
+    [Trait("Req", "ING-19")]
+    public async Task An_edit_is_stored_once_for_every_quarter_that_lists_it()
+    {
+        var levelOne = CodingEditSourceTests.PtpRow(Files.LevelOneShape, "J2001", "", "20260101", "*", "1");
+        var added = CodingEditSourceTests.PtpRow("G0011", "J2001", "", "20270401", "*", "1");
+        await TwoVersionsAsync([.. PartOne()[1..], added, levelOne], PartTwo());
+
+        // Synthetic third quarter, with the edit the second one ended.
+        Parts("v332r0", "July 1, 2027");
+        Part("v332r0", 1, "The terms.", PartOne());
+        Part("v332r0", 2, "The terms.", PartTwo());
+        await _bench!.CheckAsync();
+        Assert.Equal(
+            ["1-2|1|G0001", "1-|9|G0002", "2-3|2|" + Files.LevelOneShape, "3-|1|G0001"],
+            await _bench.ListAsync<string>(
+                """
+                SELECT concat(listed_from, '-', listed_until, '|', count(*), '|', min(column_one)) FROM ref.edit_ptp_pair
+                WHERE column_two = 'J2001' GROUP BY listed_from, listed_until ORDER BY listed_from, listed_until
+                """));
+        Assert.Equal(30, await _bench.QueryAsync<long>("SELECT count(*) FROM ref.edit_ptp_pair WHERE column_two = 'G0471' AND listed_from = 1 AND listed_until IS NULL"));
+
+        // Each release has its own rows still, and no edit can be stored twice.
+        Assert.Equal(
+            ["v330r0 part 1|10|G0001", "v330r0 part 2|30|J0001", "v331r0 part 1|11|" + Files.LevelOneShape, "v331r0 part 2|30|J0001", "v332r0 part 1|10|G0001", "v332r0 part 2|30|J0001"],
+            await _bench.ListAsync<string>(
+                "SELECT concat(right(r.name, 13), '|', count(*), '|', min(e.column_one)) FROM ref.edit_ptp e JOIN release.release r ON r.id = e.release_id GROUP BY r.name ORDER BY r.name"));
+        var twice = await Assert.ThrowsAsync<PostgresException>(() => _bench.ExecuteAsync(
+            "INSERT INTO ref.edit_ptp_pair (series_id, terms_id, listed_from, source_row, column_one, column_two) SELECT series_id, terms_id, 3, 99, column_one, column_two FROM ref.edit_ptp_pair WHERE column_one = 'G0002'"));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, twice.SqlState);
+
+        // Held once in memory; a row is that of the first file that has the edit, which the second quarter's says.
+        var snapshot = await SnapshotAsync(PricingData.ReadAsync);
+        var (january, april) = (new DateOnly(2027, 2, 1), new DateOnly(2027, 5, 1));
+        var (first, second) = (snapshot.PractitionerPairs.AllOn(january).Single(p => p.Name.EndsWith('1')).Data, snapshot.PractitionerPairs.AllOn(april).Single(p => p.Name.EndsWith('1')).Data);
+        Assert.Same(first.Table, second.Table);
+        var (then, now) = (first.Find("G0002", "J2001", january)!, second.Find("G0002", "J2001", april)!);
+        Assert.Equal((then.Row, null, "Practitioner PTP Edits v330r0 part 1"), (now.Row, then.FirstListedIn, now.FirstListedIn));
+        Assert.Equal("ccipra-v330r0-f1.TXT", now.Row.File.Member);
+        Assert.NotNull(first.Find("G0001", "J2001", january));
+        Assert.Null(second.Find("G0001", "J2001", april));
+        Assert.Null(first.Find("G0011", "J2001", april));
+        Assert.Equal((null, "ccipra-v331r0-f1.TXT"), (second.Find("G0011", "J2001", april)!.FirstListedIn, second.Find("G0011", "J2001", april)!.Row.File.Member));
+
+        // Out of use and back out of memory, with every stored row as it was, down to the transaction that wrote it.
+        const string stored = "SELECT md5(string_agg(concat(p, p.xmin), ',' ORDER BY p.ctid)) FROM ref.edit_ptp_pair p";
+        var before = await _bench.QueryAsync<string>(stored);
+        Assert.Equal("Done.", await _bench.CommandAsync("roll_back", "Practitioner PTP Edits v331r0 part 1"));
+        Assert.Equal(before, await _bench.QueryAsync<string>(stored));
+
+        // A withdrawn license takes its rows from every quarter at once (CPT-12).
+        await _bench.ExecuteAsync(
+            "UPDATE ops.license_acceptance SET withdrawn_at = now(); INSERT INTO ops.cpt_removal (requested_by, scope, dataset) VALUES ('admin', 'contractor', 'ncci-ptp-practitioner')");
+        Assert.True(await _bench.Ingestor.RemoveCptContentAsync(TestContext.Current.CancellationToken));
+        Assert.Equal((0L, 42L), await _bench.QueryAsync<(long, long)>("SELECT count(*) FILTER (WHERE column_one ~ '^[0-9]'), count(*) FROM ref.edit_ptp_pair"));
     }
 
     // CMS splits its pairs by their first code, so a part cut short at an end is seen by the part that comes last, whichever it

@@ -46,6 +46,8 @@ public static class Migrator
             var builder = DeployChanges.To.PostgresqlDatabase(new DbUp.Postgresql.PostgresqlConnectionManager(source))
                 .WithScripts(script)
                 .WithVariablesDisabled()
+                // No limit: converting a large table takes longer than the 30 seconds a query gets, and more on a slow disk.
+                .WithExecutionTimeout(TimeSpan.Zero)
                 .LogToNowhere();
             builder = script.Name.EndsWith(NoTransactionSuffix, StringComparison.Ordinal)
                 ? builder.WithoutTransaction()

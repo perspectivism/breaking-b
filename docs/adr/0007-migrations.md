@@ -36,6 +36,7 @@ The lock must be polled. Waiting inside `pg_advisory_lock` while the other runne
 - A published script is never edited; a fix is a new script.
 - Expand, then contract: a release only adds, and removes a thing once no supported version uses it. The previous version therefore runs on the newer schema.
 - A statement that cannot run in a transaction, such as a concurrent index build, gets its own script, safe to run again. `migrate` runs these as a separate DbUp pass without a transaction, in order with the rest.
+- A statement may take as long as it needs, up to the Job's own deadline: converting a large table takes longer than a query may (2026-12-31).
 - The wait for the lock is limited; a runner that cannot get the lock fails, and the Job retries.
 
 **Recovery**

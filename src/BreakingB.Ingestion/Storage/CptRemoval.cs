@@ -30,7 +30,7 @@ internal static class CptRemoval
         var rows = 0;
         foreach (var (table, column, _) in LoadTarget.CodeColumns)
         {
-            rows += await connection.ExecuteAsync($"DELETE FROM ref.{Quote(table)} WHERE {Quote(column)} ~ '^[0-9]'", transaction: transaction);
+            rows += await connection.ExecuteAsync($"DELETE FROM {Stored(table)} WHERE {Quote(column)} ~ '^[0-9]'", transaction: transaction);
         }
 
         // AI explanations rewrite the AMA's descriptions, so they go with them.
@@ -97,7 +97,7 @@ internal static class CptRemoval
         var rows = await connection.ExecuteAsync("DELETE FROM ref.dental_description", transaction: transaction);
         foreach (var (table, column, _) in LoadTarget.CodeColumns.Where(c => c.Kind == ColumnKind.Code && c.Table != "dental_description"))
         {
-            rows += await connection.ExecuteAsync($"DELETE FROM ref.{Quote(table)} WHERE {Quote(column)} ~ '^D[0-9]{{4}}$'", transaction: transaction);
+            rows += await connection.ExecuteAsync($"DELETE FROM {Stored(table)} WHERE {Quote(column)} ~ '^D[0-9]{{4}}$'", transaction: transaction);
         }
 
         // AI explanations rewrite the ADA's descriptions, so they go with them.
@@ -168,7 +168,7 @@ internal static class CptRemoval
                 foreach (var table in tables)
                 {
                     all += await connection.ExecuteAsync(
-                        $"DELETE FROM ref.{Quote(table)} WHERE release_id IN (SELECT id FROM release.release WHERE dataset_id = @dataset)", new { dataset }, transaction);
+                        $"DELETE FROM {Stored(table)} WHERE {OfDataset(table)}", new { dataset }, transaction);
                 }
 
                 await connection.ExecuteAsync(
@@ -197,7 +197,7 @@ internal static class CptRemoval
             foreach (var (table, column, _) in LoadTarget.CodeColumns)
             {
                 rows += await connection.ExecuteAsync(
-                    $"DELETE FROM ref.{Quote(table)} WHERE {Quote(column)} ~ '^[0-9]' AND release_id IN (SELECT id FROM release.release WHERE dataset_id = @dataset)",
+                    $"DELETE FROM {Stored(table)} WHERE {Quote(column)} ~ '^[0-9]' AND {OfDataset(table)}",
                     new { dataset },
                     transaction);
             }
@@ -291,6 +291,12 @@ internal static class CptRemoval
             "INSERT INTO release.cpt_removal_outcome (removal_id, detail) SELECT unnest(@pending), @detail",
             new { pending = pending.ToArray(), detail },
             transaction);
+
+    // Where a table's rows are, and which are of @dataset.
+    private static string Stored(string table) => LoadTarget.Find(table).IsListedOnce ? PairLists.Table : $"ref.{Quote(table)}";
+
+    private static string OfDataset(string table) =>
+        LoadTarget.Find(table).IsListedOnce ? PairLists.OfDataset : "release_id IN (SELECT id FROM release.release WHERE dataset_id = @dataset)";
 
     private static string Quote(string identifier) => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 }

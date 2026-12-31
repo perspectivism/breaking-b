@@ -25,8 +25,8 @@ Price a service, an encounter or a whole claim file uploaded as comma-separated 
     <th>Mobile</th>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with the estimated total and who pays it, a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay." width="558"></td>
-    <td><img src="docs/screenshots/results-phone-top.png" alt="The top of the same estimate at phone width in one column, with the estimated total, the deductible note, the allowed amount, who pays in each deductible case and the Attention note." width="177"></td>
+    <td><img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with the estimated total and who pays it, a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay." width="560"></td>
+    <td><img src="docs/screenshots/results-phone-top.png" alt="The top of the same estimate at phone width in one column, with the estimated total, the deductible note, the allowed amount, who pays in each deductible case and the Attention note." width="175"></td>
   </tr>
 </table>
 
