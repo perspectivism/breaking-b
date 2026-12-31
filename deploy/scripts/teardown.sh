@@ -103,7 +103,7 @@ out() { jq -c --arg k "$1" '.[$k].value // empty' <<<"$OUTPUTS"; }
 # for the app's name and Grafana's: HOSTS holds the names in the zone, one a
 # line, as "HOST RECORD".
 ZONE_ID=$(jq -r '.dnsZoneResourceId.value // empty' <<<"$PARAMS")
-ZONE=${ZONE_ID##*/}
+ZONE=$(lower "${ZONE_ID##*/}")
 HOSTS=""
 if [[ -n $ZONE_ID ]]; then
   ZONE_SUB=$(sed -E 's#^/subscriptions/([^/]+)/.*#\1#' <<<"$ZONE_ID")
@@ -274,7 +274,7 @@ if [[ -n $HOSTS ]]; then
   RECORD_IPS=$(record_ips) || bb_die "Could not read the A records in the DNS zone $ZONE, which may point at this deployment; nothing was deleted."
   if [[ $NODES_EXIST == true ]]; then
     PUBLIC_IPS=$(bb_az_read network public-ip list -g "$NODE_GROUP") ||
-      bb_die "Could not read the gateway's address in $NODE_GROUP, so its DNS record could not be cleaned up afterwards; nothing was deleted."
+      bb_die "Could not read the gateway's address in $NODE_GROUP, so its DNS record could not be cleaned up afterwards; nothing was deleted. Reading it takes the Reader role on $NODE_GROUP, which AKS made."
     GATEWAY_IPS=$(jq -c --arg svc "$NAMESPACE/$NAMESPACE-approuting-istio" \
       '[.[] | select((.tags["k8s-azure-service"] // "") | split(",") | index($svc)) | .ipAddress | select(. != null)]' <<<"${PUBLIC_IPS:-[]}")
   elif [[ $RECORD_IPS != '[]' ]]; then

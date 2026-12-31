@@ -12,6 +12,7 @@ import {
   amountName,
   calculation,
   cutBy,
+  denialOf,
   dollars,
   rateText,
   referenceLabel,
@@ -43,9 +44,16 @@ import { sourceText } from '../shared/source-text';
         @if (multiple()) {
           <span class="system">{{ systemName(e.paymentSystem) }}</span>
         }
+        @if (denial()) {
+          <app-status kind="critical">Denied</app-status>
+        }
       </h3>
       @if (description()) {
         <p class="description">{{ description() }}</p>
+      }
+      @if (denial()) {
+        <!-- With its fee schedule amount below, a denied line would read as one Medicare pays. -->
+        <p class="denial">Medicare pays nothing for this line. {{ denial() }}</p>
       }
       @if (l.coverage; as c) {
         <!-- Just above the amounts, so a not-covered code is seen with them (CODE-06, DSN-06). -->
@@ -218,6 +226,8 @@ export class LineResult {
   protected readonly cuts = computed(() =>
     cutBy(this.estimate()).map((rule) => this.rules.name(rule)),
   );
+  /** Why Medicare denies the line, as the worksheet says beside it (ENG-10). */
+  protected readonly denial = computed(() => denialOf(this.estimate()));
   protected readonly rate = computed(() => rateText(this.estimate().facts.rateSource));
 
   protected readonly of = computed(() => estimateOf(this.estimate()));

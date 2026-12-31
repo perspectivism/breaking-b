@@ -33,7 +33,8 @@ public sealed partial class SnapshotRefresh(Snapshots snapshots, LoadPermissions
             {
                 // Anything else, a new bundle that does not fit in memory included, leaves the data in use as it is: an
                 // exception that left this loop would stop the whole instance.
-                Kept(logger, e, e.GetType().Name);
+                // Its message is left out: a sign-in's or a connection's names accounts and hosts.
+                Kept(logger, e.GetType().Name, e.StackTrace);
                 failed = true;
             }
 
@@ -48,6 +49,6 @@ public sealed partial class SnapshotRefresh(Snapshots snapshots, LoadPermissions
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not refresh the pricing data: {Error}.")]
     private static partial void Failed(ILogger logger, string error);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Could not read the new pricing data: {Error}. The data in use stays.")]
-    private static partial void Kept(ILogger logger, Exception exception, string error);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not read the new pricing data: {Error}. The data in use stays. {Where}")]
+    private static partial void Kept(ILogger logger, string error, string? where);
 }

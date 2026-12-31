@@ -194,7 +194,7 @@ public sealed class PricingDataTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ENG-08")]
-    public async Task Two_older_reads_run_at_once_and_a_third_is_refused_without_evicting_any()
+    public async Task Two_older_reads_run_at_once_with_nothing_kept_beside_them_and_a_third_is_refused()
     {
         await using var source = NpgsqlDataSource.Create(_bench.Database.ConnectionString);
         using var snapshots = new Snapshots(source, _bench.Time);
@@ -213,7 +213,7 @@ public sealed class PricingDataTests : IAsyncLifetime
 
         var older = (await _bench.QueryAsync<long[]>("SELECT array_agg(id ORDER BY id) FROM release.bundle")).Where(b => b != snapshots.Current!.Bundle).ToArray();
         Assert.True(older.Length >= 4, $"{older.Length} older bundles");
-        var cached = await snapshots.ForAsync(older[0], null);
+        await snapshots.ForAsync(older[0], null);
         await snapshots.ForAsync(older[3], null);
 
         // Reading a bundle's contents now waits on the lock, so two reads hold both places.
@@ -228,17 +228,27 @@ public sealed class PricingDataTests : IAsyncLifetime
         var refused = await Assert.ThrowsAsync<SnapshotUnavailableException>(() => snapshots.ForAsync(null, monday.AddDays(-1)).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
         Assert.Contains("being read for other requests", refused.Message, StringComparison.Ordinal);
 
-        // The cache was full, and the refusal pushed nothing out of it. A cached bundle needs no query: it answers while its table is locked too.
-        await holder.ExecuteAsync("LOCK TABLE release.bundle IN ACCESS EXCLUSIVE MODE", transaction: transaction);
-        Assert.Same(cached, await snapshots.ForAsync(older[0], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        // The two kept before made room for the two being read, so at most two older ones are ever in memory: one of them
+        // would have to be read again, and there is no place.
+        foreach (var before in new[] { older[0], older[3] })
+        {
+            await Assert.ThrowsAsync<SnapshotUnavailableException>(() => snapshots.ForAsync(before, null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        }
 
         await transaction.RollbackAsync(Cancel);
-        Assert.Equal([older[1], older[2]], (await Task.WhenAll(first, second)).Select(s => s.Bundle!.Value));
+        var read = await Task.WhenAll(first, second);
+        Assert.Equal([older[1], older[2]], read.Select(s => s.Bundle!.Value));
+
+        // The refusals pushed nothing out: both stay. A cached bundle needs no query, so it answers while its table is locked.
+        await using var locked = await holder.BeginTransactionAsync(Cancel);
+        await holder.ExecuteAsync("LOCK TABLE release.bundle IN ACCESS EXCLUSIVE MODE", transaction: locked);
+        Assert.Same(read[0], await snapshots.ForAsync(older[1], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        Assert.Same(read[1], await snapshots.ForAsync(older[2], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
     }
 
     [Fact]
     [Trait("Req", "ENG-08")]
-    public async Task A_failed_read_leaves_the_cache_and_pushes_nothing_out()
+    public async Task A_failed_read_leaves_the_cache_and_the_last_used_snapshot_stays()
     {
         // Commands give up after a second, so a read held up by a lock fails.
         await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench.Database.ConnectionString) { CommandTimeout = 1 }.ConnectionString);
@@ -256,8 +266,8 @@ public sealed class PricingDataTests : IAsyncLifetime
 
         // Two snapshots kept, the first one read now the oldest.
         var older = (await _bench.QueryAsync<long[]>("SELECT array_agg(id ORDER BY id) FROM release.bundle")).Where(b => b != snapshots.Current!.Bundle).ToArray();
-        var cached = await snapshots.ForAsync(older[0], null);
-        await snapshots.ForAsync(older[1], null);
+        await snapshots.ForAsync(older[0], null);
+        var cached = await snapshots.ForAsync(older[1], null);
 
         await using var holder = await _bench.Database.Source.OpenConnectionAsync(Cancel);
         await using (var transaction = await holder.BeginTransactionAsync(Cancel))
@@ -267,10 +277,10 @@ public sealed class PricingDataTests : IAsyncLifetime
             await transaction.RollbackAsync(Cancel);
         }
 
-        // The oldest is still kept: served while its table is locked, so with no query.
+        // The oldest made room for it; the other is still kept: served while its table is locked, so with no query.
         await using var again = await holder.BeginTransactionAsync(Cancel);
         await holder.ExecuteAsync("LOCK TABLE release.bundle IN ACCESS EXCLUSIVE MODE", transaction: again);
-        Assert.Same(cached, await snapshots.ForAsync(older[0], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
+        Assert.Same(cached, await snapshots.ForAsync(older[1], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
     }
 
     [Fact]
@@ -306,7 +316,7 @@ public sealed class PricingDataTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ENG-08")]
-    public async Task A_read_that_fails_beside_one_that_succeeds_pushes_out_only_one()
+    public async Task A_read_that_fails_beside_one_that_succeeds_leaves_that_one()
     {
         // Commands give up after a second, so a read held up by a lock fails.
         await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(_bench.Database.ConnectionString) { CommandTimeout = 1 }.ConnectionString);
@@ -322,10 +332,7 @@ public sealed class PricingDataTests : IAsyncLifetime
                 """);
         }
 
-        // Two snapshots kept, the first one read now the least recently used.
         var older = (await _bench.QueryAsync<long[]>("SELECT array_agg(id ORDER BY id) FROM release.bundle")).Where(b => b != snapshots.Current!.Bundle).ToArray();
-        await snapshots.ForAsync(older[0], null);
-        var kept = await snapshots.ForAsync(older[1], null);
 
         // A bundle replay reads release.bundle_release and waits on the lock; a read by publication cutoff does not.
         await using var holder = await _bench.Database.Source.OpenConnectionAsync(Cancel);
@@ -333,13 +340,14 @@ public sealed class PricingDataTests : IAsyncLifetime
         await holder.ExecuteAsync("LOCK TABLE release.bundle_release IN ACCESS EXCLUSIVE MODE", transaction: transaction);
         var failing = snapshots.ForAsync(older[2], null);
         await WaitersAsync(holder, 1);
-        await snapshots.ForAsync(null, monday.AddDays(-1)).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+        var kept = await snapshots.ForAsync(null, monday.AddDays(-1)).WaitAsync(TimeSpan.FromSeconds(10), Cancel);
         await Assert.ThrowsAnyAsync<Exception>(() => failing);
 
-        // Only the least recently used is gone; the other is served with no query.
-        await holder.ExecuteAsync("LOCK TABLE release.bundle IN ACCESS EXCLUSIVE MODE", transaction: transaction);
-        Assert.Same(kept, await snapshots.ForAsync(older[1], null).WaitAsync(TimeSpan.FromSeconds(10), Cancel));
-        await Assert.ThrowsAnyAsync<NpgsqlException>(() => snapshots.ForAsync(older[0], null));
+        // A day's releases are resolved with a query, then served from the cache, while the tables a read needs are locked.
+        await transaction.RollbackAsync(Cancel);
+        await using var again = await holder.BeginTransactionAsync(Cancel);
+        await holder.ExecuteAsync("LOCK TABLE ref.hcpcs_code IN ACCESS EXCLUSIVE MODE", transaction: again);
+        Assert.Same(kept.Codes, (await snapshots.ForAsync(null, monday.AddDays(-1)).WaitAsync(TimeSpan.FromSeconds(10), Cancel)).Codes);
     }
 
     [Fact]

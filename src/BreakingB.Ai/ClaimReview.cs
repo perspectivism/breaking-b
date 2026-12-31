@@ -22,8 +22,41 @@ internal static class ClaimReview
         ReasonCodes.PtpUndetermined,
     };
 
-    // What Breaking B could not look at, which is no fault of the claim.
-    private static readonly HashSet<string> NotChecked = new(StringComparer.Ordinal) { ReasonCodes.NotImplementedInRelease, ReasonCodes.RequiresClaimHistory };
+    // What Breaking B could not look at, and how Medicare pays some services: no fault of the claim, so nothing to fix.
+    private static readonly HashSet<string> Notes = new(StringComparer.Ordinal)
+    {
+        ReasonCodes.AnesthesiaTimeUnconfirmed,
+        ReasonCodes.Assumes,
+        ReasonCodes.BeforeEdits,
+        ReasonCodes.ByReport,
+        ReasonCodes.ClaimsNotLinked,
+        ReasonCodes.ContractorDependent,
+        ReasonCodes.ContractorPriced,
+        ReasonCodes.CostBased,
+        ReasonCodes.DeductibleNotTheSame,
+        ReasonCodes.DependsOnLines,
+        ReasonCodes.DeviceOffsetNotApplied,
+        ReasonCodes.DiagnosticLinkedRankedLower,
+        ReasonCodes.ImagingLinkedUndetermined,
+        ReasonCodes.IndividualConsideration,
+        ReasonCodes.InsulinLimitShared,
+        ReasonCodes.LevelOneRowsFiltered,
+        ReasonCodes.LinkedLineUnavailable,
+        ReasonCodes.MueNotPublished,
+        ReasonCodes.MueTableAssumed,
+        ReasonCodes.NearestPriorRelease,
+        ReasonCodes.NeedsClaimInformation,
+        ReasonCodes.NoSeparatePayment,
+        ReasonCodes.NotImplementedInRelease,
+        ReasonCodes.NotPublishedByCms,
+        ReasonCodes.PaidAtCost,
+        ReasonCodes.PreventiveCodesUnconfirmed,
+        ReasonCodes.PreventiveSupportUnconfirmed,
+        ReasonCodes.PreventiveSupportUnsettled,
+        ReasonCodes.PricedByReport,
+        ReasonCodes.RequiresClaimHistory,
+        ReasonCodes.ReturnLaterDay,
+    };
 
     public static AnswerResponse Answer(PriceResponse result, IReadOnlyList<string> asked)
     {
@@ -32,14 +65,19 @@ internal static class ClaimReview
         foreach (var line in lines)
         {
             var none = ClaimAmounts.WhyNone(line);
-            fix.AddRange(none.Select(r => (line.Id, $"It has no price. {r.Text}")));
+            var lacking = line.Estimates.Select(e => e.Amounts.GetValueOrDefault("allowed")).Where(a => a is { Status: "unavailable" }).Select(a => a!.Reason).OfType<ReasonBody>()
+                .Where(_ => none.Count == 0).ToList();
+            foreach (var (reason, text) in none.Select(r => (r.Reason, $"It has no price. {r.Text}")).Concat(lacking.Select(r => (r.Reason, $"Part of it has no price. {r.Text}"))))
+            {
+                (Notes.Contains(reason) ? open : fix).Add((line.Id, text));
+            }
 
             fix.AddRange(line.Estimates.Select(Denials.Of).OfType<ReasonBody>().Select(d => (line.Id, d.Text)));
-            fix.AddRange(line.Estimates.Select(e => e.Amounts.GetValueOrDefault("allowed")).Where(a => a is { Status: "unavailable" }).Select(a => a!.Reason).OfType<ReasonBody>()
-                .Where(_ => none.Count == 0).Select(r => (line.Id, $"Part of it has no price. {r.Text}")));
-            foreach (var item in line.Attention.Concat(line.Estimates.SelectMany(e => e.Attention)))
+
+            // What leaves it without a price is said once, above.
+            foreach (var item in line.Attention.Concat(line.Estimates.SelectMany(e => e.Attention)).Where(a => !none.Concat(lacking).Any(r => r.Text == a.Text)))
             {
-                (NotChecked.Contains(item.Reason) ? open : fix).Add((line.Id, item.Text));
+                (Notes.Contains(item.Reason) ? open : fix).Add((line.Id, item.Text));
             }
 
             confirm.AddRange(line.Estimates.SelectMany(e => e.Checks).SelectMany(c => c.Findings).Where(f => ToConfirm.Contains(f.Reason)).Select(f => (line.Id, f.Text)));
@@ -51,9 +89,9 @@ internal static class ClaimReview
         List<string> says =
         [
             .. fix.Count > 0 ? Each(fix, only)
-                : [$"Breaking B found nothing to fix{(only || asked.Count == 0 ? "" : $" on {ClaimAmounts.Lines([.. lines.Select(l => l.Id)])}")}: {(lines.Count == 1 ? "the line has a price and is not denied" : "every line has a price and none is denied")}."],
+                : [$"Breaking B found nothing to fix{(only || asked.Count == 0 ? "" : $" on {ClaimAmounts.Lines([.. lines.Select(l => l.Id)])}")}{(lines.Exists(l => ClaimAmounts.WhyNone(l).Count > 0) ? "" : lines.Count == 1 ? ": the line has a price and is not denied" : ": every line has a price and none is denied")}."],
             .. confirm.Count > 0 ? Each(confirm, only).Prepend("Confirm before the claim is sent:") : [],
-            .. Each(open, only),
+            .. open.Count > 0 ? Each(open, only).Prepend("Good to know:") : [],
         ];
         if (says.Count > MostSentences)
         {

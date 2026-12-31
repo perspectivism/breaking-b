@@ -40,7 +40,7 @@ The Key Vault and the Foundry resource stay soft-deleted for their retention per
 ## Prerequisites
 
 - A terminal of your own (Linux, macOS, or Windows Subsystem for Linux (WSL)) with bash 5 or later, the Azure command-line interface (CLI) and jq, or Azure Cloud Shell, which has both. Deleting takes a while, and Cloud Shell ends a session after 20 minutes without typing; if the session or terminal ends, Azure carries on deleting, and running the same command again finishes and checks what is left. `teardown.sh` prints that command before it starts deleting.
-- Owner, or Contributor with Role Based Access Control Administrator, on the resource group; the same on the subscription when the budget alert is there, DNS Zone Contributor on your DNS zone if `deploy.sh` wrote the records there; and the right to delete the app registrations (their owner, or an Application Administrator).
+- Owner, or Contributor with Role Based Access Control Administrator, on the resource group; the same on the subscription when the budget alert is there, DNS Zone Contributor on your DNS zone, and Reader on the cluster's node resource group, if `deploy.sh` wrote the records there; and the right to delete the app registrations (their owner, or an Application Administrator).
 - `teardown.sh` from the same release as the deployment, or from the repository.
 
 ## Steps

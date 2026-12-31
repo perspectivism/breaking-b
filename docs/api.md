@@ -139,7 +139,7 @@ An 835 remittance advice attached to an 837P or 837I job is compared with the jo
 - `codes` lists the codes the question asks for, or the closest, found by the same search as `POST /api/v1/codes/search` for the line's date of service.
 - `webSearched: true` says the question was also searched for on the web. That happens when nothing Breaking B holds answers it and web lookup is on; it is paid. `searchedFor` is what was sent: the question, with the service it is about named by its description and code.
 - `noSource: true` comes with a `notice` that begins "I couldn't find a CMS source for this." and says where Breaking B looked.
-- "What changed since last year?" is answered by the engine, labeled `Breaking B's answer`, with no AI.
+- "What changed since last year?", and what is wrong with the claim, what the patient owes for each line and which modifiers each line needs, are answered by the engine, labeled `Breaking B's answer`, with no AI.
 - When the answer needed other inputs, such as a date of service a year earlier, `priceAgain` holds the change and the engine's `result`, a full price result, or a `problem` saying why it could not be priced.
 - When AI cannot answer, `503` with type `/problems/ai-unavailable` and `reason`: `off`, `not_connected`, `signed_out`, `no_access` (Foundry refused the instance's account), `no_deployment` (no model under the name the instance uses), `search_refused` (Foundry refused the web search), `cut_off` (the answer reached the output token limit), `cpt`, `blocked` (Foundry's safety checks took the input for a prompt attack), `busy` or `failed`; only `busy` and `failed` carry `Retry-After`. Pricing never depends on AI.
 

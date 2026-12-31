@@ -17,14 +17,15 @@ public sealed class SnapshotUnavailableException(string message, Exception? inne
 /// <summary>
 /// The data each pod prices with, held in memory (ENG-08, ADR 0008). The newest bundle is swapped in
 /// whole, so a request sees one bundle or the next, never a mix. Older bundles, for replay, and what was
-/// published by a cutoff day are read once and kept, two at a time; at most two are read at once,
-/// an unknown bundle never takes a place, and cutoff days that resolve to the same releases share one read.
+/// published by a cutoff day are read once and kept: at most two, those being read included, so the least
+/// recently used makes room before a read starts. An unknown bundle never takes a place, and cutoff days that
+/// resolve to the same releases share one read.
 /// </summary>
 public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : IDisposable
 {
     // Each holds about 450 MiB of 2026's data, and the bundle in use and a newer one being read are held besides
-    // (measured 2026-12-31): two older ones fit the memory limit the chart sets.
-    private const int OlderKept = 2;
+    // (measured 2026-12-31): two older ones, kept or being read, fit the memory limit the chart sets.
+    private const int OlderHeld = 2;
     private const int ReadsAtOnce = 2;
     private const int ReleasesAtStart = 4;
 
@@ -240,7 +241,18 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
                 _older.Remove(found);
             }
 
-            // Nothing is pushed out until the read succeeds, so a read that fails costs no snapshot that works.
+            // Room is made before the read starts: a snapshot in memory beside those being read could be one too many.
+            for (var last = _older.Last; _older.Count >= OlderHeld && last is not null;)
+            {
+                var before = last.Previous;
+                if (last.Value.Snapshot.IsCompleted)
+                {
+                    _older.Remove(last);
+                }
+
+                last = before;
+            }
+
             var task = ReadHeldAsync(key, read);
             _older.AddFirst((key, task));
             return task;
@@ -256,34 +268,14 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
     // Faulted or canceled: never served, and never kept.
     private static bool Failed(Task<Snapshot> task) => task.IsCompleted && !task.IsCompletedSuccessfully;
 
-    // Holds one of the read places until the read ends. A read that fails leaves the cache at once, so it never takes
-    // the place of a snapshot that works.
+    // Holds one of the read places until the read ends. A read that fails leaves the cache at once.
     private async Task<Snapshot> ReadHeldAsync(string key, Func<Task<Snapshot>> read)
     {
         try
         {
             // Off the caller's stack, so the read never runs, or fails, inside the lock it was started under.
             await Task.Yield();
-            var snapshot = await read();
-            lock (_gate)
-            {
-                // Kept: the two most recently used that have been read, this one included. A read still running is
-                // not counted, so one that later fails has pushed nothing out.
-                var finished = _older.Count(o => o.Snapshot.IsCompleted) + 1;
-                for (var last = _older.Last; finished > OlderKept && last is not null;)
-                {
-                    var before = last.Previous;
-                    if (last.Value.Snapshot.IsCompleted)
-                    {
-                        _older.Remove(last);
-                        finished--;
-                    }
-
-                    last = before;
-                }
-            }
-
-            return snapshot;
+            return await read();
         }
         catch
         {

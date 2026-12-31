@@ -67,7 +67,7 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 | `--<role>-model ID[@VERSION]` | Deploy another model for the role; it shows as _compatible_ until evaluated |
 | `--client-id`, `--tenant-id` | Sign in through a public client your tenant registered. Needed only when Microsoft says your organization blocks the default application; the script then says so. Give the client the redirect address `http://localhost` for mobile and desktop applications. `none` goes back to the default |
 | `--device-code` | Sign in to Foundry with a code instead of a link |
-| `--max-output-tokens`, `--daily-answers`, `--batch-requests`, `--daily-requests`, `--batch-searches`, `--daily-searches` | First-install usage limits: 100 to 100,000 output tokens a request, the model's reasoning included (16,000 at first); 1 to 100,000 AI requests a day (1,000 at first), web lookups and search by meaning apart; for web lookups, 1 to 500 requests a batch and 1 to 100,000 a day; 1 to 1,500 billable searches a batch and 1 to 300,000 a day; a batch no more than a day. Kept only if no Admin has saved AI settings |
+| `--max-output-tokens`, `--daily-answers`, `--batch-requests`, `--daily-requests`, `--batch-searches`, `--daily-searches` | First-install usage limits: 100 to 100,000 output tokens a request, the model's reasoning included (16,000 at first); 1 to 100,000 AI requests a day (1,000 at first), web searches and search by meaning apart, but not the reading of the pages a search found; for web lookups, 1 to 500 requests a batch and 1 to 100,000 a day; 1 to 1,500 billable searches a batch and 1 to 300,000 a day; a batch no more than a day. Kept only if no Admin has saved AI settings |
 | `--remove` | Delete what earlier runs created, in the subscription each was created in: the group and resource only while they carry the script's tag and hold nothing else, and a model deployment only while its creation time is the recorded one, so one made again under the same name is kept; the sign-in and its volume; and the `.env` settings. Anything it could not delete or look up stays recorded, and the run fails. The runtime identity itself stays: delete it in the Microsoft Entra admin center if you made it only for this, or choose **Revoke sessions** there if someone may have copied its sign-in |
 | `--sign-in` | Only sign in to Foundry again and check; needs no Azure CLI |
 | `--skip-check` | Stop after step 6 and print the commands to run later; needs no Docker |
@@ -103,6 +103,12 @@ While AI features are on, **Ask about this price** follows every result, includi
 - a question about what Medicare covers, allows or requires, such as how often, is answered only from a source that states that rule ([decision 0083](adr/0083-questions-answered-from-amounts-and-rules.md)).
 
 **What changed since last year?** uses no AI: Breaking B prices the claim a year earlier and gives the difference for the claim and each line, and which of Medicare's rates changed. A 2026 physician line is compared with its one 2025 rate for each answer to whether the clinician is a qualifying Alternative Payment Model participant.
+
+Three more questions use no AI, because Breaking B's own checks and amounts answer them for every line:
+
+- **What is wrong with this claim?** lists what the checks found on each line, what to confirm before the claim is sent, and, as good to know, what was not checked or how Medicare pays the service.
+- **What does the patient owe for each line?** gives the patient's part of each line and of the claim, for each answer still open and each deductible case, then why: a denial, no deductible or coinsurance, or the coinsurance rate.
+- **Which modifiers does each line need?** gives the modifiers each line has, those its rate depends on, and the coding edits one of them lets through or would. It cannot see the medical record, and says so.
 
 What else a question can bring up ([decision 0080](adr/0080-what-the-ask-box-may-look-up.md)):
 

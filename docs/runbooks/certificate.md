@@ -6,7 +6,7 @@ Abbreviations: architecture decision record (ADR), identity and access managemen
 
 ## What it means
 
-After it expires, browsers and clients refuse to connect. `api` reads the certificate from its own public address every hour.
+After it expires, browsers and clients refuse to connect. `api` reads the certificate from its own public address every hour. Grafana has the same certificate under a name of its own, which the alert does not look at.
 
 ## Check
 
@@ -21,6 +21,7 @@ az keyvault certificate import --vault-name <key vault> -n breaking-b -f <certif
 ```
 
 - **The role:** Key Vault Certificates Officer on the vault, which `deploy.sh` gives only the person who deployed. Someone who may assign roles gives it to others under the vault's **Access control (IAM)**.
+- **The names:** the renewed certificate must be for Grafana's hostname as well as the app's, or Grafana stops opening. `openssl x509 -in <certificate file> -noout -ext subjectAltName` lists the names of a PEM file.
 - **The file:** the certificate, its chain and the private key in one file ([what the Key Vault takes](../deployment/azure.md#the-certificate-file)). Add `--password` if a PFX file has one.
 - **The vault's name:** `az keyvault list -g rg-breaking-b --query "[].name"`.
 

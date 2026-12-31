@@ -77,7 +77,7 @@ public sealed record AiSettings
     [Description("The most output tokens one AI request may use, a model's reasoning included, from 100 to 100,000 (ADM-11).")]
     public int MaxOutputTokens { get; init; } = 16000;
 
-    [Description("AI requests a day for everything except web lookups and search by meaning, across every user and client, from 1 to 100,000. One question or explanation takes one to three. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.")]
+    [Description("AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to five. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.")]
     public int DailyAnswers { get; init; } = 1000;
 
     [Description("Web lookup requests one batch may send, from 1 to 500.")]

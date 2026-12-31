@@ -1046,6 +1046,7 @@ public sealed partial class WebLookup(
         var search = await gate.SearchAsync(
             new WebSearchRequest(Feature, PromptVersion, price ? PriceSearchInstructions : SearchInstructions, [data], batch)
             {
+                ReadByModel = true,
                 LevelOne = levelOne,
                 BatchRequests = settings.BatchRequests,
                 BatchSearches = settings.BatchSearches,

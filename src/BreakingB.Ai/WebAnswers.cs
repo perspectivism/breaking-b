@@ -86,6 +86,7 @@ public sealed class WebAnswers(NpgsqlDataSource database, Gate gate, PageFetcher
         var search = await gate.SearchAsync(
             new WebSearchRequest(feature, promptVersion, instructions, [request], Guid.CreateVersion7())
             {
+                ReadByModel = true,
                 LevelOne = levelOne,
                 BatchRequests = settings.BatchRequests,
                 BatchSearches = settings.BatchSearches,

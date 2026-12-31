@@ -17,11 +17,16 @@ internal static class ClaimAmounts
     private sealed record Shares(decimal Allowed, IReadOnlyList<(string? Deductible, decimal Medicare, decimal Patient)> Split);
 
     /// <summary>What a line is paid, to each payee and from each payment system, in words.</summary>
-    public static IEnumerable<(string System, string? Payee, string Text)> OfLine(LineBodyResult line)
+    public static IEnumerable<(string System, string? Payee, string Text)> OfLine(LineBodyResult line) => OfLine(line, Say);
+
+    /// <summary>The same, of what the patient pays alone.</summary>
+    public static IEnumerable<(string System, string? Payee, string Text)> PatientOf(LineBodyResult line) => OfLine(line, SayPatient);
+
+    private static IEnumerable<(string System, string? Payee, string Text)> OfLine(LineBodyResult line, Func<Shares, string> inWords)
     {
         foreach (var part in line.Estimates.GroupBy(e => (e.PaymentSystem, e.Payee)))
         {
-            var says = Say(Open(Varied([.. part])).Select(a => (Answer: a, Shares: Of(part.FirstOrDefault(e => Fits(e, a, part)), a))));
+            var says = Say(Open(Varied([.. part])).Select(a => (Answer: a, Shares: Of(part.FirstOrDefault(e => Fits(e, a, part)), a))), inWords);
             if (says is not null)
             {
                 yield return (part.Key.PaymentSystem, part.Key.Payee, says);
@@ -34,7 +39,12 @@ internal static class ClaimAmounts
     /// without an amount are named as left out. Nothing where the amounts do not add up to one claim: a line paid twice, or
     /// national amounts beside local ones (ENG-09).
     /// </summary>
-    public static IEnumerable<(string? Payee, string Text)> OfClaim(IReadOnlyList<LineBodyResult> lines)
+    public static IEnumerable<(string? Payee, string Text)> OfClaim(IReadOnlyList<LineBodyResult> lines) => OfClaim(lines, Say);
+
+    /// <summary>The same, of what the patient pays alone.</summary>
+    public static IEnumerable<(string? Payee, string Text)> PatientOfClaim(IReadOnlyList<LineBodyResult> lines) => OfClaim(lines, SayPatient);
+
+    private static IEnumerable<(string? Payee, string Text)> OfClaim(IReadOnlyList<LineBodyResult> lines, Func<Shares, string> inWords)
     {
         if (lines.Count < 2)
         {
@@ -43,7 +53,7 @@ internal static class ClaimAmounts
 
         foreach (var payee in lines.SelectMany(l => l.Estimates).Select(e => e.Payee).Distinct().Order(StringComparer.Ordinal))
         {
-            if (Sums(lines, payee) is not { } sums || Say(sums.Of.Select(s => (s.Answer, (Shares?)s.Shares))) is not { } says)
+            if (Sums(lines, payee) is not { } sums || Say(sums.Of.Select(s => (s.Answer, (Shares?)s.Shares)), inWords) is not { } says)
             {
                 continue;
             }
@@ -115,7 +125,7 @@ internal static class ClaimAmounts
 
         // Where the place is open, a line can be paid as one claim under one answer and as two under another.
         if (paid.Count == 0 || lines.Any(l => l.Estimates.Select(e => e.Payee is null).Distinct().Count() > 1)
-            || paid.SelectMany(l => l.Of).Select(e => (e.Facts.GeographicBasis, e.Facts.DateBasis.Kind)).Distinct().Count() > 1)
+            || Apart([.. paid.SelectMany(l => l.Of).Select(e => e.Facts)]))
         {
             return null;
         }
@@ -141,6 +151,11 @@ internal static class ClaimAmounts
 
         return ([.. paid.Select(l => l.Id)], sums);
     }
+
+    // As the worksheet has it: a rate that is the same everywhere, such as a drug's, adds to any other.
+    private static bool Apart(List<FactsBody> facts) =>
+        (facts.Exists(f => f.GeographicBasis == "national") && facts.Exists(f => f.GeographicBasis == "local"))
+        || facts.Select(f => f.DateBasis is { Kind: "referenceDate", Date: var day } ? day : (DateOnly?)null).Distinct().Count() > 1;
 
     // Only what a line has several of is open: a setting or status that was given is no answer to wait for.
     private static IEnumerable<EstimateBody> Varied(List<EstimateBody> of)
@@ -209,9 +224,9 @@ internal static class ClaimAmounts
     }
 
     // Answers that come to the same are said once, and an open question that changes nothing is not named.
-    private static string? Say(IEnumerable<(Answer Answer, Shares? Shares)> each)
+    private static string? Say(IEnumerable<(Answer Answer, Shares? Shares)> each, Func<Shares, string> inWords)
     {
-        var said = each.Where(x => x.Shares is not null).Select(x => (x.Answer, Text: Say(x.Shares!))).ToList();
+        var said = each.Where(x => x.Shares is not null).Select(x => (x.Answer, Text: inWords(x.Shares!))).ToList();
         if (said.GroupBy(s => s.Answer.Qp).All(Same))
         {
             said = [.. said.Select(s => (s.Answer with { Setting = null }, s.Text)).Distinct()];
@@ -233,6 +248,14 @@ internal static class ClaimAmounts
         [var only] => $"Medicare allows {Dollars(s.Allowed)}: Medicare pays {Dollars(only.Medicare)} and the patient pays {Dollars(only.Patient)}",
         [var met, var not, ..] => $"Medicare allows {Dollars(s.Allowed)}: once the yearly deductible is met, Medicare pays {Dollars(met.Medicare)} and the patient pays {Dollars(met.Patient)}; "
             + $"with none of it paid yet, Medicare pays {Dollars(not.Medicare)} and the patient pays {Dollars(not.Patient)}",
+    };
+
+    private static string SayPatient(Shares s) => s.Split switch
+    {
+        [] => "what the patient pays is not known",
+        [var only] => $"the patient pays {Dollars(only.Patient)}",
+        [var met, var not, ..] when met.Patient == not.Patient => $"the patient pays {Dollars(met.Patient)}",
+        [var met, var not, ..] => $"the patient pays {Dollars(met.Patient)} once the yearly deductible is met, or {Dollars(not.Patient)} with none of it paid yet",
     };
 
     private static string? Words(Answer answer)

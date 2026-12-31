@@ -17,9 +17,15 @@ public sealed class AddressLimits(RateLimitOptions options, IConfiguration confi
     /// <summary>The channel these are counted under in telemetry.</summary>
     public const string Channel = "no_sign_in";
 
+    /// <summary>
+    /// How many counts are kept: an address belongs to one of them. A flood from more addresses than this shares them,
+    /// and takes no more memory. Which addresses share one differs in each instance and cannot be foretold.
+    /// </summary>
+    internal const int Counts = 65_536;
+
     private readonly bool _behindGateway = PublicAddress.Configured(configuration) is not null;
-    private readonly PartitionedRateLimiter<string> _limiter = PartitionedRateLimiter.Create<string, string>(address => RateLimitPartition.GetFixedWindowLimiter(
-        address, _ => new FixedWindowRateLimiterOptions { PermitLimit = options.AddressPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    private readonly PartitionedRateLimiter<string> _limiter = PartitionedRateLimiter.Create<string, int>(address => RateLimitPartition.GetFixedWindowLimiter(
+        Count(address), _ => new FixedWindowRateLimiterOptions { PermitLimit = options.AddressPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 
     /// <summary>Counts the request; returns how long to wait when its address is over the limit.</summary>
     public Throttle? Take(HttpContext context)
@@ -64,6 +70,9 @@ public sealed class AddressLimits(RateLimitOptions options, IConfiguration confi
 
         return IPAddress.IsLoopback(address) || address.IsIPv6UniqueLocal || address.IsIPv6LinkLocal ? null : Convert.ToHexString(bytes, 0, 8);
     }
+
+    /// <summary>The count an address belongs to; string hashes are seeded anew in each process.</summary>
+    internal static int Count(string address) => (int)((uint)string.GetHashCode(address, StringComparison.Ordinal) % Counts);
 
     /// <summary>Counts a request that sends no token, before anything is served.</summary>
     public static Task WithoutTokenAsync(HttpContext context, RequestDelegate next) =>

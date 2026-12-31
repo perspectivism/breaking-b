@@ -1483,6 +1483,14 @@ export const denials: ReadonlySet<string> = new Set([
   'ptp_denied_without_modifier',
 ]);
 
+/** Why Medicare denies all of an estimate, by a modifier or its coding edits; null where it does not. */
+export function denialOf(estimate: Schemas['EstimateBody']): string | null {
+  const { allowed } = estimate.amounts as Partial<Schemas['EstimateBody']['amounts']>;
+  return allowed?.status === 'available' && Number(allowed.value) === 0
+    ? (estimate.facts.defaults.find((d) => denials.has(d.reason))?.text ?? null)
+    : null;
+}
+
 /** An attention item, with the lines it applies to (RES-06). */
 export interface Attention {
   readonly reason: string;

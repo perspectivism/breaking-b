@@ -26,7 +26,7 @@ An image that cannot be pulled never starts, so it never restarts and does not r
 
 ### Out of memory
 
-`api` and `worker` hold Medicare's data in memory: about 450 MiB for each set of releases, measured with 2026's data (2026-12-31), and more with each further year. A pod needs room for the set in use, one being read and up to two earlier ones someone asked for.
+`api` and `worker` hold Medicare's data in memory: about 450 MiB for each set of releases, measured with 2026's data (2026-12-31), and more with each further year. A pod holds at most four: the set in use, a newer one being read, and two earlier ones someone asked for.
 
 With your own Helm installation, raise the unit's `resources.limits.memory` in your values and upgrade.
 
@@ -36,7 +36,7 @@ On Azure, run `deploy.sh` with a larger `--app-memory`, in GiB (the default is 3
 bash deploy.sh --resource-group rg-breaking-b --app-memory 4
 ```
 
-`kubectl describe pod` shows the limit now. It covers `api` and `worker`; for another part, [report it](https://github.com/perspectivism/breaking-b/issues), so that a release can raise its limit. A limit above the memory of a node cannot be used in full: the node runs out first.
+`kubectl describe pod` shows the limit now. It covers `api` and `worker`; for another part, [report it](https://github.com/perspectivism/breaking-b/issues), so that a release can raise its limit. A limit above the memory of a node cannot be used in full: the node runs out first. `deploy.sh` refuses one; a small deployment's app nodes have 8 GiB, the others 16.
 
 ## Related
 

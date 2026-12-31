@@ -246,7 +246,10 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
     [Trait("Req", "API-03")]
     public async Task Requests_without_a_sign_in_are_limited_by_address()
     {
-        using var production = new ProductionFactory(signIn: null, resource: "https://breaking-b.example.com", perAddress: 2);
+        var files = Directory.CreateTempSubdirectory("bb-web-");
+        await File.WriteAllTextAsync(Path.Combine(files.FullName, "synthetic.js"), "// Synthetic", Http.Cancel);
+        await File.WriteAllTextAsync(Path.Combine(files.FullName, "index.html"), "<html></html>", Http.Cancel);
+        using var production = new ProductionFactory(signIn: null, resource: "https://breaking-b.example.com", perAddress: 2, webRoot: files.FullName);
         var client = production.CreateClient();
 
         // The gateway adds the address it was called from last; what stands before it is the caller's own word.
@@ -256,6 +259,11 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.TooManyRequests, over.StatusCode);
         Assert.InRange(over.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 1, 60);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await GetAsync("/api/v1/glossary", "203.0.113.5", "Bearer nothing")).StatusCode);
+
+        // A made-up sign-in is counted for the page's files too: the header is read before any file is served.
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/synthetic.js", "203.0.113.9", "nothing")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync("/synthetic.js", "203.0.113.9", "Bearer nothing")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await GetAsync("/synthetic.js", "203.0.113.9", "Bearer nothing")).StatusCode);
 
         // Another address has its own count, and a request from inside the network has none.
         Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync("/api/v1/glossary", "203.0.113.6")).StatusCode);
@@ -274,7 +282,7 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
 
             if (authorization is not null)
             {
-                request.Headers.Add("Authorization", authorization);
+                request.Headers.TryAddWithoutValidation("Authorization", authorization);
             }
 
             return client.SendAsync(request, Http.Cancel);
@@ -300,6 +308,17 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
     [InlineData(192, 168)]
     [InlineData(100, 64)]
     public void A_private_address_can_stand_for_everyone_so_it_is_not_counted(int first, int second) => Assert.Null(AddressLimits.Address($"{first}.{second}.0.4"));
+
+    // However many addresses send requests, the counts kept for them have a limit.
+    [Fact]
+    [Trait("Req", "SEC-04")]
+    public void Counts_kept_for_addresses_have_a_limit()
+    {
+        var counts = Enumerable.Range(0, 200_000).Select(i => AddressLimits.Count($"20010DB8{i:X8}")).ToList();
+        Assert.All(counts, c => Assert.InRange(c, 0, AddressLimits.Counts - 1));
+        Assert.True(counts.Distinct().Count() > AddressLimits.Counts / 2);
+        Assert.Equal(AddressLimits.Count("203.0.113.5"), AddressLimits.Count("203.0.113.5"));
+    }
 
     // A new bundle that cannot be read, for want of memory as well, must not stop the instance that still prices.
     [Fact]
@@ -335,11 +354,16 @@ public sealed class HostTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal(expected, BreakingB.Mcp.PublicAddress.Origin(context, configuration));
     }
 
-    private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name, string? resource = null, string? database = null, int? perAddress = null) : WebApplicationFactory<Program>
+    private sealed class ProductionFactory(string? signIn = DevelopmentSignIn.Name, string? resource = null, string? database = null, int? perAddress = null, string? webRoot = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Production");
+            if (webRoot is not null)
+            {
+                builder.UseWebRoot(webRoot);
+            }
+
             builder.UseSetting("Database:Authentication", database);
             builder.UseSetting("Database:PasswordFile", database is null ? null : "/run/breakingb/db-password");
             builder.UseSetting("Authentication:Mode", signIn);

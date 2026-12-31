@@ -3296,6 +3296,22 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await page.Locator(".line").First.ScreenshotAsync(new() { Path = Path.Combine(folder, $"denied-{width}.png") });
         }
 
+        // The estimate says it on the line too, beside a fee schedule amount that would read as paid.
+        await page.GetByRole(AriaRole.Button, new() { Name = "Price claim" }).ClickAsync();
+        var priced = page.Locator("app-line-result").First;
+        await Expect(priced.GetByRole(AriaRole.Heading, new() { Level = 3 })).ToContainTextAsync("Denied");
+        await Expect(priced.Locator(".denial")).ToContainTextAsync("Medicare pays nothing for this line. Medically unlikely edit: 50 units");
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
+        if (Environment.GetEnvironmentVariable("LOOK") is { } looks)
+        {
+            foreach (var scheme in new[] { ColorScheme.Dark, ColorScheme.Light })
+            {
+                await page.EmulateMediaAsync(new() { ColorScheme = scheme });
+                await page.WaitForTimeoutAsync(600);
+                await priced.ScreenshotAsync(new() { Path = Path.Combine(looks, $"denied-estimate-{width}-{scheme}.png") });
+            }
+        }
+
         // While the corrected units are looked up, the old answer is dimmed and says so.
         var slow = new TaskCompletionSource();
         await page.RouteAsync("**/api/v1/price", async route =>

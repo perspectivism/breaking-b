@@ -331,9 +331,24 @@ public sealed partial class Questions(
                 return new QuestionOutcome(await YearlyChange.AnswerAsync(pricing, request, now, rights, today), [], null);
             }
 
-            if (WhatIsWrong().IsMatch(question) && priced.Result is { } reviewed)
+            // What would be wrong with other units or without a modifier is not what is wrong now: the model has it priced.
+            if (WhatIsWrong().IsMatch(question) && !lastYear && !Supposes().IsMatch(question) && priced.Result is { } reviewed)
             {
                 return new QuestionOutcome(ClaimReview.Answer(reviewed, Named(request, body.Line, question)), [], null);
+            }
+
+            // Asked of every line, a model stopped early and mixed the lines up; a scenario with supplied rates is left to it.
+            if (priced.Result is { Supplied: null } claim)
+            {
+                if (body.Line is null && LineAnswers.AsksPatient(question))
+                {
+                    return new QuestionOutcome(LineAnswers.PatientOwes(claim, explained), [], null);
+                }
+
+                if (LineAnswers.AsksModifiers(question) && (await pricing.InputsAsync(request, dates: false)).Result is { } needs)
+                {
+                    return new QuestionOutcome(LineAnswers.NeededModifiers(claim, needs, Named(request, body.Line, question)), [], null);
+                }
             }
 
             levelOne |= await RulesAsync(data, request, body.Line, mayQuoteLevelOne, cancellationToken);
@@ -751,7 +766,10 @@ public sealed partial class Questions(
     [GeneratedRegex(@"\blines?\s*#?\s*(?<n>[0-9]+)(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|&)\s+|\s*&\s*|\s*(?<to>-|–|\bto\b|\bthrough\b)\s*)(?:lines?\s*)?#?(?<n>[0-9]+)(?![0-9.,]*\s*(?:%|units?\b|dollars?\b)))*", RegexOptions.IgnoreCase)]
     private static partial Regex LineNumbers();
 
-    private static HashSet<string> Words(string text) => [.. text.ToUpperInvariant().Split([' ', ',', '.', '?', '!', ';', ':', '(', ')', '/', '-', '\'', '"'], StringSplitOptions.RemoveEmptyEntries)];
+    private static HashSet<string> Words(string text) => [.. NoWord().Split(text.ToUpperInvariant()).Where(w => w.Length > 0)];
+
+    [GeneratedRegex(@"[^\p{L}\p{Nd}]+")]
+    private static partial Regex NoWord();
 
     // An answer stands on something: at least one of its sentences cites what Breaking B sent.
     private static bool Supported(IReadOnlyList<AnswerSentence> kept) => kept.Any(s => s.Citations.Count > 0);
@@ -1011,12 +1029,16 @@ public sealed partial class Questions(
 
     /// <summary>A question about what is wrong with the claim or a line, which Breaking B's own checks answer.</summary>
     [GeneratedRegex(
-        @"\b(?:wrong|errors?|issues?|mistakes?|problems?)\s+(?:with|on|in)\s+(?:any|each|every|it|lines?|my|the|these|this)\b(?!\s+(?:codes?|modifiers?|ZIP)\b)|\bready\s+to\s+(?:bill|send|submit)\b|\b(?:what|which\s+lines?)\s+(?:do|must|should)\s+I\s+(?:need\s+to\s+|have\s+to\s+)?(?:correct|fix)\b",
+        @"\b(?:wrong|errors?|issues?|mistakes?|problems?)\s+(?:with|on|in)\s+(?:it\b|(?:any\s+of\s+)?(?:(?:any|each|every|my|our|the|these|this)\s+)?(?:\w+\s+)?(?:bill|claims?|estimate|lines?)\b|(?:these|this)\W*$)|\bready\s+to\s+(?:bill|send|submit)\b|\b(?:what|which\s+lines?)\s+(?:do|must|should)\s+I\s+(?:need\s+to\s+|have\s+to\s+)?(?:correct|fix)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex WhatIsWrong();
 
+    /// <summary>A question about another claim than the one entered: one with a change, or an earlier one.</summary>
+    [GeneratedRegex(@"\b(?:compared|if|instead|last(?!\s+line)|previous|prior|suppose|without|would)\b|\bwith\s+[0-9]+\s+(?:minutes?|units?)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Supposes();
+
     /// <summary>A question about how often a service is covered, which a limit on the units of a day does not answer.</summary>
-    [GeneratedRegex(@"\bhow\s+(?:often|frequently|soon)\b(?![^.?!]*\b(?:a|per|same|each|one)\s+day\b)|\bhow\s+many\s+times\b(?![^.?!]*\b(?:a|per|same|each|one)\s+day\b)|\bfrequency\b|\bhow\s+long\s+(?:before|until)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:how\s+(?:frequently|many\s+times|often|soon)|(?<!\bdaily\s+)frequency)\b(?![^.?!]*\b(?:(?:a|each|every|one|per|same|single)\s+(?:calendar\s+)?(?:date|day|DOS)|daily)\b)|\bhow\s+long\s+(?:before|until)\b", RegexOptions.IgnoreCase)]
     private static partial Regex HowOften();
 
     // More than one thing asked: another sentence or clause.
@@ -1037,8 +1059,11 @@ public sealed partial class Questions(
     private static partial Regex Nothing();
 
     // Says outright that a line is denied or over its limit, with no "not", "if" or "would" to make it something else.
-    [GeneratedRegex(@"\b(?:is|are|was|were|been|gets?|being)\s+denied\b|\bdenies\s+(?:all|both|each|every|it|lines?|them|this)\b|\b(?:over|above|exceeds?|more than)\s+(?:the|its|their)\s+(?:[\w-]+\s+){0,3}limits?\b", RegexOptions.IgnoreCase)]
-    private static partial Regex SaysDenied();
+    [GeneratedRegex(@"\b(?:is|are|was|were|been|gets?|being)\s+denied\b|\bdenies\s+(?:all|both|each|every|it|lines?|them|this)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Denied();
+
+    [GeneratedRegex(@"\b(?:over|above|exceeds?|more than)\s+(?:the|its|their)\s+(?:[\w-]+\s+){0,3}limits?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex OverLimit();
 
     [GeneratedRegex(@"\b(?:can|could|if|may|might|neither|never|no|none|nor|not|unless|until|when|whether|without|would)\b|n['’]t\b", RegexOptions.IgnoreCase)]
     private static partial Regex NotOutright();
@@ -1258,13 +1283,25 @@ public sealed partial class Questions(
                     {
                         _prices.Add((line.Id, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}: no price. {why}", "fact", [$"R{_results.Count}"])));
                     }
+                    else if (scenario == Again)
+                    {
+                        _again.Add((line.Id, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}, with the change: no price. {why}", "fact", [$"R{_results.Count}"])));
+                    }
                 }
 
-                if (parts.Count == 0 && scenario.Length == 0 && ClaimAmounts.WhyNone(line) is { Count: > 0 } lacking)
+                // A change that leaves a line without a price says so: the claim is not "the same" for the lines that have one.
+                if (parts.Count == 0 && (scenario.Length == 0 || scenario == Again) && ClaimAmounts.WhyNone(line) is { Count: > 0 } lacking)
                 {
                     var none = $"no price. {string.Join(" ", lacking.Select(r => r.Text))}";
                     Add(line.Id, "why it has no price", none, new { reasons = lacking.Select(r => r.Reason) }, scenario);
-                    _unpriced[line.Id] = new AnswerSentence($"Line {line.Id}: {none}", "fact", [$"R{_results.Count}"]);
+                    if (scenario.Length == 0)
+                    {
+                        _unpriced[line.Id] = new AnswerSentence($"Line {line.Id}: {none}", "fact", [$"R{_results.Count}"]);
+                    }
+                    else
+                    {
+                        _again.Add((line.Id, new AnswerSentence($"Line {line.Id}, with the change: {none}", "fact", [$"R{_results.Count}"])));
+                    }
                 }
 
                 foreach (var denial in line.Estimates.Select(Denials.Of).OfType<ReasonBody>().DistinctBy(d => d.Text))
@@ -1277,7 +1314,9 @@ public sealed partial class Questions(
                 // Units paid as the two sides of the body come to less than their number says, and no other record says why.
                 if (_sides.TryGetValue((line.Id, scenario), out var units) && parts.Count > 0)
                 {
-                    var says = $"Medicare pays the {units} units as both sides of the body: 150 percent of the amount for one side, not {units} times it.";
+                    var says = _shares.TryGetValue((line.Id, scenario), out var share)
+                        ? $"Medicare pays the {units} units as both sides of the body: {share} percent of the amount for one side, not {units} times it."
+                        : $"Medicare pays the {units} units as both sides of the body: its amount for this code is for both, so it pays that amount once, not {units} times.";
                     Add(line.Id, "how its units are paid", says, new { }, scenario);
                     _reasons.Add(new Reason(line.Id, scenario, amounts, says, $"R{_results.Count}"));
                 }
@@ -1290,6 +1329,9 @@ public sealed partial class Questions(
 
         // The number of units a line's steps pay as both sides, by line and scenario.
         private readonly Dictionary<(string Line, string Scenario), string> _sides = [];
+
+        // What percent of one side's amount both sides are paid, where Medicare's amount for the code is for one side.
+        private readonly Dictionary<(string Line, string Scenario), string> _shares = [];
 
         // Why a line's amounts are what they are, where the amounts alone would puzzle: the records of the amounts, what to
         // say, and the record that says it.
@@ -1321,12 +1363,19 @@ public sealed partial class Questions(
         {
             foreach (var sentence in Ends().Split(text))
             {
-                if (!SaysDenied().IsMatch(sentence) || NotOutright().IsMatch(sentence))
+                if (!(Denied().IsMatch(sentence) || OverLimit().IsMatch(sentence)) || NotOutright().IsMatch(sentence))
                 {
                     continue;
                 }
 
                 var named = _seen.Where(l => NumbersLine(sentence, l)).ToList();
+
+                // "11 units is more than the limit of 10", from the rule alone, is true whatever the claim has.
+                if (named.Count == 0 && !Denied().IsMatch(sentence) && !citations.Any(c => c[0] is 'R' or 'S' or 'W'))
+                {
+                    continue;
+                }
+
                 var lines = named.Count > 0 ? named : citations.Select(c => Citations[c].Line).OfType<string>().Where(_seen.Contains).Distinct(StringComparer.Ordinal).ToList();
                 if (_seen.Count > 0 && !(lines.Count > 0 ? lines : [.. _seen]).Exists(_denied.Contains))
                 {
@@ -1343,7 +1392,7 @@ public sealed partial class Questions(
         /// </summary>
         public IReadOnlyList<AnswerSentence> ForEveryLine(IReadOnlyList<AnswerSentence> answer, IReadOnlyList<string> lines, bool explains)
         {
-            var each = answer.ToLookup(s => s.Citations.Select(c => Citations[c].Line).Distinct().ToList() is [{ } one] ? one : null);
+            var each = answer.ToLookup(s => s.Citations.Select(c => Citations[c].Line).OfType<string>().Distinct().ToList() is [var one] ? one : null);
             var missing = lines.Where(l => !each[l].Any()).ToList();
             if (missing.Count == 0)
             {
@@ -1354,6 +1403,9 @@ public sealed partial class Questions(
             [
                 .. each[null].Where(s => s.Kind == "notice"),
                 .. lines.SelectMany(l => each[l].Any() ? each[l] : _unpriced.TryGetValue(l, out var none) ? [none] : _prices.Where(p => p.Line == l).Select(p => p.Says)),
+
+                // What it says of the whole claim, such as its total, is no line's.
+                .. each[null].Where(s => s.Kind != "notice" && s.Citations.Any(c => c[0] == 'R' && Citations[c].Line is null)),
             ];
             return explains ? [.. all, new AnswerSentence("Show the math, under each line, has every step.", "notice", [])] : all;
         }
@@ -1554,9 +1606,18 @@ public sealed partial class Questions(
                             PaymentSystem = estimate.PaymentSystem,
                             Step = step.Step,
                         };
-                        if (step.Rule.EndsWith(".bilateral", StringComparison.Ordinal) && step.Inputs.FirstOrDefault(v => v.Name == "Units") is { Value: { } units })
+                        if (step.Rule.EndsWith(".bilateral", StringComparison.Ordinal))
                         {
-                            _sides[(line.Line, prefix == "W" ? Again : scenario)] = units;
+                            var of = (line.Line, prefix == "W" ? Again : scenario);
+                            if (step.Inputs.FirstOrDefault(v => v.Name == "Units") is { Value: { } units })
+                            {
+                                _sides[of] = units;
+                            }
+
+                            if (step.Inputs.FirstOrDefault(v => v.Format == "percent") is { Value: { } share })
+                            {
+                                _shares[of] = (decimal.Parse(share, NumberStyles.Number, CultureInfo.InvariantCulture) * 100).ToString("0.##", CultureInfo.InvariantCulture);
+                            }
                         }
 
                         foreach (var value in step.Inputs.Append(step.Result).Where(v => v.Format == "dollars"))

@@ -271,14 +271,16 @@ app.Use((context, next) =>
 app.Use(AddressLimits.WithoutTokenAsync);
 app.Use(RequestLimits.LimitBodyAsync);
 
+// Before any file is served: a header that is no sign-in gets past no limit.
+app.UseAuthentication();
+app.Use(AddressLimits.RefusedTokenAsync);
+
 // The page is served only with its policy, never as a plain file.
 var webSignIn = scheme == EntraSignIn.Name ? WebSignIn.Entra(app.Services.GetRequiredService<EntraOptions>()) : WebSignIn.Development;
 var page = WebApp.Page(app.Environment.WebRootFileProvider, webSignIn);
 app.MapGet("/index.html", (HttpContext context) => WebApp.Serve(context, page, webSignIn)).AllowAnonymous().ExcludeFromDescription();
 app.UseResponseCompression();
 app.UseStaticFiles();
-app.UseAuthentication();
-app.Use(AddressLimits.RefusedTokenAsync);
 app.UseAuthorization();
 app.Use(ApiEndpoints.LimitRequestsAsync);
 app.Use(InstanceGates.RequireSetupAsync);

@@ -215,9 +215,11 @@ case "$*" in
   "aks show --ids "*"--query nodeResourceGroup -o json") echo '"rg-synthetic-nodes"' ;;
   "aks show "*"authorizedIpRanges"*) [[ -f $FAKE/ranges-unreadable && -f $FAKE/pod.yaml ]] && exit 1; cat "$FAKE/ranges.json" ;;
   "aks show "*"provisioningState"*) echo Succeeded ;;
-  "aks show "*"agentPoolProfiles[].{name: name, vmSize: vmSize, count: count}"*)
-    cat "$FAKE/pools.json" 2>/dev/null ||
-      jq -c '[{name: "system", vmSize: "Standard_Synthetic4", count: 2}, {name: "user", vmSize: (if .parameters.size.value | IN("standard", "large") then "Standard_Synthetic4" else "Standard_Synthetic2" end), count: 1}]' "$FAKE/params.json" ;;
+  "aks show "*"agentPoolProfiles[].{name: name, vmSize: vmSize, count: count, zones: availabilityZones}"*)
+    { cat "$FAKE/pools.json" 2>/dev/null ||
+      jq -c '(if .parameters.zoneRedundant.value then ["1", "2", "3"] else null end) as $zones
+        | [{name: "system", vmSize: "Standard_Synthetic4", count: 2, zones: $zones}, {name: "user", vmSize: (if .parameters.size.value | IN("standard", "large") then "Standard_Synthetic4" else "Standard_Synthetic2" end), count: 1, zones: $zones}]' "$FAKE/params.json"; } |
+      jq -c --arg power "$(cat "$FAKE/power" 2>/dev/null || echo Running)" '{power: $power, pools: .}' ;;
   "aks update "*) value=${args##*--api-server-authorized-ip-ranges }; value=${value%% *}
     jq -Rc 'split(",")' <<<"$value" >"$FAKE/ranges.json"; echo "$value" >>"$FAKE/range-history"
     if [[ -f $FAKE/update-fails-once ]]; then rm "$FAKE/update-fails-once"; exit 1; fi ;;
@@ -299,8 +301,8 @@ world() {
   export FAKE HOME=$FAKE
   echo 2.94.0 >"$FAKE/az-version"
   echo false >"$FAKE/group-exists"
-  jq -n '[{name: "Standard_Synthetic2", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "2"}]},
-    {name: "Standard_Synthetic4", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "4"}]}]' >"$FAKE/sku.json"
+  jq -n '[{name: "Standard_Synthetic2", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "2"}, {name: "MemoryGB", value: "8"}]},
+    {name: "Standard_Synthetic4", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "4"}, {name: "MemoryGB", value: "16"}]}]' >"$FAKE/sku.json"
   jq -n '[{name: {value: "standardSyntheticFamily"}, currentValue: 0, limit: 100}, {name: {value: "cores"}, currentValue: 0, limit: 100}]' >"$FAKE/vm-usage.json"
   echo '{"value": [{"actions": ["*"], "notActions": []}]}' >"$FAKE/permissions.json"
   echo '["Application Administrator"]' >"$FAKE/roles.json"
@@ -465,6 +467,7 @@ t5p() {
   # A server that already stands is updated whatever the region allows now.
   deploy --yes --name breakingbsyn --size standard || return 1
   echo '{"gib": 64, "ha": "ZoneRedundant"}' >"$FAKE/server.json"
+  echo '[{"name": "system", "vmSize": "Standard_Synthetic4", "count": 2, "zones": ["1"]}, {"name": "user", "vmSize": "Standard_Synthetic4", "count": 2, "zones": ["1"]}]' >"$FAKE/pools.json"
   echo '[{"name": "OfferRestricted", "status": "Enabled"}, {"name": "ZoneRedundantHa", "status": "Disabled"}]' >"$FAKE/pg-features.json"
   deploy --yes --name breakingbsyn --zone-redundant on
 }
@@ -826,6 +829,47 @@ t13g() {
 }
 check "with a DNS zone, deploy.sh writes both names' records itself, gives nothing access to the zone, and leaves another's record alone (ADR 0087, SEC-04)" t13g
 
+# AKS makes the node resource group, so whoever deploys may have no access to it.
+world
+t13m() {
+  touch "$FAKE/gateway-denied"
+  BB_ADDRESS_SLEEP=0 deploy --yes --name breakingbsyn --dns-zone "$zone" && [[ ! -f $FAKE/records.json ]] &&
+    grep -q "No DNS record was written: the gateway's public address could not be read. Reading it takes the Reader role on the cluster's node resource group, rg-synthetic-nodes" "$FAKE/out" &&
+    grep -q "With that role, run deploy.sh again to write the DNS records" "$FAKE/out" && ! grep -q "has no public address yet" "$FAKE/out" || return 1
+  BB_ADDRESS_SLEEP=0 deploy --yes --name breakingbsyn --dns-zone none &&
+    grep -q "the address to point bb.example.com and bb-grafana.example.com to is not shown here.*With that role, run deploy.sh --show-endpoints again" "$FAKE/out"
+}
+check "a gateway address that cannot be read is said to be that, with the access it takes, not an address that is still to come (DEP-06)" t13m
+
+world
+t13n() {
+  deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
+  jq -n '[{resourceGroup: "rg-synthetic", tags: {app: "breaking-b", "breaking-b-deployment": "breakingbsyn"}}]' >"$FAKE/clusters.json"
+  jq 'map(if .name == "bb" then .ips = ["198.51.100.5"] else . end)' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json"
+  (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --show-endpoints) >"$FAKE/out" 2>&1 &&
+    grep -q "The A record for bb.example.com in the DNS zone example.com holds 198.51.100.5, the gateway's address before. Run deploy.sh again to change it to 203.0.113.10" "$FAKE/out" &&
+    ! grep -q "did not write" "$FAKE/out"
+}
+check "a record of this deployment's own that holds an earlier address is not called another's (DEP-06)" t13n
+
+world
+t13o() {
+  local mixed=${zone%/*}/Example.COM
+  deploy --yes --name breakingbsyn --dns-zone "$mixed" && jq -e 'map(.name) == ["bb", "bb-grafana"]' "$FAKE/records.json" >/dev/null || return 1
+  # Kept names in a zone no longer given: the records are still needed.
+  deploy --yes --name breakingbsyn --dns-zone none &&
+    [[ $(param attention) == *"The A record for bb.example.com in the DNS zone Example.COM still points at this deployment and is needed."* && $(param attention) != *"delete it"* ]] || return 1
+}
+check "a DNS zone named in capitals is the same zone, and one given up keeps the records its names still need (INF-02, TDN-02)" t13o
+
+world
+t13p() {
+  deploy --yes --name breakingbsyn --hostname app.bb.io && [[ $(param grafanaHostname) == '"app-grafana.bb.io"' ]] || return 1
+  deploy --yes --name breakingbsyn --grafana-hostname none && [[ $(param attention) == *"Its app registration, Breaking B (breakingbsyn) Grafana, stays with its list of people until teardown.sh removes it."* ]] || return 1
+  deploy --yes --name breakingbsyn && [[ $(param attention) != *"Grafana leaves the cluster"* ]]
+}
+check "a short domain in a country's zone has room for Grafana beside the app, and leaving Grafana out says what stays (ADR 0087)" t13p
+
 world
 t13h() {
   deploy --yes --name breakingbsyn && [[ $(param grafanaHostname) == '"bb-grafana.example.com"' ]] || return 1
@@ -863,6 +907,30 @@ t13j() {
   ! deploy --yes && [[ $(created) == 0 ]] && grep -q "rg-synthetic holds several deployments: breakingbtwo, breakingbone. Say which one" "$FAKE/out"
 }
 check "run again without --name, deploy.sh updates the deployment already there instead of making a second (DEP-02, INF-02)" t13j
+
+# A run that stopped before its first resource left a group that only its deployment ID may remove.
+world
+t13q() {
+  echo true >"$FAKE/group-exists"
+  echo breakingbone >"$FAKE/created-by"
+  deploy --yes && [[ $(param name) == '"breakingbone"' && $(param createdResourceGroup) == true ]] || return 1
+  world
+  echo true >"$FAKE/group-exists"
+  echo None >"$FAKE/created-by"
+  deploy --yes && [[ $(param name) != '"None"' && $(param createdResourceGroup) == false ]]
+}
+check "run again without --name, deploy.sh goes on with the deployment that made an empty group (DEP-02, INF-02)" t13q
+
+world
+t13r() {
+  ! deploy --yes --name breakingbsyn --app-memory 8 && [[ $(created) == 0 ]] && grep -q "The small size's nodes have 8 GiB of memory in all, so the app cannot have 8" "$FAKE/out" || return 1
+  deploy --yes --name breakingbsyn --size standard || return 1
+  : >"$FAKE/az.log"
+  ! deploy --yes --name breakingbsyn --zone-redundant on && [[ $(created) == 0 ]] && grep -q "The cluster's nodes are not spread over zones" "$FAKE/out" || return 1
+  echo Stopped >"$FAKE/power"
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "The cluster aks-breakingbsyn is stopped.*az aks start -g rg-synthetic -n aks-breakingbsyn" "$FAKE/out"
+}
+check "more memory than a node has, zones for a cluster without them, and a stopped cluster each stop the run before anything changes (DEP-04)" t13r
 
 world
 t13k() {
@@ -1407,7 +1475,7 @@ t20g() {
   ! deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org && grep -q "bb-grafana.example.com is not in the DNS zone example.org" "$FAKE/out" || return 1
   deploy --yes --name breakingbsyn --dns-zone "$zone2" --hostname bb.example.org --grafana-hostname g.example.org || return 1
   for name in bb bb-grafana; do
-    [[ $(param attention) == *"The A record for $name.example.com in the DNS zone example.com pointed at this deployment before"* ]] || return 1
+    [[ $(param attention) == *"The A record for $name.example.com in the DNS zone example.com pointed at this deployment before; delete it"* ]] || return 1
   done
   deploy --yes --name breakingbsyn --hostname bb.example.org && [[ $(param attention) != *"pointed at this deployment before"* ]]
 }

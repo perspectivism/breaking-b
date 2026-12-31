@@ -341,6 +341,212 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Empty(Responses);
     }
 
+    // Found with a real model: it said that Medicare pays all the patient does not, and gave one of two amounts.
+    [Theory]
+    [InlineData("What does the patient owe for each line and why?")]
+    [InlineData("What is the patient's share of every line?")]
+    [InlineData("How much does the patient have to pay, line by line?")]
+    [Trait("Req", "AI-01")]
+    public async Task What_the_patient_owes_for_each_line_is_the_engines(string question)
+    {
+        var said = Texts(await SaysAsync(question, CaneOn("1"), CaneOn("2", 11), CaneOn("3", modifier: null)));
+
+        Assert.Equal("Line 1: The patient pays $20.00 once the yearly deductible is met, or $100.00 with none of it paid yet.", said[0]);
+        Assert.Equal("Line 2: The patient pays $0.00.", said[1]);
+        Assert.StartsWith("Line 3: No price.", said[2], StringComparison.Ordinal);
+        Assert.StartsWith("The whole claim, adding up lines 1 and 2: The patient pays $20.00", said[3], StringComparison.Ordinal);
+        Assert.Contains(said, s => s.StartsWith("Line 2: Medically unlikely edit:", StringComparison.Ordinal));
+        Assert.Contains("Line 1: The patient pays any of the yearly deductible still open, then a coinsurance of 20% of the rest of what Medicare allows.", said);
+        Assert.Contains("Medicare's own payment is cut by 2% (sequestration). The patient does not owe that cut.", said);
+        Assert.Empty(Responses);
+    }
+
+    // The hospital and the clinician are each paid, and a part without a price is said beside the one that has it.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "PS-04")]
+    public async Task What_the_patient_owes_says_to_whom()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForPayees);
+        object Visited(string id, string code, string? ccn) => new { id, code, dateOfService = "2026-05-01", zip = Zip, setting = "outpatientHospital", ccn };
+
+        var said = Texts(await SaysAsync("What does the patient owe for each line?", Visited("1", Mammogram, GeneralCcn), Visited("2", Visit, null)));
+
+        Assert.Contains(said, s => s.StartsWith("Line 1: To the facility, the patient pays $", StringComparison.Ordinal));
+        Assert.Contains(said, s => s.StartsWith("Line 1: To the clinician, the patient pays $", StringComparison.Ordinal));
+        Assert.Contains(said, s => s.StartsWith("Line 2: To the facility, no price.", StringComparison.Ordinal));
+        Assert.Empty(Responses);
+    }
+
+    // A drug's rate is the same everywhere, so it adds to the others, as on the worksheet: such a claim had no total here.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "WS-09")]
+    public async Task A_drug_counts_in_the_claims_total()
+    {
+        var said = Texts(await SaysAsync("What does the patient owe for each line?", CaneOn("1"), new { id = "2", code = TestWorld.Drug, dateOfService = "2026-07-15", units = 1, location = new { zip = Zip } }));
+
+        Assert.Contains(said, s => s.StartsWith("The whole claim, adding up both lines: The patient pays $", StringComparison.Ordinal));
+    }
+
+    // What would be wrong with a change is not what is wrong now: it was answered for the claim as entered.
+    [Theory]
+    [InlineData("Would there be a problem with this claim if I billed 11 units?")]
+    [InlineData("If I bill 11 units on line 1, is there anything wrong with the claim?")]
+    [Trait("Req", "AI-01")]
+    public async Task What_would_be_wrong_with_a_change_is_priced_again(string question)
+    {
+        Foundry.Answer(Again("1", units: "11"));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync(question, CaneOn("1")));
+        Assert.DoesNotContain(said, s => s.Contains("nothing to fix", StringComparison.Ordinal));
+        Assert.Contains(said, s => s.StartsWith("Line 1: Medically unlikely edit: 11 units", StringComparison.Ordinal));
+    }
+
+    // Nor is a question about an amount, a date or another claim one about what is wrong with this one.
+    [Theory]
+    [InlineData("Is there an error in the deductible amount shown?")]
+    [InlineData("What is the issue with the date of service?")]
+    [InlineData("Why was there a problem with my last claim for this code?")]
+    [Trait("Req", "AI-01")]
+    public async Task A_question_about_something_else_is_not_answered_as_what_is_wrong(string question)
+    {
+        Foundry.Answer(NoAnswer(price: false));
+        await SaysAsync(question, CaneOn("1"));
+        Assert.NotEmpty(Responses);
+    }
+
+    // A line that a change leaves without a price was left out, and the claim called the same.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_change_that_leaves_a_line_without_a_price_says_so()
+    {
+        Foundry.Answer(Again("2", modifiers: []));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync("What would the claim pay without the modifier on line 2?", CaneOn("1"), CaneOn("2")));
+        Assert.Contains(said, s => s.StartsWith("Line 2, with the change: no price. Enter modifier", StringComparison.Ordinal));
+        Assert.DoesNotContain(said, s => s.Contains("the same", StringComparison.Ordinal));
+        Assert.Contains("why it has no price", Responses.Last(), StringComparison.Ordinal);
+    }
+
+    // Two units as both sides are 150 percent of one side only where Medicare's amount is for one side (bilateral indicator 1);
+    // under indicator 2 it is for both.
+    [Theory]
+    [InlineData("1", "150 percent of the amount for one side, not 2 times it")]
+    [InlineData("2", "so it pays that amount once, not 2 times")]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "PS-01")]
+    public async Task Units_paid_as_both_sides_say_how(string indicator, string expected)
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(Sided(indicator));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync("What does Medicare pay for this?", new { id = "1", code = PhysicianService, units = 2, dateOfService = "2026-05-01", setting = "nonFacility", qpStatus = "notQp", location = new { zip = Zip } }));
+        Assert.Contains(said, s => s.StartsWith("Line 1: Medicare pays the 2 units as both sides of the body:", StringComparison.Ordinal) && s.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("How many times can this be billed on the same date of service?")]
+    [InlineData("How often can I bill this per date of service?")]
+    [InlineData("What is the frequency limit per day for this code?")]
+    [InlineData("What is the daily frequency limit?")]
+    [Trait("Req", "AI-01")]
+    public async Task How_often_on_one_day_is_answered_from_the_unit_limit(string question)
+    {
+        string[] limit = ["M1"];
+        Foundry.Answer(new { asksForPrice = false, asksForRule = true, ruleStatedIn = limit, answer = new[] { Sentence("Medicare allows at most 10 units of it on one line.", "fact", "M1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+        Assert.Equal("Medicare allows at most 10 units of it on one line.", Assert.Single(Texts(await SaysAsync(question, CaneOn("1")))));
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_limit_told_from_the_rule_alone_is_no_contradiction()
+    {
+        Foundry.Answer(new { asksForPrice = false, asksForRule = false, answer = new[] { Sentence("11 units is more than the limit of 10 units on one line.", "fact", "M1") }, noSource = false, priceAgain = (object?)null });
+        Assert.Contains(Texts(await SaysAsync("Can I bill 11 units of this?", CaneOn("1"))), s => s.StartsWith("11 units is more than the limit", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task Every_line_keeps_what_is_said_of_the_whole_claim()
+    {
+        const string question = "Explain how much every line pays and the claim total.";
+        Foundry.Answer(NoAnswer(price: true));
+        await SaysAsync(question, CaneOn("1"), CaneOn("2"), CaneOn("3"));
+        var claim = System.Text.RegularExpressions.Regex.Match(Responses.Last(), @"(R\d+)[^R]{1,40}line[^R]{1,40}the whole claim, amounts").Groups[1].Value;
+
+        Foundry.Answer(new
+        {
+            asksForPrice = true,
+            asksForRule = false,
+            answer = new[] { Sentence("Line 1 is the fee schedule amount for a new cane, $100.00.", "fact", "S1", "R1"), Sentence("Together the claim comes to $300.00.", "fact", claim) },
+            noSource = false,
+            priceAgain = (object?)null,
+        });
+        var said = Texts(await SaysAsync(question, CaneOn("1"), CaneOn("2"), CaneOn("3")));
+        Assert.StartsWith("Line 1 is the fee schedule amount", said[0], StringComparison.Ordinal);
+        Assert.Contains(said, s => s.StartsWith("Line 2: Medicare allows", StringComparison.Ordinal));
+        Assert.True(said.FindLastIndex(s => s.StartsWith("Line 3: Medicare allows", StringComparison.Ordinal)) is > 0 and var last && said.IndexOf("Together the claim comes to $300.00.") > last);
+    }
+
+    // The reason a line has no price is said once, and what is no fault of the claim is not among what to fix.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "PS-04")]
+    public async Task What_is_wrong_says_each_thing_once_and_keeps_notes_apart()
+    {
+        var said = Texts(await SaysAsync("What is wrong with this claim?", CaneOn("1"), CaneOn("2", modifier: null)));
+        Assert.Single(said, s => s.Contains("Enter modifier", StringComparison.Ordinal));
+
+        _api.Services.GetRequiredService<Snapshots>().Use(ForPayees);
+        var hospital = Texts(await SaysAsync("What is wrong with this claim?", new { id = "1", code = Mammogram, dateOfService = "2026-05-01", zip = Zip, setting = "outpatientHospital", ccn = GeneralCcn }));
+        Assert.StartsWith("Breaking B found nothing to fix", hospital[0], StringComparison.Ordinal);
+        Assert.Empty(Responses);
+    }
+
+    // The same model gave line 2 the modifier that line 1 has, and stopped at the fourth line of twelve.
+    [Theory]
+    [InlineData("Which modifiers does each line need, and why?")]
+    [InlineData("What modifiers should I put on this claim?")]
+    [InlineData("Does any line need a modifier?")]
+    [Trait("Req", "AI-01")]
+    public async Task The_modifiers_each_line_needs_come_from_the_engines_checks(string question)
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(WithPair());
+        object Physician(string id, string code, params string[] modifiers) => new { id, code, modifiers, dateOfService = "2026-05-01", setting = "nonFacility", qpStatus = "notQp", location = new { zip = Zip } };
+
+        var said = Texts(await SaysAsync(question, Physician("1", PhysicianService, "XU"), Physician("2", SecondService)));
+
+        Assert.Equal("Line 1: Has XU. XU is what lets line 2 be paid with line 1. Nothing Breaking B checks asks for another.", said[0]);
+        Assert.StartsWith("Line 2: Procedure-to-procedure edit:", said[1], StringComparison.Ordinal);
+        Assert.EndsWith("The modifier is on line 1.", said[1], StringComparison.Ordinal);
+        Assert.Equal(3, said.Count);
+
+        var denied = Texts(await SaysAsync(question, Physician("1", PhysicianService), Physician("2", SecondService)));
+        Assert.Equal("Line 1: Nothing Breaking B checks asks for a modifier.", denied[0]);
+        Assert.Contains("without a modifier that bypasses the edit", denied[1], StringComparison.Ordinal);
+        Assert.Empty(Responses);
+    }
+
+    // Every line is answered, however many there are, and lines that need the same are said once.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task Every_line_is_told_which_modifiers_it_needs()
+    {
+        object[] lines = [.. Enumerable.Range(1, 10).Select(i => CaneOn($"{i}")), CaneOn("11", modifier: null), CaneOn("12", modifier: null)];
+        var said = Texts(await SaysAsync("Which modifiers does each line need?", lines));
+
+        Assert.StartsWith("Lines 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10: Has NU.", said[0], StringComparison.Ordinal);
+        Assert.StartsWith("Lines 11 and 12: No price. Enter modifier", said[1], StringComparison.Ordinal);
+        Assert.Single(said[1].Split("Enter modifier")[1..]);
+
+        // One line named is one line answered, and a question about a change is still the model's.
+        Assert.StartsWith("Line 11: No price. Enter modifier", Texts(await SaysAsync("Which modifier does line 11 need?", lines))[0], StringComparison.Ordinal);
+        Assert.Empty(Responses);
+        Foundry.Answer(NoAnswer(price: false));
+        await SaysAsync("Which modifiers would each line need if it were a rental?", lines);
+        Assert.NotEmpty(Responses);
+    }
+
     // The same model: "Line 2 is denied for 2 units", of a line with one unit that is paid.
     [Theory]
     [InlineData("Line 1 is denied because it is over the daily limit.", false)]
@@ -387,6 +593,25 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Equal("It is replaced once every five years.", Assert.Single(Texts(answer)));
         Assert.True(answer.GetProperty("webSearched").GetBoolean());
     }
+
+    // The passage says what it is about wherever the word stands: at the end of a line, or in quotes.
+    [Theory]
+    [InlineData("Often Medicare will replace a\ncane\nonce every five years.")]
+    [InlineData("Often Medicare will replace a \u201ccane\u201d once every five years.")]
+    [Trait("Req", "AI-04")]
+    public async Task A_passage_about_the_service_counts_wherever_its_word_stands(string text)
+    {
+        await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync(
+                "INSERT INTO search.document_chunk (version_id, ordinal, section, first_page, last_page, level_one, text) VALUES ('00000000-0000-7000-8000-000000000091', 9, 'Part 3', 4, 4, 'absent', @text)", new { text });
+        }
+
+        Foundry.Answer(new { asksForPrice = false, asksForRule = true, ruleStatedIn = FirstPassage, answer = new[] { Sentence("It is replaced once every five years.", "fact", "P1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+        Assert.Equal("It is replaced once every five years.", Assert.Single(Texts(await SaysAsync("How often does Medicare replace a cane?", CaneOn("1")))));
+    }
+
+    private static readonly string[] FirstPassage = ["P1"];
 
     // Asked for every line, it explained two of twelve and gave no amounts.
     [Fact]

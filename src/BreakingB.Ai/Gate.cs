@@ -125,6 +125,9 @@ public sealed record WebSearchRequest(string Feature, string PromptVersion, stri
 
     public bool LevelOne { get; init; }
 
+    /// <summary>Whether a model must read the pages found, so that a search is not paid for once the day's AI requests are used up.</summary>
+    public required bool ReadByModel { get; init; }
+
     /// <summary>The most requests the batch may send, and the billable searches after which it starts no more (ADM-11).</summary>
     public required int BatchRequests { get; init; }
 
@@ -208,7 +211,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         {
             Batch = request.Batch,
             Reserved = MostToolCalls,
-            Admit = (connection, settings) => AdmitAsync(connection, settings, request),
+            Admit = async (connection, settings) => (request.ReadByModel ? await AdmitAsync(connection, settings) : null) ?? await AdmitAsync(connection, settings, request),
         };
         var (reply, problem, _, _) = await SendAsync(call, async (deployment, settings, usage) =>
         {

@@ -8173,7 +8173,7 @@ export interface components {
       codeFindingDays?: number | string;
       /**
        * Format: int32
-       * @description AI requests a day for everything except web lookups and search by meaning, across every user and client, from 1 to 100,000. One question or explanation takes one to three. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.
+       * @description AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to five. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.
        */
       dailyAnswers?: number | string;
       /**

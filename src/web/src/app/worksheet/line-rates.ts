@@ -3,7 +3,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { Api, type Schemas } from '../api/api';
 import { Loads } from '../core/loads';
 import {
-  denials,
+  denialOf,
   type Line,
   type NoAmount,
   rateName,
@@ -82,14 +82,6 @@ const again = 6000;
 /** What a line says instead of a rate while its files load, never that it has none. */
 const loadingText =
   'Still loading Medicare’s files for this code. Its rate appears here when they are ready.';
-
-/** Why Medicare denies all of an estimate, by its coding edits; null where it does not. */
-function denialOf(estimate: Line['estimates'][number]): string | null {
-  const { allowed } = estimate.amounts as Partial<Line['estimates'][number]['amounts']>;
-  return allowed?.status === 'available' && Number(allowed.value) === 0
-    ? (estimate.facts.defaults.find((d) => denials.has(d.reason))?.text ?? null)
-    : null;
-}
 
 /**
  * What prices still wait for, empty when nothing: what the first line that waits says of itself, since the note for the

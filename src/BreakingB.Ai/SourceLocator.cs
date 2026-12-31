@@ -41,6 +41,7 @@ public sealed class SourceLocator(NpgsqlDataSource database, Gate gate, PageFetc
         var search = await gate.SearchAsync(
             new WebSearchRequest(Feature, PromptVersion, Instructions, [new AiPart("dataset", JsonSerializer.Serialize(Sent(dataset, year), Json))], Guid.CreateVersion7())
             {
+                ReadByModel = false,
                 BatchRequests = settings.BatchRequests,
                 BatchSearches = settings.BatchSearches,
             },

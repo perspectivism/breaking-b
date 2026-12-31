@@ -38,7 +38,7 @@ const limits: readonly Setting[] = [
   },
   {
     key: 'dailyAnswers',
-    text: 'AI requests a day for questions, explanations and file proposals, for everyone',
+    text: 'AI requests a day for questions, explanations, file proposals and reading web pages, for everyone',
     limit: 'dailyAnswers',
     fallback: 1000,
   },

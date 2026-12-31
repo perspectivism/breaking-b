@@ -653,7 +653,15 @@ public static class TestWorld
     public const string SecondService = "G0109";
 
     /// <summary>Two physician services of a procedure-to-procedure edit that a modifier bypasses.</summary>
-    public static Snapshot WithPair()
+    public static Snapshot WithPair() => WithPair("0");
+
+    /// <summary>The same services with CMS's bilateral surgery indicator: 1 where the amount is for one side, 2 where it is for both.</summary>
+    public static Snapshot Sided(string indicator) => WithPair(indicator) with
+    {
+        Policy = new Policy([.. ForQualifyingStatus.Policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => p.Name is "pfs-bilateral")]),
+    };
+
+    private static Snapshot WithPair(string bilateral)
     {
         var row = new FileRow(new SourceFile(Guid.Empty, "hcpcs_code", "hcpcs_code.txt"), 1);
         CodeEntry Code(string code, string? pricing = null) => new() { Code = code, Pricing = pricing, Added = DateOnly.MinValue, Row = row };
@@ -669,7 +677,7 @@ public static class TestWorld
             Pctc = "0",
             GlobalDays = "XXX",
             MultipleProcedure = "0",
-            Bilateral = "0",
+            Bilateral = bilateral,
             Assistant = "9",
             CoSurgeons = "9",
             Team = "9",

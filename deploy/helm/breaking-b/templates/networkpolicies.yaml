@@ -29,10 +29,15 @@ and take only the connections in docs/specification/deployment.md#network-paths.
 {{- end }}
 {{- /*
 What each unit may reach besides DNS: Prometheus, PostgreSQL and public HTTPS (Entra tokens among it), except
-db-connect.sh's relay, which reaches PostgreSQL only.
+db-connect.sh's relay, which reaches PostgreSQL only. The api also reads the certificate at its own public address
+(OBS-05), and Cilium takes a connection to a load balancer of its own cluster for one to the pods behind it.
 */}}
+{{- $api := list $prometheus $database $public }}
+{{- if or .Values.gateway.enabled $np.gatewayNamespace }}
+{{- $api = append $api (dict "to" $fromGateway "ports" (list (dict "protocol" "TCP" "port" 443))) }}
+{{- end }}
 {{- $units := dict
-  "api" (list $prometheus $database $public)
+  "api" $api
   "db-tunnel" (list $database)
   "ingest" (list $prometheus $database $public)
   "migrate" (list $prometheus $database $public)

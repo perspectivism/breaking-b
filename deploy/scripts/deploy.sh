@@ -226,12 +226,17 @@ split() { tr ',' '\n' <<<"$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d
 # ---------------------------------------------------------------------
 
 # gateway_address GROUP NODE_GROUP: the public address of the gateway's load
-# balancer, found by the tag the Azure cloud provider puts on it.
+# balancer, found by the tag the Azure cloud provider puts on it; nothing
+# while there is none. Fails when it cannot be read: AKS makes the node
+# resource group, so access to the deployment's own is no access to it.
 gateway_address() {
-  az network public-ip list -g "$1" -o json 2>/dev/null |
-    jq -r --arg svc "$NAMESPACE/$NAMESPACE-approuting-istio" \
-      '[.[] | select((.tags["k8s-azure-service"] // "") | split(",") | index($svc)) | .ipAddress] | first // empty'
+  local addresses
+  addresses=$(bb_az_read network public-ip list -g "$1") || return 1
+  jq -r --arg svc "$NAMESPACE/$NAMESPACE-approuting-istio" \
+    '[.[] | select((.tags["k8s-azure-service"] // "") | split(",") | index($svc)) | .ipAddress] | first // empty' <<<"${addresses:-[]}"
 }
+# What reading the gateway's address takes, NODE_GROUP being where it is.
+address_access() { echo "Reading it takes the Reader role on the cluster's node resource group, $1, which AKS made."; }
 
 # The message IAM-05 gives when a group could not be given its app role.
 readonly GROUP_ROLE_NOTE="Group assignment requires Entra ID P1 or P2; assign users individually or upgrade."
@@ -366,20 +371,27 @@ summary() {
     --api-version 2025-04-01 --query properties.complianceState -o tsv 2>/dev/null || true)
   [[ $flux == Compliant ]] ||
     attention+=("Flux reports ${flux:-no state} for release $release, so that release may not be running yet. Check again later with deploy.sh --show-endpoints; if it stays so, see Troubleshooting in the deployment docs.")
-  ip=$(gateway_address "$node_rg" || true)
-  local name held app
-  if [[ -z $ip ]]; then
+  local name record held app unread=""
+  ip=$(gateway_address "$node_rg" 2>/dev/null) || unread=1
+  if [[ -n $unread ]]; then
+    attention+=("The gateway's public address could not be read, so $([[ -n $zone ]] && echo "whether the DNS zone ${zone##*/} points to it is not known" || echo "the address to point $host${grafana:+ and $grafana} to is not shown here"). $(address_access "$node_rg") With that role, run deploy.sh $([[ -n $zone ]] && echo "again to write the DNS records" || echo "--show-endpoints again").")
+  elif [[ -z $ip ]]; then
     attention+=("The gateway has no public address yet. Run deploy.sh --show-endpoints again in a few minutes: it shows the address to point $host${grafana:+ and $grafana} to.")
   elif [[ -z $zone ]]; then
     attention+=("At your DNS provider, point $host${grafana:+ and $grafana} to $ip (an A record${grafana:+ each}), unless $([[ -n $grafana ]] && echo "they already do" || echo "it already does").")
   else
     for name in "$host" $grafana; do
-      held=$(record_addresses "$zone" "$name") || held=unread
+      held=unread
+      ! record=$(bb_az_read rest --method get --url "$(record_url "$zone" "$name")") || held=$(record_addresses <<<"$record")
       case $held in
         "$ip") ;;
         unread) attention+=("The A record for $name could not be read in the DNS zone ${zone##*/}. It must hold $ip.") ;;
         "") attention+=("The DNS zone ${zone##*/} has no A record for $name. Run deploy.sh again to add it, or add one that holds $ip.") ;;
-        *) attention+=("The A record for $name in the DNS zone ${zone##*/} holds $held, which this deployment did not write, so it was left alone. Change it to $ip if $name is this deployment's.") ;;
+        *) if [[ $(record_owner <<<"$record") == "$id" ]]; then
+          attention+=("The A record for $name in the DNS zone ${zone##*/} holds $held, the gateway's address before. Run deploy.sh again to change it to $ip.")
+          continue
+        fi
+          attention+=("The A record for $name in the DNS zone ${zone##*/} holds $held, which this deployment did not write, so it was left alone. Change it to $ip if $name is this deployment's.") ;;
       esac
     done
   fi
@@ -444,17 +456,17 @@ show() { if [[ -t 1 ]]; then bb_sheet <<<"$1"; else printf '%s\n' "$1"; fi; }
 # record_url ZONE HOST: the address of HOST's A record in the DNS zone ZONE,
 # a resource ID, in Azure Resource Manager.
 record_url() {
-  local name=${2%".${1##*/}"}
-  [[ $name != "${1##*/}" ]] || name=@
+  local zone name
+  zone=$(lower "${1##*/}")
+  name=${2%".$zone"}
+  [[ $name != "$zone" ]] || name=@
   echo "https://management.azure.com$1/A/$name?api-version=2018-05-01"
 }
-# record_addresses ZONE HOST: the addresses HOST's A record holds, separated
-# by a comma and a space; nothing without one. Fails when it cannot be read.
-record_addresses() {
-  local record
-  record=$(bb_az_read rest --method get --url "$(record_url "$1" "$2")") || return 1
-  jq -r '[.properties.ARecords[]?.ipv4Address] | join(", ")' <<<"${record:-"{}"}"
-}
+# record_addresses, record_owner: the addresses an A record read from
+# standard input holds, separated by a comma and a space, and the deployment
+# that marked it as its own; nothing for each that it lacks.
+record_addresses() { jq -r '[.properties.ARecords[]?.ipv4Address] | join(", ")'; }
+record_owner() { jq -r '.properties.metadata.breakingbdeployment // empty'; }
 
 # write_records OUTPUTS PARAMETERS: the A records of the app's and Grafana's
 # names in the operator's Azure DNS zone (--dns-zone), written with your own
@@ -462,12 +474,17 @@ record_addresses() {
 # 0087). A record that holds other addresses and carries no mark of this
 # deployment is left alone; the summary names it.
 write_records() {
-  local zone node_group ip="" host record held body error
+  local zone node_group ip="" host record held body error unread=0
   zone=$(jq -r '.dnsZoneResourceId.value // empty' <<<"$2")
   [[ -n $zone ]] || return 0
   node_group=$(jq -r .nodeResourceGroup.value <<<"$1")
   for _ in $(seq "${BB_ADDRESS_WAITS:-20}"); do
-    ip=$(gateway_address "$node_group" || true)
+    # An answer that does not come is not one that says no; three in a row are.
+    if ip=$(gateway_address "$node_group" 2>/dev/null); then unread=0; else unread=$((unread + 1)); fi
+    if ((unread == 3)); then
+      bb_warn "No DNS record was written: the gateway's public address could not be read. $(address_access "$node_group")"
+      return 0
+    fi
     [[ -z $ip ]] || break
     bb_spin "Waiting for the gateway's public address" sleep "${BB_ADDRESS_SLEEP:-15}"
   done
@@ -475,10 +492,9 @@ write_records() {
   body=$(jq -nc --arg ip "$ip" --arg id "$ID" '{properties: {TTL: 300, metadata: {breakingbdeployment: $id}, ARecords: [{ipv4Address: $ip}]}}')
   while IFS= read -r host; do
     record=$(bb_az_read rest --method get --url "$(record_url "$zone" "$host")") || continue
-    held=$(jq -r --arg ip "$ip" --arg id "$ID" '[.properties.ARecords[]?.ipv4Address]
-      | if . == [$ip] then "right" elif . == [] then "none" else "other" end' <<<"${record:-"{}"}")
-    [[ $held != other || $(jq -r '.properties.metadata.breakingbdeployment // empty' <<<"$record") != "$ID" ]] || held=none
-    [[ $held == none ]] || continue
+    held=$(record_addresses <<<"$record")
+    [[ $held != "$ip" ]] || continue
+    [[ -z $held || $(record_owner <<<"$record") == "$ID" ]] || continue
     if error=$(az rest --method put --url "$(record_url "$zone" "$host")" --headers Content-Type=application/json --body "$body" -o none 2>&1); then
       bb_done "Pointed $host to $ip in the DNS zone ${zone##*/}."
     else
@@ -659,10 +675,17 @@ HELD='[]'
 if [[ $(az group exists -n "$GROUP") == true ]]; then
   HELD=$(az resource list -g "$GROUP" -o json | jq -c '[.[].tags["breaking-b-deployment"] // empty] | unique') ||
     bb_die "Could not list what is in $GROUP; nothing was changed."
+  # A run that stopped before its first resource left only the group, which
+  # says who made it: another name would leave the group to nobody.
+  if [[ $HELD == '[]' ]]; then
+    HELD=$(az group show -n "$GROUP" --query 'tags."breaking-b-created-by"' -o tsv) || bb_die "Could not read $GROUP; nothing was changed."
+    HELD=$(jq -nc --arg id "$HELD" '[$id | select(IN("", "None") | not)]')
+  fi
   if [[ $HELD != '[]' ]]; then
     HELD=$({ bb_az_read deployment group list -g "$GROUP" || echo failed; } | jq -c --argjson held "$HELD" 'sort_by(.properties.timestamp)
       | map(.properties.parameters // {} | select(.releaseTag != null) | {id: .deploymentId.value, name: .name.value}) as $runs
-      | $held | map(. as $id | {id: $id, name: ([$runs[] | select(.id == $id) | .name] | last // $id)})') ||
+      | $held | map(. as $id | {id: $id, name: ([$runs[] | select(.id == $id) | .name] | last // $id)})
+      | map(select(.name | test("^[a-z][a-z0-9]{2,15}$")))') ||
       bb_die "Could not read the deployments in $GROUP; nothing was changed."
   fi
 fi
@@ -706,10 +729,11 @@ SIZE=$(bb_value SIZE "$(was size small)" "Size (small, standard, large)")
 HOST=$(lower "$(bb_value HOSTNAME "$(was hostname "")" "Hostname people use, such as breaking-b.example.com (a domain you own)")")
 [[ $HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || bb_die "Not a hostname: $HOST"
 # Grafana's own name (ADR 0087): beside the app's, so that a certificate for
-# *.example.com is for both. A name such as example.com or example.co.uk has
-# no room beside it, so Grafana's goes under it.
+# *.example.com is for both. A name such as example.com or example.co.uk,
+# whose second level countries give out, has no room beside it, so Grafana's
+# goes under it.
 GRAFANA_DEFAULT=${HOST%%.*}-grafana.${HOST#*.}
-[[ $HOST == *.*.* && ! $HOST =~ ^[^.]+\.[a-z]{2,3}\.[a-z]{2}$ && ${GRAFANA_DEFAULT%%.*} =~ ^.{1,63}$ ]] || GRAFANA_DEFAULT=grafana.$HOST
+[[ $HOST == *.*.* && ! $HOST =~ ^[^.]+\.(ac|co|com|edu|go|gob|gov|govt|id|ltd|me|ne|net|nom|or|org|plc|sch)\.[a-z]{2}$ && ${GRAFANA_DEFAULT%%.*} =~ ^.{1,63}$ ]] || GRAFANA_DEFAULT=grafana.$HOST
 if jq -e 'has("grafanaHostname")' <<<"$PREVIOUS" >/dev/null; then
   GRAFANA_DEFAULT=$(was grafanaHostname "")
   GRAFANA_DEFAULT=${GRAFANA_DEFAULT:-none}
@@ -728,6 +752,7 @@ DNS_ZONE=$(kept DNS_ZONE "$(was dnsZoneResourceId "")")
 if [[ -n $DNS_ZONE ]]; then
   zone_name=$(az resource show --ids "$DNS_ZONE" --query name -o tsv 2>/dev/null) ||
     bb_die "No DNS zone $DNS_ZONE, or you may not read it."
+  zone_name=$(lower "$zone_name")
   for name in "$HOST" $GRAFANA_HOST; do
     [[ $name == *."$zone_name" || $name == "$zone_name" ]] || bb_die "$name is not in the DNS zone $zone_name."
   done
@@ -877,13 +902,21 @@ vcpus() { jq -r --arg size "$1" 'map(select(.name == $size)) | first | [.capabil
 family() { jq -r --arg size "$1" 'map(select(.name == $size)) | first | .family' <<<"$SKUS"; }
 SYSTEM_VCPUS=$(vcpus "$SYSTEM_VM_SIZE")
 VCPUS=$(vcpus "$VM_SIZE")
+NODE_MEMORY=$(jq -r --arg size "$VM_SIZE" 'map(select(.name == $size)) | first | [.capabilities[]? | select(.name == "MemoryGB") | .value | tonumber | floor] | first // 0' <<<"$SKUS")
+((NODE_MEMORY == 0 || APP_MEMORY < NODE_MEMORY)) ||
+  bb_die "The $SIZE size's nodes have $NODE_MEMORY GiB of memory in all, so the app cannot have $APP_MEMORY. Give a smaller --app-memory$([[ $SIZE == small ]] && echo ", or deploy with --size standard")."
 USAGE=$(az vm list-usage -l "$LOCATION" -o json)
 # An update already holds its nodes, which the usage counts: they are free
 # for it (DEP-04). A node pool's machine size cannot change in place, so an
 # update stops before deploying when either pool has another.
 POOLS='[]'
 if ((REDEPLOY)); then
-  POOLS=$(az aks show -g "$GROUP" -n "aks-$NAME" --query 'agentPoolProfiles[].{name: name, vmSize: vmSize, count: count}' -o json 2>/dev/null) || POOLS='[]'
+  CLUSTER=$(az aks show -g "$GROUP" -n "aks-$NAME" --query '{power: powerState.code, pools: agentPoolProfiles[].{name: name, vmSize: vmSize, count: count, zones: availabilityZones}}' -o json 2>/dev/null) || CLUSTER='{}'
+  POOLS=$(jq -c '.pools // []' <<<"$CLUSTER")
+  [[ $(jq -r '.power // empty' <<<"$CLUSTER") != Stopped ]] ||
+    bb_die "The cluster aks-$NAME is stopped, and Azure changes no stopped cluster; nothing was changed. Start it, then run this again: az aks start -g $GROUP -n aks-$NAME"
+  ! on "$ZONES" || jq -e 'all((.zones // []) != [])' <<<"$POOLS" >/dev/null ||
+    bb_die "The cluster's nodes are not spread over zones, and Azure cannot change that in a node pool that exists; nothing was changed. Use --zone-redundant off, or deploy a second one with a new --name and hostname."
   held=$(jq -r --arg name system '[.[] | select(.name == $name) | .vmSize] | first // empty' <<<"$POOLS")
   [[ -z $held || $held == "$SYSTEM_VM_SIZE" ]] ||
     bb_die "The cluster's system node pool runs $held; this release needs $SYSTEM_VM_SIZE (AKS system pools need at least 4 vCPUs, and a node pool's size cannot change in place). Tear the deployment down and deploy again, or keep the earlier release."
@@ -1212,7 +1245,7 @@ bb_row "Name prefix" "$NAME" "--name; give it again to update or retry this depl
 bb_row "Deployment ID" "$ID"
 bb_row "Address" "https://$HOST/" "$([[ -n $DNS_ZONE ]] && echo "deploy.sh writes the DNS record" || echo "you add the DNS record")"
 if [[ -n $GRAFANA_HOST ]]; then
-  bb_row "Grafana" "https://$GRAFANA_HOST/" "view only, with an address and a list of people of its own"
+  bb_row "Grafana" "https://$GRAFANA_HOST/" "view only, with a list of people of its own; --grafana-hostname gives it another address"
 else
   bb_row "Grafana" "not installed"
 fi
@@ -1262,13 +1295,20 @@ if [[ $GROUP_EXISTS == false ]] && ((!WHAT_IF)); then
 fi
 
 # A new DNS zone or name (INF-02, TDN-02): the previous record is named for the
-# operator to delete, since something else may use it by now.
+# operator to delete, since something else may use it by now. One whose name is
+# still in use, no other zone having been named, is still needed.
 OLD_ZONE=$(was dnsZoneResourceId "")
 if [[ -n $OLD_ZONE ]]; then
   for name in $(was hostname "") $(was grafanaHostname ""); do
-    [[ $(lower "$OLD_ZONE") == "$(lower "$DNS_ZONE")" && ( $name == "$HOST" || $name == "$GRAFANA_HOST" ) ]] ||
+    if [[ $name != "$HOST" && $name != "$GRAFANA_HOST" ]] || [[ -n $DNS_ZONE && $(lower "$OLD_ZONE") != "$(lower "$DNS_ZONE")" ]]; then
       attend "The A record for $name in the DNS zone ${OLD_ZONE##*/} pointed at this deployment before; delete it if nothing else uses it."
+    elif [[ -z $DNS_ZONE ]]; then
+      attend "The A record for $name in the DNS zone ${OLD_ZONE##*/} still points at this deployment and is needed. From now on, deploy.sh does not update it and teardown.sh does not remove it."
+    fi
   done
+fi
+if [[ -z $GRAFANA_HOST && -n $(was grafanaHostname "") ]]; then
+  attend "Grafana leaves the cluster. Its app registration, Breaking B ($ID) Grafana, stays with its list of people until teardown.sh removes it."
 fi
 
 # Codex signs in at /callback/<ID>, where the ID is the start of the SHA-256 of the server's address in base64url (seen in

@@ -99,8 +99,8 @@ foundry:
 api:
   replicas: 1
   # Medicare's data is held in memory, about 450 MiB for each release set
-  # (measured with 2026's): the one in use, a newer one while it is read, and
-  # two earlier ones that were asked for. A pod that needs more restarts with
+  # (measured with 2026's), and at most four at once: the one in use, a newer
+  # one while it is read, and two earlier ones that were asked for. A pod that needs more restarts with
   # OutOfMemoryException in its log (docs/runbooks/crash-loop.md).
   resources:
     requests: { cpu: 250m, memory: 1Gi }

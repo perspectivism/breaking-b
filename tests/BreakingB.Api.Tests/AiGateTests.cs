@@ -34,8 +34,8 @@ public sealed class AiGateTests : IAsyncLifetime
             new AiSettings { Enabled = true, MaxOutputTokens = maxOutputTokens, DailyAnswers = dailyAnswers, DailyRequests = dailyRequests, BatchSearches = batchSearches, WebLookup = true, WebLookupTerms = LookupTerms.Id }, "test-admin");
     }
 
-    private static WebSearchRequest Search(Guid batch, int batchSearches = 60) =>
-        new("web_lookup", "web-lookup-1", "Search.", [new AiPart("lookup", "{\"code\":\"E0100\"}")], batch) { BatchRequests = 20, BatchSearches = batchSearches };
+    private static WebSearchRequest Search(Guid batch, int batchSearches = 60, bool readByModel = false) =>
+        new("web_lookup", "web-lookup-1", "Search.", [new AiPart("lookup", "{\"code\":\"E0100\"}")], batch) { ReadByModel = readByModel, BatchRequests = 20, BatchSearches = batchSearches };
 
     private static readonly string[] SyntheticPage = ["https://www.cms.gov/synthetic.html"];
 
@@ -136,7 +136,11 @@ public sealed class AiGateTests : IAsyncLifetime
         Assert.Equal(Unavailable.DailyAnswers, (await gate.AskAsync(Question(), cancel)).Problem);
         Assert.Equal(sent, foundry.Requests.Count);
 
-        // Web lookups have limits of their own, and the next day starts at none.
+        // A search whose pages a model must read is not paid for, since nothing could read them.
+        Assert.Equal(Unavailable.DailyAnswers, (await gate.SearchAsync(Search(Guid.CreateVersion7(), readByModel: true), cancel)).Problem);
+        Assert.Equal(sent, foundry.Requests.Count);
+
+        // Other searches have limits of their own, and the next day starts at none.
         Assert.Null((await gate.SearchAsync(Search(Guid.CreateVersion7()), cancel)).Problem);
         clock.Now = Now.AddMinutes(2);
         Assert.Null((await gate.AskAsync(Question(), cancel)).Problem);

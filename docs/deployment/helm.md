@@ -117,7 +117,7 @@ The addresses under `publicUrl` that [Deploy to Azure](azure.md#what-you-get) li
 
 ### Grafana
 
-With `signIn.mode: Entra`, Grafana needs an address and an Entra app registration of its own, apart from Breaking B's ([ADR 0087](../adr/0087-less-trust-on-azure.md)). Set `grafana.hostname` and `grafana.clientId`. The registration needs:
+With `grafana.signIn: Entra`, the default whatever `signIn.mode` is, Grafana needs an address and an Entra app registration of its own, apart from Breaking B's ([ADR 0087](../adr/0087-less-trust-on-azure.md)). Set `grafana.hostname` and `grafana.clientId`. The registration needs:
 
 - the redirect address `https://<grafana.hostname>/login/azuread`, of the **Web** kind;
 - one app role for users with the value `Viewer`, given to the people who may look;
