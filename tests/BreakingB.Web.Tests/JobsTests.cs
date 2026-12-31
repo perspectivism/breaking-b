@@ -1910,14 +1910,18 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             await Expect(part.First).ToBeHiddenAsync();
         }
 
+        // A choice just made is drawn a moment later: wait for it, so what follows measures the page as it is printed.
+        foreach (var s in said)
+        {
+            await Expect(page.Locator("main")).ToContainTextAsync(s, new() { UseInnerText = true });
+        }
+
         // Every column of every table is on the page: a Letter sheet is 816 px wide, less a margin of 38 on each side.
         var size = page.ViewportSize!;
         await page.SetViewportSizeAsync(740, 980);
         Assert.Empty(await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('main :is(th, td)')].filter(e => { const b = e.getBoundingClientRect(); return b.width > 1 && b.right > document.documentElement.clientWidth + 1; }).map(e => e.outerHTML.slice(0, 120))"));
         await page.SetViewportSizeAsync(size.Width, size.Height);
 
-        var text = await page.Locator("main").InnerTextAsync();
-        Assert.All(said, s => Assert.Contains(s, text, StringComparison.Ordinal));
         Assert.Empty(await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('button:not(.term, .value, .box, .box button, .bar, .mono)')].filter(e => e.getClientRects().length > 0).map(e => e.outerHTML.slice(0, 80))"));
         if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
         {
