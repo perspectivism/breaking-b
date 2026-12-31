@@ -245,6 +245,11 @@ public sealed class CodeExplanationTests : IAsyncLifetime
         // The code goes with its description, since a clipped description alone may not say what the service is.
         Assert.Contains("E0100", Foundry.Requests[0].Body, StringComparison.Ordinal);
 
+        // The pages it was given are linked below; naming them in the words tells the person nothing. A nasal passage stays.
+        Foundry.Answer(new { text = "A ride past the nasal passage. We used pages N1, N4 and N5. The passages describe it." });
+        var other = await (await _client.Post(Path, new { code = "A0428", date = "2026-05-01" })).JsonAsync();
+        Assert.Equal("A ride past the nasal passage.", other.GetProperty("text").GetString());
+
         Foundry.Answer(new { text = "Medicare pays for it." });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.Post(Path, new { code = "E0135", date = "2026-05-01" })).StatusCode);
     }

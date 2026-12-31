@@ -91,7 +91,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         what one of it stands for, and that an additional one goes with another code. Otherwise say nothing about units.
         When you are not certain what a word of the description means, name the word and say that it is unclear; never guess.
         Use your own words: never recite an official description from memory. Say nothing about prices, payment, coverage,
-        modifiers or how to bill. Never write a web address.
+        modifiers or how to bill. Never write a web address, and never mention the pages, the passages or the description you were given.
         """;
 
     private static readonly AiSchema Schema = new("explanation", BinaryData.FromString(
@@ -201,7 +201,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         var parts = new List<AiPart> { new("code", row.Code), new("description", row.Text) { Document = true } };
         if (passages is { Count: > 0 })
         {
-            parts.Add(new AiPart("webPages", JsonSerializer.Serialize(passages.Select((p, i) => new { id = $"N{i + 1}", page = p.Title, text = p.Text }), Json)) { Document = true });
+            parts.Add(new AiPart("webPages", JsonSerializer.Serialize(passages.Select(p => new { page = p.Title, text = p.Text }), Json)) { Document = true });
         }
 
         var outcome = await gate.AskAsync(
@@ -258,12 +258,13 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
 
     /// <summary>
     /// The reply's text when it is one Breaking B can show: no address, no amount of money, not too long. A sentence about
-    /// payment or coverage is left out: only Medicare's own data says that here.
+    /// payment or coverage is left out: only Medicare's own data says that here. So is one about the pages it was given,
+    /// which are linked below the text.
     /// </summary>
     internal static string? Checked(string reply)
     {
         var text = Read(reply)?.Text?.Trim();
-        text = text is null ? null : string.Join(' ', Sentence().Split(text).Where(s => !Payment().IsMatch(s))).Trim();
+        text = text is null ? null : string.Join(' ', Sentence().Split(text).Where(s => !Payment().IsMatch(s) && !Given().IsMatch(s))).Trim();
         return text is { Length: > 0 and <= Longest } && !Address().IsMatch(text) && !Questions.Dollars().IsMatch(text) && !Questions.MoneyWords().IsMatch(text) ? text : null;
     }
 
@@ -298,6 +299,9 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
 
     [GeneratedRegex(@"(?<=[.!?])\s+")]
     private static partial Regex Sentence();
+
+    [GeneratedRegex(@"\bweb ?pages?\b|\bpages? N[0-9]|\b(?:the|these|those) (?:pages|passages)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Given();
 
     [GeneratedRegex(@"\b(?:medicare|medicaid|insur\w+|reimburs\w+|coverage|payments?|pays|paid|copay\w*|deductible)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Payment();

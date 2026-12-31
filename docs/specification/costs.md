@@ -64,7 +64,7 @@ Artificial intelligence (AI) is optional and billed by use, so what it costs dep
 
 The AI dashboard in Grafana estimates the cost of your own use. Breaking B reads the prices of the models it uses from the same service every day, and again when a model changes ([ADR 0084](../adr/0084-what-ai-costs.md)).
 
-Web lookup, on once an Admin turns AI on unless unticked, costs [$7 per 1,000 calls](https://learn.microsoft.com/en-us/web-iq/resources/pricing) (retrieved 2026-12-08) when the search uses Web IQ. At the proposed limits of 100 requests a day and 3 searches each, that is at most about $2.10 a day, assuming one tool call is one billed call, which is not yet confirmed. Model tokens are extra. A question in **Ask about this price** that nothing here answers is one such request.
+Web lookup, on once an Admin turns AI on unless unticked, costs [$7 per 1,000 calls](https://learn.microsoft.com/en-us/web-iq/resources/pricing) (retrieved 2026-12-08) when the search uses Web IQ. At the default limits of 300 requests a day and 3 searches each, an estimate for an office of about 10 billers, that is at most about $6.30 a day, assuming one tool call is one billed call, which is not yet confirmed. Model tokens are extra. A question in **Ask about this price** that nothing here answers is one such request.
 
 ## Optional security features
 

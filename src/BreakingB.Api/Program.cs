@@ -178,11 +178,12 @@ var app = builder.Build();
 // Built now, not at first use, so a sign-in setting that cannot work stops the start (LOC-03, IAM-08).
 app.Services.GetRequiredService<NpgsqlDataSource>();
 
-// Rare counters start at zero and are exported as api starts: Prometheus counts an increase only from a series' first
-// sample, so one that first appeared at 1 would hide that event (ADR 0030).
+// Rare counters, and those AI costs are estimated from, start at zero and are exported as api starts: Prometheus counts an
+// increase only from a series' first sample, so one that first appeared at 1 would hide that event (ADR 0030).
 app.Lifetime.ApplicationStarted.Register(() =>
 {
-    BreakingB.Ai.AiTelemetry.StartAtZero();
+    var foundry = app.Services.GetRequiredService<BreakingB.Ai.Foundry>();
+    BreakingB.Ai.AiTelemetry.StartAtZero(foundry.Connected ? foundry.Models : null);
     app.Services.GetService<OpenTelemetry.Metrics.MeterProvider>()?.ForceFlush(5000);
 });
 // A body that does not fit the contract is the caller's error (400), not the server's (API-03), so no error is logged for it.

@@ -135,9 +135,23 @@ public static class AiTelemetry
     /// Starts each rare counter of a long-running process at zero, once its metrics are collected: Prometheus counts an
     /// increase only from a series' first sample, so a series that first appears at 1 would hide that first event.
     /// </summary>
-    public static void StartAtZero()
+    /// <param name="models">The models in use while AI is connected, so that the first use after a start counts in the cost.</param>
+    public static void StartAtZero(ModelSet? models)
     {
         ModelChanged.Add(0);
+        if (models is not null)
+        {
+            // Web searches run on the model for explanations (Gate.SearchAsync).
+            Searches.Add(0, new KeyValuePair<string, object?>("role", ModelRoles.Explanations));
+            foreach (var role in models.Roles)
+            {
+                foreach (var type in role.Role == ModelRoles.Embeddings ? ["input"] : (string[])["input", "output"])
+                {
+                    Tokens.Add(0, new TagList { { "role", role.Role }, { "model", role.Model }, { "type", type } });
+                }
+            }
+        }
+
         foreach (var kind in (string[])["mapping", "source_location"])
         {
             foreach (var decision in (string[])["accepted", "rejected"])

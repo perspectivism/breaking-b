@@ -225,6 +225,66 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Equal(2, Responses.Count());
     }
 
+    // Found with a real model: it had the new price, and the person read that no source was found. The engine's amounts answer
+    // a question about an amount; one about a rule still needs its source.
+    [Theory]
+    [InlineData("What would it cost with 2 units?", false)]
+    [InlineData("Is a second one covered?", true)]
+    [Trait("Req", "AI-01")]
+    public async Task A_new_price_answers_a_question_about_an_amount_whatever_the_model_makes_of_it(string question, bool noSource)
+    {
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line = "1", units = "2", modifiers = (string[]?)null, setting = (string?)null, rentalMonth = (int?)null } });
+        Foundry.Answer(new { asksForRule = true, ruleStatedIn = Array.Empty<string>(), answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question, request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal(noSource, answer.GetProperty("noSource").GetBoolean());
+        var said = Assert.Single(answer.GetProperty("answer").EnumerateArray());
+        if (noSource)
+        {
+            Assert.StartsWith(Questions.NoSourceText, said.GetProperty("text").GetString(), StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Matches(@"^Line 1: Medicare allows \$[0-9.,]+ as entered and \$[0-9.,]+ with the change, \$[0-9.,]+ more \(100\.0%\)\.$", said.GetProperty("text").GetString());
+        Assert.Equal("fact", said.GetProperty("kind").GetString());
+        Assert.Single(said.GetProperty("citations").EnumerateArray());
+        Assert.False(answer.GetProperty("webSearched").GetBoolean());
+    }
+
+    // Found with a real model: "the passages you gave do not mention it", which a person never sees, passed for an answer.
+    [Theory]
+    [InlineData("The passages you gave do not mention this service.", false)]
+    [InlineData("I cannot say more from the data provided.", false)]
+    [InlineData("Nothing in what was provided shows a modifier.", false)]
+    [InlineData("Their steps are missing from this view.", false)]
+    [InlineData("If you provided both services, each has its own line.", true)]
+    [InlineData("The records must show why the cane was given.", true)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-07")]
+    public async Task A_sentence_about_what_the_model_was_sent_is_no_answer(string text, bool kept)
+    {
+        Foundry.Answer(new { answer = new[] { Sentence(text, "interpretation", "L1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What is assumed?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal(!kept, answer.GetProperty("noSource").GetBoolean());
+        Assert.Equal(kept, Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString() == text);
+    }
+
+    // Found with a real model: a date of service two months ago was called a future date.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task Todays_date_goes_with_a_question()
+    {
+        Foundry.Answer(new { answer = new[] { Sentence("Line 1 is a cane.", "fact", "L1") }, noSource = false, priceAgain = (object?)null });
+        var before = DateTime.UtcNow;
+
+        await _client.Post(Path, new { question = "What is wrong with this claim?", request = new { lines = new[] { CaneLine } } });
+
+        Assert.Contains(new[] { before, DateTime.UtcNow }, d => Unescaped().Contains($"{d:yyyy-MM-dd}", StringComparison.Ordinal));
+    }
+
     [Fact]
     [Trait("Req", "AI-01")]
     public async Task A_change_the_engine_cannot_price_is_said_and_never_sent_as_Level_I()

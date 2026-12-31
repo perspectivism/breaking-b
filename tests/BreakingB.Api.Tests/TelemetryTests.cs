@@ -298,6 +298,27 @@ public sealed class TelemetryTests(TelemetryTests.Factory api) : IClassFixture<T
         Assert.All(["outcome=priced", "outcome=provisional", "outcome=unavailable"], o => Assert.Contains(o, outcomes));
     }
 
+    // Found on a running instance: the first tokens and searches after each start were missing from the estimated cost.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Req", "OBS-03")]
+    public void Api_exports_what_AI_costs_are_estimated_from_before_the_first_use(bool connected)
+    {
+        List<MetricSnapshot> exported = [];
+        using var meters = OpenTelemetry.Sdk.CreateMeterProviderBuilder().Metrics(_ => null).AddInMemoryExporter(exported).Build();
+        BreakingB.Ai.AiTelemetry.StartAtZero(connected ? BreakingB.Ai.ModelSet.From(key => key == "Foundry:Roles:proposals:Model" ? "test-zero-model" : null) : null);
+        Assert.True(meters.ForceFlush());
+
+        var tokens = Labels(exported, "breakingb.ai.tokens").Where(l => l.Contains("test-zero-model", StringComparison.Ordinal)).ToList();
+        Assert.Equal(connected ? 2 : 0, tokens.Count);
+        if (connected)
+        {
+            Assert.Contains("role=explanations", Labels(exported, "breakingb.ai.searches"));
+            Assert.DoesNotContain(Labels(exported, "breakingb.ai.tokens"), l => l.Contains("role=embeddings", StringComparison.Ordinal) && l.Contains("output", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     [Trait("Req", "OBS-03")]
     [Trait("Req", "OBS-05")]

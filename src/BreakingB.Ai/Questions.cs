@@ -140,7 +140,7 @@ public sealed partial class Questions(
     Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, WebAnswers web, CodeFinder finder, NpgsqlDataSource database, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-6";
+    public const string PromptVersion = "question-7";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
@@ -178,10 +178,18 @@ public sealed partial class Questions(
         answer for every line it fits, saying nothing of the others. Lines listed under amountsOnly have their amounts but no
         steps: when the question needs their steps, say to ask again with that line's number. Answer the question itself
         first, in at most four short sentences, in plain language for someone who is not a billing expert, and leave out what
-        was not asked and what is not known. Mark a sentence "fact" only when what you cite states it, and cite those IDs. Mark
+        was not asked and what is not known. Only when the question asks about each line or every line, write one short
+        sentence for each line of the claim instead, in order and leaving none out: for a line under amountsOnly, say what
+        it comes to and under which fee schedule. Mark a sentence "fact" only when what you cite states it, and cite those IDs. Mark
         anything else "interpretation". Never write a web address. Never write a dollar amount that is not in a step, a record
         or a web passage you cite, and write each with its dollar sign. Never calculate. Never write a code that is not in the
-        data. Never write an ID in a sentence, or speak of records, steps, data or this claim's fields: say what they say.
+        data. Never write an ID in a sentence, or speak of records, steps, data, passages or this claim's fields, or of what you were
+        given or not given: say what they say. When they say nothing about what was asked, only about something else, that is
+        no answer: set noSource to true.
+        The part today is today's date: only a later date of service is in the future.
+        The modifiers a line already has are in its modifiers. Say of one that it is already there, and never that the line
+        needs it added. A record that two codes are paid together with a modifier is about the line it names first, whose
+        modifier it is: the other line does not need it.
         Web lookup findings (IDs starting with G) are what Breaking B read from a web page it fetched, with passages of that
         page; cite one only for what its page states, and say whether Breaking B verified it.
         If the data does not support an answer, set noSource to true and leave answer empty. Set aboutMedicare to false only
@@ -399,7 +407,7 @@ public sealed partial class Questions(
             whatIf = await AgainAsync(new Reply.Change(asked.Id, null, null, null, null, date.AddYears(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), claim: body.Line is null);
         }
 
-        var first = await gate.AskAsync(Ask(question, data, levelOne, whatIf, found.Count > 0, onWeb: false, last: false), cancellationToken);
+        var first = await gate.AskAsync(Ask(question, today, data, levelOne, whatIf, found.Count > 0, onWeb: false, last: false), cancellationToken);
         if (first.Problem is { } problem)
         {
             return new QuestionOutcome(null, [], problem);
@@ -411,7 +419,7 @@ public sealed partial class Questions(
         if (priceAgain is not null)
         {
             whatIf = await AgainAsync(priceAgain);
-            var second = await gate.AskAsync(Ask(question, data, levelOne, whatIf, found.Count > 0, onWeb: false, last: true), cancellationToken);
+            var second = await gate.AskAsync(Ask(question, today, data, levelOne, whatIf, found.Count > 0, onWeb: false, last: true), cancellationToken);
             if (second.Problem is { } againProblem)
             {
                 return new QuestionOutcome(null, [], againProblem);
@@ -423,11 +431,17 @@ public sealed partial class Questions(
 
         var (kept, review) = Check(reply, data, question);
         var supported = Supported(kept) && Stated(reply, data);
+        if (!supported && whatIf?.Result is not null && AsksPrice().IsMatch(question) && data.Differences() is { Count: > 0 } differences)
+        {
+            // The engine priced what was asked, so that is the answer whatever the model made of it: no source is missing.
+            (kept, supported, reply) = (differences, true, reply is null ? null : reply with { NoSource = false });
+        }
+
         var aboutMedicare = reply?.AboutMedicare ?? true;
         string? searchedFor = null;
         Unavailable? webProblem = null;
         var onWeb = false;
-        if ((!supported || reply!.NoSource) && found.Count == 0 && aboutMedicare && searchWeb)
+        if ((!supported || reply?.NoSource == true) && found.Count == 0 && aboutMedicare && searchWeb)
         {
             // "How often is this covered?" finds nothing: the service is named, where every code it could name may be sent to
             // web search. A dental code never is (AI-04).
@@ -441,7 +455,7 @@ public sealed partial class Questions(
             if (pages.Count > 0)
             {
                 data.AddPages(pages);
-                var third = await gate.AskAsync(Ask(question, data, levelOne || pages.Any(p => p.LevelOne), whatIf, searched: false, onWeb: true, last: true), cancellationToken);
+                var third = await gate.AskAsync(Ask(question, today, data, levelOne || pages.Any(p => p.LevelOne), whatIf, searched: false, onWeb: true, last: true), cancellationToken);
                 webProblem = third.Problem;
                 var fromPages = third.Reply is { } last ? Parse(last.Text) : null;
                 var (fromWeb, webReview) = Check(fromPages, data, question);
@@ -667,11 +681,11 @@ public sealed partial class Questions(
         return body.Request is null ? (null, [new FieldError("request", "Send the estimate the question is about.")]) : (question, []);
     }
 
-    private static AiRequest Ask(string question, Data data, bool levelOne, WhatIfBody? again, bool searched, bool onWeb, bool last)
+    private static AiRequest Ask(string question, DateOnly today, Data data, bool levelOne, WhatIfBody? again, bool searched, bool onWeb, bool last)
     {
         var parts = new List<AiPart>
         {
-            new("question", question), new("lines", data.ClaimJson()), new("steps", data.StepsJson()), new("result", data.ResultsJson()), new("rules", data.RulesJson()), new("files", data.FilesJson()), new("general", data.GeneralJson()),
+            new("question", question), new("today", today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), new("lines", data.ClaimJson()), new("steps", data.StepsJson()), new("result", data.ResultsJson()), new("rules", data.RulesJson()), new("files", data.FilesJson()), new("general", data.GeneralJson()),
             new("passages", data.PassagesJson()) { Document = true },
         };
         if (searched)
@@ -821,6 +835,12 @@ public sealed partial class Questions(
             var citations = given.Where(data.Citations.ContainsKey).ToList();
             (cited, unknownCitations) = (cited + given.Count, unknownCitations + given.Count - citations.Count);
             var kind = sentence.Kind == "fact" && citations.Count > 0 ? "fact" : sentence.Kind == "interpretation" ? "interpretation" : null;
+            if (Given().IsMatch(text))
+            {
+                // A sentence about what the model was sent tells the person nothing.
+                continue;
+            }
+
             text = data.WithDollars(text);
             var amountsKnown = data.AmountsKnown(text, citations);
             unknownAmounts += amountsKnown ? 0 : 1;
@@ -864,6 +884,16 @@ public sealed partial class Questions(
 
     [GeneratedRegex(@"^\W*why\b", RegexOptions.IgnoreCase)]
     private static partial Regex Why();
+
+    /// <summary>A question about an amount, which a new price answers.</summary>
+    [GeneratedRegex(@"\bhow much\b|\b(?:amounts?|costs?|owes?|pa(?:id|y|ys)|prices?|priced)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AsksPrice();
+
+    // What the model was sent, spoken of as such.
+    [GeneratedRegex(
+        @"\b(?:context|data|material|passages?|traces?)(?: (?:that|which))?(?: (?:you|I)(?: have|'ve|’ve| was| were)?| (?:is|are|was|were))? (?:gave|given|provided|sent|shared|shown)\b|\bI (?:was|have been) (?:given|sent)\b|\byou (?:gave|sent) me\b|\bin what was (?:given|provided|sent)\b|\b(?:missing from|in) this view\b",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex Given();
 
     [GeneratedRegex(@"\s{2,}")]
     private static partial Regex Spaces();
@@ -1059,12 +1089,20 @@ public sealed partial class Questions(
         {
             foreach (var (line, answer, before, after) in ClaimAmounts.Differences(first, again))
             {
-                AddWithAmounts(
-                    line.Id, "the difference",
-                    $"{(answer is null ? "" : $"If {answer}: ")}Medicare allows {ClaimAmounts.Dollars(before)} as entered and {ClaimAmounts.Dollars(after)} priced again, {ClaimAmounts.Change(before, after)}.",
-                    new { }, "priced again, ");
+                var says = $"Medicare allows {ClaimAmounts.Dollars(before)} as entered and {ClaimAmounts.Dollars(after)} priced again, {ClaimAmounts.Change(before, after)}.";
+                AddWithAmounts(line.Id, "the difference", $"{(answer is null ? "" : $"If {answer}: ")}{says}", new { }, "priced again, ");
+                if (before != after)
+                {
+                    var with = says.Replace(" priced again,", " with the change,", StringComparison.Ordinal);
+                    _differences.Add(new AnswerSentence($"Line {line.Id}: {(answer is null ? with : $"if {answer}, {with}")}", "fact", [$"R{_results.Count}"]));
+                }
             }
         }
+
+        // How each line's allowed amount differs once priced again, as sentences for the person.
+        private readonly List<AnswerSentence> _differences = [];
+
+        public IReadOnlyList<AnswerSentence> Differences() => _differences;
 
         private void AddWithAmounts(string? line, string what, string text, object details, string scenario)
         {

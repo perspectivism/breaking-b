@@ -561,7 +561,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
 
             var explanation = page.GetByRole(AriaRole.Region, new() { Name = "AI explanation of E0135" });
             await Expect(explanation).ToContainTextAsync("folds flat");
-            await Expect(explanation.Locator(".hint")).ToHaveTextAsync($"Written by AI from CMS's description, “{Clipped}”, and what this page says: medical.example.com.");
+            await Expect(explanation.Locator(".hint")).ToHaveTextAsync($"Written by AI from CMS's description, “{Clipped}”, and this page: medical.example.com.");
             await Expect(explanation.GetByRole(AriaRole.Link)).ToHaveAttributeAsync("href", Medical);
             Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
             if (Environment.GetEnvironmentVariable("LOOK") is { } folder)

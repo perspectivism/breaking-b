@@ -84,13 +84,13 @@ public sealed class AiConfigurationTests
     public void Usage_limits_ship_finite_and_refuse_values_out_of_range()
     {
         var defaults = new AiSettings();
-        Assert.Equal((16_000, 20, 100, 60, 300), (defaults.MaxOutputTokens, defaults.BatchRequests, defaults.DailyRequests, defaults.BatchSearches, defaults.DailySearches));
+        Assert.Equal((16_000, 20, 300, 60, 900), (defaults.MaxOutputTokens, defaults.BatchRequests, defaults.DailyRequests, defaults.BatchSearches, defaults.DailySearches));
         Assert.Null(defaults.Problem());
 
         Assert.NotNull((defaults with { MaxOutputTokens = 99 }).Problem());
         Assert.NotNull((defaults with { BatchRequests = 0 }).Problem());
         Assert.NotNull((defaults with { DailyRequests = 100_001 }).Problem());
         Assert.NotNull((defaults with { DailySearches = 0 }).Problem());
-        Assert.NotNull((defaults with { BatchRequests = 101 }).Problem());
+        Assert.NotNull((defaults with { BatchRequests = 301 }).Problem());
     }
 }

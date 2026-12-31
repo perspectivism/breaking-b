@@ -96,7 +96,8 @@ While AI features are on, **Ask about this price** follows every result, includi
 - each fact cites a line, a calculation step, a record of the result, a loaded file, or a passage of a CMS document or page, numbered and listed once under **Sources**;
 - a sentence no source supports is labeled **Interpretation**;
 - a fact without a citation Breaking B sent, any sentence with a dollar amount that neither the engine nor a cited web page gives, or one naming a code Breaking B did not send, is not shown, and web addresses are removed;
-- when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI;
+- when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI; asked about an amount, it gives them even when the model finds no answer;
+- a question about every line gets a sentence for each line, and any other at most four;
 - a question about what Medicare covers, allows or requires, such as how often, is answered only from a source that states that rule ([decision 0083](adr/0083-questions-answered-from-amounts-and-rules.md)).
 
 **What changed since last year?** uses no AI: Breaking B prices the claim a year earlier and gives the difference for the claim and each line, and which of Medicare's rates changed. A 2026 physician line is compared with its one 2025 rate for each answer to whether the clinician is a qualifying Alternative Payment Model participant.
@@ -157,7 +158,7 @@ Each of these runs only when an Admin asks, while AI is on, and only proposes:
 
 **Monitoring.** Every attempt sent to Foundry is counted by role and outcome, with its duration, tokens and searches; each is also a client span with the OpenTelemetry generative AI attributes for model, provider and token use. Prompts and answers are never recorded. The AI dashboard in Grafana shows them with web lookup use against its limits, the estimated cost of each model, proposals accepted and rejected, and the latest evaluation results ([operations](specification/operations.md#telemetry), [runbook](runbooks/ai-failing.md)).
 
-**What it costs.** Breaking B reads the prices of the models you use from Microsoft's public price list once a day, and within a minute or so after you change a model. The dashboard shows each price with the date it was read. It is an estimate, without discounts for repeated input; your Azure bill has the real amount. **Price not found** means the list has no single price for that model, region and deployment type, or that Breaking B does not know them yet: run `scripts/ai-setup.sh` or `deploy.sh` again ([decision 0084](adr/0084-what-ai-costs.md)).
+**What it costs.** Breaking B reads the prices of the models you use from Microsoft's public price list once a day, and within a minute or so after you change a model. The dashboard shows each price with the date it was read. It is an estimate for the time range chosen, without discounts for repeated input. Your Azure bill has the real amount, which appears [8 to 24 hours after use](https://learn.microsoft.com/azure/foundry/how-to/analyze-costs-cost-management). **Price not found** means the list has no single price for that model, region and deployment type, or that Breaking B does not know them yet: run `scripts/ai-setup.sh` or `deploy.sh` again ([decision 0084](adr/0084-what-ai-costs.md)).
 
 ## Related
 

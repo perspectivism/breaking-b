@@ -64,9 +64,9 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `webLookupTerms` | text, optional | empty | The web lookup terms the Admin was shown when turning web lookup on: send the id from webLookupTerms in the settings. Web lookup stays off when the search backend's terms change until an Admin confirms the new ones. |
 | `maxOutputTokens` | whole number | `16000` | The most output tokens one AI request may use, a model's reasoning included, from 100 to 100,000 (ADM-11). |
 | `batchRequests` | whole number | `20` | Web lookup requests one batch may send, from 1 to 500. |
-| `dailyRequests` | whole number | `100` | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
+| `dailyRequests` | whole number | `300` | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
 | `batchSearches` | whole number | `60` | Billable searches after which a batch starts no more requests, when the search backend reports them, from 1 to 1,500. Soft: requests already sent can pass it. |
-| `dailySearches` | whole number | `300` | Billable searches after which no more web lookups start that day, when the search backend reports them, from 1 to 300,000. Soft, like the batch threshold. |
+| `dailySearches` | whole number | `900` | Billable searches after which no more web lookups start that day, when the search backend reports them, from 1 to 300,000. Soft, like the batch threshold. |
 | `codeFindingDays` | whole number | `90` | Days a code found by web lookup is kept, from 1 to 365 (AI-16). Like the other three, for findings saved from then on, from sources whose terms permit storing them. |
 | `descriptionFindingDays` | whole number | `90` | Days a description found by web lookup is kept, from 1 to 365 (AI-16). |
 | `priceFindingDays` | whole number | `30` | Days a provider's price found by web lookup is kept, from 1 to 365 (AI-16). |

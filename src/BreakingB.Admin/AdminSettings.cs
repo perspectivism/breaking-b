@@ -81,13 +81,13 @@ public sealed record AiSettings
     public int BatchRequests { get; init; } = 20;
 
     [Description("Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC).")]
-    public int DailyRequests { get; init; } = 100;
+    public int DailyRequests { get; init; } = 300;
 
     [Description("Billable searches after which a batch starts no more requests, when the search backend reports them, from 1 to 1,500. Soft: requests already sent can pass it.")]
     public int BatchSearches { get; init; } = 60;
 
     [Description("Billable searches after which no more web lookups start that day, when the search backend reports them, from 1 to 300,000. Soft, like the batch threshold.")]
-    public int DailySearches { get; init; } = 300;
+    public int DailySearches { get; init; } = 900;
 
     [Description("Days a code found by web lookup is kept, from 1 to 365 (AI-16). Like the other three, for findings saved from then on, from sources whose terms permit storing them.")]
     public int CodeFindingDays { get; init; } = 90;
