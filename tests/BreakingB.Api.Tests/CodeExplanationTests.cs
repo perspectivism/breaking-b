@@ -17,7 +17,6 @@ public sealed class CodeExplanationTests : IAsyncLifetime
 {
     private const string Path = "/api/v1/codes/explain";
     private static readonly object Cane = new { code = "E0100", date = "2026-05-01" };
-    private static readonly string[] UsedPages = ["N1", "N9"];
 
     private readonly FoundryApiFactory _api = new();
     private HttpClient _client = null!;
@@ -149,7 +148,7 @@ public sealed class CodeExplanationTests : IAsyncLifetime
         const string Official = "https://www.cms.gov/synthetic/canes", Medical = "https://medical.example.com/canes", Other = "https://other.example.com/x";
         await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
         await connection.ExecuteAsync("UPDATE ref.hcpcs_code SET long_description = NULL WHERE code = 'E0100'");
-        Foundry.Answer(new { text = "A walking stick, by its short name.", pages = Array.Empty<string>() });
+        Foundry.Answer(new { text = "A walking stick, by its short name." });
 
         // Web lookup off: the description and what the model knows.
         var alone = await (await _client.Post(Path, Cane)).JsonAsync();
@@ -160,13 +159,14 @@ public sealed class CodeExplanationTests : IAsyncLifetime
         await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = true, WebLookup = true, WebLookupTerms = LookupTerms.Id }, "test-admin");
         _api.Web.Page(Official, "Synthetic: E0100 is a cane with a rubber tip.").Page(Medical, "Synthetic: E0100 helps a person who limps.").Page(Other, "Nothing about it.");
         Foundry.Searched([Other, Medical, Official]);
-        Foundry.Answer(new { text = "A walking stick with a rubber tip.", pages = UsedPages });
+        Foundry.Answer(new { text = "A walking stick with a rubber tip.", });
 
         var read = await (await _client.Post(Path, Cane)).JsonAsync();
         var again = await (await _client.Post(Path, Cane)).JsonAsync();
 
         Assert.Equal("A walking stick with a rubber tip.", read.GetProperty("text").GetString());
-        Assert.Equal(Official, Assert.Single(read.GetProperty("pages").EnumerateArray()).GetProperty("url").GetString());
+        // Every page that names the code went to the model, so every one is linked, CMS's first.
+        Assert.Equal([Official, Medical], read.GetProperty("pages").EnumerateArray().Select(p => p.GetProperty("url").GetString()));
         Assert.Equal((true, read.GetProperty("pages").GetRawText()), (again.GetProperty("cached").GetBoolean(), again.GetProperty("pages").GetRawText()));
         Assert.Equal(1, await CachedAsync());
 
@@ -178,9 +178,43 @@ public sealed class CodeExplanationTests : IAsyncLifetime
         Assert.DoesNotContain("Nothing about it", Foundry.Requests[2].Body, StringComparison.Ordinal);
 
         // A code with its full description needs no search.
-        Foundry.Answer(new { text = "A folding walker.", pages = Array.Empty<string>() });
+        Foundry.Answer(new { text = "A folding walker." });
         Assert.Equal(HttpStatusCode.OK, (await _client.Post(Path, new { code = "E0135", date = "2026-05-01" })).StatusCode);
         Assert.Equal(4, Foundry.Requests.Count);
+    }
+
+    // Pages that cannot be read or do not name the code make room for the next ones found; without any, the explanation is
+    // no final answer, so the web is searched again the next time someone asks.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    [Trait("Req", "AI-14")]
+    public async Task An_explanation_without_a_page_is_searched_for_again_and_a_page_further_down_is_read()
+    {
+        const string Missing = "https://missing.example.com/a", Other = "https://other.example.com/b", Gone = "https://gone.example.com/c", Medical = "https://medical.example.com/canes";
+        await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync("UPDATE ref.hcpcs_code SET long_description = NULL WHERE code = 'E0100'");
+        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = true, WebLookup = true, WebLookupTerms = LookupTerms.Id }, "test-admin");
+        _api.Web.Page(Other, "Nothing about it.").Page(Medical, "Synthetic: E0100 helps a person who limps.");
+
+        Foundry.Searched([Missing, Other, Gone]);
+        Foundry.Answer(new { text = "A walking stick, by its short name." });
+        var alone = await (await _client.Post(Path, Cane)).JsonAsync();
+        Assert.Empty(alone.GetProperty("pages").EnumerateArray());
+        Assert.Equal(2, Foundry.Requests.Count);
+
+        // Again nothing: the words kept are shown, with no second call to write them.
+        Foundry.Searched([Missing]);
+        var same = await (await _client.Post(Path, Cane)).JsonAsync();
+        Assert.Equal((true, "A walking stick, by its short name.", 0), (same.GetProperty("cached").GetBoolean(), same.GetProperty("text").GetString(), same.GetProperty("pages").GetArrayLength()));
+        Assert.Equal(3, Foundry.Requests.Count);
+
+        Foundry.Searched([Missing, Other, Gone, Medical]);
+        Foundry.Answer(new { text = "A walking stick for a person who limps." });
+        var read = await (await _client.Post(Path, Cane)).JsonAsync();
+        Assert.Equal("A walking stick for a person who limps.", read.GetProperty("text").GetString());
+        Assert.Equal(Medical, Assert.Single(read.GetProperty("pages").EnumerateArray()).GetProperty("url").GetString());
+        Assert.True((await (await _client.Post(Path, Cane)).JsonAsync()).GetProperty("cached").GetBoolean());
+        Assert.Equal((5, 1), (Foundry.Requests.Count, await CachedAsync()));
     }
 
     [Theory]

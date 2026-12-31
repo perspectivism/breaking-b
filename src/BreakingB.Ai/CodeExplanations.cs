@@ -40,7 +40,7 @@ public sealed record ExplainCodeResponse
     [Description("Where the original came from.")]
     public required SourceBody Source { get; init; }
 
-    [Description("The web pages the explanation used, which Breaking B fetched because the loaded description is clipped and web lookup is on; empty otherwise. None of their text is kept.")]
+    [Description("The web pages given to the model for the explanation, which Breaking B fetched because the loaded description is clipped and web lookup is on. Empty when no page was read: with a clipped description, no source then backs the explanation. None of their text is kept.")]
     public IReadOnlyList<ExplanationPage> Pages { get; init; } = [];
 
     [Description("True when the explanation was written earlier for this code, description and release.")]
@@ -51,7 +51,7 @@ public sealed record ExplainCodeResponse
     public required string PromptVersion { get; init; }
 }
 
-/// <summary>A web page an explanation used: who publishes it, with its address and when Breaking B fetched it.</summary>
+/// <summary>A web page given to the model for an explanation: who publishes it, with its address and when Breaking B fetched it.</summary>
 public sealed record ExplanationPage(string Title, string Url, DateTimeOffset RetrievedAt);
 
 /// <summary>An explanation, or why there is none: no description loaded, or AI unavailable.</summary>
@@ -66,7 +66,7 @@ public sealed record ExplainOutcome(ExplainCodeResponse? Explanation, bool NoDes
 public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gate, Foundry foundry, WebAnswers web, TimeProvider clock)
 {
     public const string Feature = "explain_code";
-    public const string PromptVersion = "explain-code-3";
+    public const string PromptVersion = "explain-code-4";
     public const string Label = "AI explanation";
 
     /// <summary>The longest explanation kept; a longer reply is not one.</summary>
@@ -77,11 +77,16 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         Explain one HCPCS code to someone who bills for it but was not there, in two or three short sentences of everyday
         words. Say what is done or supplied, to which part of the body, and what it is usually for. The description is often
         clipped and can leave out the very thing that is treated, so spelling out its abbreviations is not enough. Passages
-        of web pages, when there are any, say what the service is: rely on those about this code, and list the IDs of the
-        ones you used in pages. Otherwise use what medicine knows of the service this code stands for, and leave pages empty.
+        of web pages, when there are any, say what the service is: rely on those about this code. Otherwise use what medicine
+        knows of the service this code stands for.
         Be exact about what is treated, removed, destroyed, tested or supplied, and by what means. A clipped description may
         name only where the work is done: a procedure on the nerves that supply a joint does not treat the joint itself, and
         saying that it does is a serious mistake.
+        When the code stands for a level of something, such as of medical decision making, name exactly the level that the
+        description or a passage gives. Straightforward, low, moderate and high are four different levels: never put one in
+        place of another or in words that fit another. In a clipped description of a visit, sf means straightforward and mdm
+        means medical decision making. Never add how serious the problem is or how much testing or treatment it needs unless
+        the description or a passage says so.
         Only when the description itself says how the code is counted, such as each, additional or a number of minutes, say
         what one of it stands for, and that an additional one goes with another code. Otherwise say nothing about units.
         When you are not certain what a word of the description means, name the word and say that it is unclear; never guess.
@@ -94,8 +99,8 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["text", "pages"],
-          "properties": { "text": { "type": "string" }, "pages": { "type": "array", "items": { "type": "string" } } }
+          "required": ["text"],
+          "properties": { "text": { "type": "string" } }
         }
         """));
 
@@ -173,8 +178,8 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
             WHERE code = @Code AND description_sha256 = @hash AND release_id IS NOT DISTINCT FROM @ReleaseId AND upload_id IS NOT DISTINCT FROM @UploadId AND prompt_version = @PromptVersion
             """,
             new { row.Code, hash, row.ReleaseId, row.UploadId, PromptVersion });
-        // A clipped description says too little, so the web is read once for the code, while web lookup is on; an explanation
-        // written without it is written again then. The evaluation measures the model alone, and the ADA license an Admin
+        // A clipped description says too little, so the web is read for the code, while web lookup is on, until a page was: an
+        // explanation written without one is no final answer. The evaluation measures the model alone, and the ADA license an Admin
         // confirms does not name web search.
         var search = !fresh && row is { Type: "short", Publisher: not "ADA" } && cached?.Pages is null && await web.AvailableAsync(cancellationToken) is null;
         if (cached is not null && !fresh && !search)
@@ -186,12 +191,11 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         if (search)
         {
             var (found, notSearched) = await web.ForCodeAsync(Feature, row.Code, row.Text, cancellationToken);
-            if (notSearched is not null && cached is not null)
+            passages = notSearched is null ? found : [];
+            if (passages.Count == 0 && cached is not null)
             {
                 return Kept(cached);
             }
-
-            passages = notSearched is null ? found : null;
         }
 
         var parts = new List<AiPart> { new("code", row.Code), new("description", row.Text) { Document = true } };
@@ -222,9 +226,8 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
             return new ExplainOutcome(Response(row, text, outcome.Reply.Model, false, []), false, null);
         }
 
-        // Only IDs that were sent count, each page once.
-        var used = Read(outcome.Reply.Text)?.Pages ?? [];
-        ExplanationPage[] pages = [.. (passages ?? []).Where((_, i) => used.Contains($"N{i + 1}", StringComparer.Ordinal)).Select(p => new ExplanationPage(p.Title, p.Url.AbsoluteUri, p.RetrievedAt)).DistinctBy(p => p.Url)];
+        // Every page the model was given, once each, whether or not it would say that it used it.
+        ExplanationPage[] pages = [.. (passages ?? []).Select(p => new ExplanationPage(p.Title, p.Url.AbsoluteUri, p.RetrievedAt)).DistinctBy(p => p.Url)];
 
         await connection.ExecuteAsync(
             """
@@ -234,7 +237,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
               SET deployment = excluded.deployment, model_version = excluded.model_version, text = excluded.text, pages = excluded.pages, created_at = excluded.created_at
               WHERE code_explanation.pages IS NULL AND excluded.pages IS NOT NULL
             """,
-            new { row.Code, hash, row.ReleaseId, row.UploadId, PromptVersion, deployment = foundry.Models[ModelRoles.Explanations].Deployment, model = outcome.Reply.Model, text, pages = passages is null ? null : JsonSerializer.Serialize(pages, Json), now = clock.GetUtcNow() });
+            new { row.Code, hash, row.ReleaseId, row.UploadId, PromptVersion, deployment = foundry.Models[ModelRoles.Explanations].Deployment, model = outcome.Reply.Model, text, pages = pages.Length == 0 ? null : JsonSerializer.Serialize(pages, Json), now = clock.GetUtcNow() });
         return new ExplainOutcome(Response(row, text, outcome.Reply.Model, false, pages), false, null);
 
         ExplainOutcome Kept(CachedRow kept) => new(
@@ -304,5 +307,5 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
 
     private sealed record CachedRow(string Text, string? Model, string? Pages);
 
-    private sealed record Reply(string? Text, IReadOnlyList<string>? Pages);
+    private sealed record Reply(string? Text);
 }

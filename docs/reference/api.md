@@ -2419,7 +2419,7 @@ Response `200`:
   "pages": [],
   "cached": false,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "explain-code-3"
+  "promptVersion": "explain-code-4"
 }
 ```
 
@@ -7322,7 +7322,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `originalType` | string | yes | long, medium or short. |
 | `originalPublisher` | string | yes | Who published the original: CMS; AMA for one from a CPT file an Admin uploaded; ADA for a dental code's. |
 | `source` | [SourceBody](#sourcebody) | yes | Where the original came from. |
-| `pages` | [ExplanationPage](#explanationpage)[] |  | The web pages the explanation used, which Breaking B fetched because the loaded description is clipped and web lookup is on; empty otherwise. None of their text is kept. |
+| `pages` | [ExplanationPage](#explanationpage)[] |  | The web pages given to the model for the explanation, which Breaking B fetched because the loaded description is clipped and web lookup is on. Empty when no page was read: with a clipped description, no source then backs the explanation. None of their text is kept. |
 | `cached` | boolean | yes | True when the explanation was written earlier for this code, description and release. |
 | `model` | string |  |  |
 | `promptVersion` | string | yes |  |

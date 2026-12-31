@@ -8794,7 +8794,7 @@ export interface components {
       originalPublisher: string;
       /** @description long, medium or short. */
       originalType: string;
-      /** @description The web pages the explanation used, which Breaking B fetched because the loaded description is clipped and web lookup is on; empty otherwise. None of their text is kept. */
+      /** @description The web pages given to the model for the explanation, which Breaking B fetched because the loaded description is clipped and web lookup is on. Empty when no page was read: with a clipped description, no source then backs the explanation. None of their text is kept. */
       pages?: components['schemas']['ExplanationPage'][];
       promptVersion: string;
       /** @description Where the original came from. */

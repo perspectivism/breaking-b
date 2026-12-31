@@ -404,6 +404,62 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         }
     }
 
+    // A clipped description is backed by the pages read, each linked; without one, the words say that nothing backs them.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Req", "AI-14")]
+    [Trait("Req", "EXP-09")]
+    public async Task An_explanation_links_the_pages_read_or_says_that_it_is_not_verified(bool read)
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await WorksheetAsync("E0100", 320);
+            await page.RouteAsync("**/api/v1/codes/explain", route => route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = """{"cached":false,"code":"E0100","label":"AI explanation","text":"A synthetic walking cane made of any material.","original":"Synthetic cane","originalPublisher":"CMS","originalType":"short","promptVersion":"test","source":{"kind":"dataset","dataset":"hcpcs","file":"synthetic.txt"},"pages":"""
+                    + (read ? """[{"title":"CMS, Canes","url":"https://www.cms.gov/synthetic/canes","retrievedAt":"2026-05-01T12:00:00Z"},{"title":"medical.example.com, Walking aids","url":"https://medical.example.com/canes","retrievedAt":"2026-05-01T12:00:00Z"}]}""" : "[]}"),
+            }));
+            await page.GetByRole(AriaRole.Button, new() { Name = "Explain in plain language" }).ClickAsync();
+            var explanation = page.GetByRole(AriaRole.Region, new() { Name = "AI explanation of E0100" });
+            const string Unverified = "No source page could be read, so this explanation is not verified.";
+            if (read)
+            {
+                await Expect(explanation).ToContainTextAsync("Written by AI from CMS's description, “Synthetic cane”, and these pages: CMS, Canes, medical.example.com, Walking aids.");
+                await Expect(explanation.GetByRole(AriaRole.Link, new() { Name = "CMS, Canes" })).ToHaveAttributeAsync("href", "https://www.cms.gov/synthetic/canes");
+                await Expect(explanation.GetByRole(AriaRole.Link)).ToHaveCountAsync(2);
+                await Expect(explanation).Not.ToContainTextAsync(Unverified);
+            }
+            else
+            {
+                await Expect(explanation).ToContainTextAsync($"and general medical knowledge. {Unverified}");
+            }
+
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
+            var violations = await page.AccessibilityAsync();
+            Assert.True(violations.Length == 0, violations.Describe());
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+                {
+                    await page.EmulateMediaAsync(new() { ColorScheme = scheme });
+                    await page.WaitForTimeoutAsync(500);
+                    foreach (var width in new[] { 320, 375, 768, 1280 })
+                    {
+                        await page.SetViewportSizeAsync(width, 900);
+                        await page.Locator(".line").First.ScreenshotAsync(new() { Path = Path.Combine(folder, $"explain-{read}-{scheme}-{width}.png") });
+                    }
+                }
+            }
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
     // With search by meaning ready, the box lists what has the words, then what only means the same, from one server.
     [Fact]
     [Trait("Req", "SRCH-02")]

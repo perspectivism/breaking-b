@@ -32,7 +32,7 @@ const publishers: Readonly<Record<string, string>> = {
             x.original
           }}”, and
           @if (x.pages?.length) {
-            what {{ x.pages.length === 1 ? 'this page says' : 'these pages say' }}:
+            {{ x.pages.length === 1 ? 'this page' : 'these pages' }}:
             @for (page of x.pages; track page.url) {
               <a [href]="page.url" target="_blank" rel="noopener noreferrer">{{ page.title }}</a>{{
                 $last ? '.' : ', '
@@ -40,6 +40,9 @@ const publishers: Readonly<Record<string, string>> = {
             }
           } @else {
             general medical knowledge.
+            @if (x.originalType === 'short') {
+              <strong>No source page could be read, so this explanation is not verified.</strong>
+            }
           }
         </p>
       </div>

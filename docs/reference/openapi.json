@@ -10591,7 +10591,7 @@
             "items": {
               "$ref": "#/components/schemas/ExplanationPage"
             },
-            "description": "The web pages the explanation used, which Breaking B fetched because the loaded description is clipped and web lookup is on; empty otherwise. None of their text is kept."
+            "description": "The web pages given to the model for the explanation, which Breaking B fetched because the loaded description is clipped and web lookup is on. Empty when no page was read: with a clipped description, no source then backs the explanation. None of their text is kept."
           },
           "cached": {
             "type": "boolean",

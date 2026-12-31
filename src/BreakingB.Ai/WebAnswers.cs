@@ -23,8 +23,11 @@ public sealed class WebAnswers(NpgsqlDataSource database, Gate gate, PageFetcher
 {
     public const string PromptVersion = "question-search-1";
 
-    /// <summary>The most pages one question reads.</summary>
+    /// <summary>The most pages one question uses.</summary>
     public const int MostPages = 3;
+
+    /// <summary>How long after the first page more are tried, since the person waits.</summary>
+    private static readonly TimeSpan LongestReading = TimeSpan.FromSeconds(20);
 
     /// <summary>The most passages of one page a question sends.</summary>
     public const int MostPassages = 3;
@@ -93,11 +96,27 @@ public sealed class WebAnswers(NpgsqlDataSource database, Gate gate, PageFetcher
             return ([], problem);
         }
 
-        // At once, since the person waits: a page that cannot be read is left out.
-        var pages = await Task.WhenAll(choose(search.Reply!.Pages).Take(MostPages).Select(p => TryFetchAsync(p, cancellationToken)));
-        return ([.. pages.OfType<FetchedPage>().Where(p => choose([p.Address]).Any())
-            .SelectMany(p => WebFindings.Passages(p.Text, wanted, mayQuoteLevelOne, mayQuoteDental).Take(MostPassages)
-                .Select(text => new WebPassage(Title(p), p.Address, p.RetrievedAt, text)))], null);
+        // Some at once, since the person waits. One that cannot be read, or says nothing of what is wanted, makes room for
+        // the next the search found.
+        var candidates = new Queue<Uri>(choose(search.Reply!.Pages));
+        var useful = new List<WebPassage[]>();
+        var started = clock.GetTimestamp();
+        while (useful.Count < MostPages && candidates.Count > 0 && clock.GetElapsedTime(started) < LongestReading)
+        {
+            var next = new List<Uri>();
+            while (next.Count < MostPages - useful.Count && candidates.TryDequeue(out var candidate))
+            {
+                next.Add(candidate);
+            }
+
+            var pages = await Task.WhenAll(next.Select(p => TryFetchAsync(p, cancellationToken)));
+            useful.AddRange(pages.OfType<FetchedPage>().Where(p => choose([p.Address]).Any())
+                .Select(p => WebFindings.Passages(p.Text, wanted, mayQuoteLevelOne, mayQuoteDental).Take(MostPassages)
+                    .Select(text => new WebPassage(Title(p), p.Address, p.RetrievedAt, text)).ToArray())
+                .Where(passages => passages.Length > 0));
+        }
+
+        return ([.. useful.SelectMany(passages => passages)], null);
     }
 
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
