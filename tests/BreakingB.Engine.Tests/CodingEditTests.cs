@@ -87,20 +87,26 @@ public sealed class CodingEditTests
     [Fact]
     [Trait("Req", "EXP-03")]
     [Trait("Rule", "common.ptp-edits")]
-    public void An_edit_unchanged_since_an_earlier_quarter_says_which_file_its_row_is_from()
+    public void An_edit_unchanged_since_an_earlier_file_says_which_file_its_row_is_from()
     {
         var rows = new PairTable.Builder();
         rows.Add(A, B, rows.Terms(new PairTerms(On("2025-01-01"), null, '1', "Synthetic rationale", 1, null)), 7);
         var file = new SourceFile(Guid.Empty, "edit_ptp", "earlier.txt");
         var table = new PairTable(new Dictionary<int, (SourceFile, string)> { [1] = (file, "Synthetic earlier list"), [2] = (new SourceFile(Guid.Empty, "edit_ptp", "later.txt"), "Synthetic later list") }, rows);
+        var again = new PairTable.Builder();
+        again.Add(A, B, again.Terms(new PairTerms(On("2025-01-01"), null, '1', "Synthetic rationale", 1, null)), 7);
+        var reread = new PairTable(new Dictionary<int, (SourceFile, string)> { [1] = (file, "Synthetic PTP part 1"), [2] = (file, "Synthetic PTP part 1") }, again);
 
-        RowSource Source(int list) => (RowSource)Assert.Single(Assert.Single(
-            Price(Request(Line("1", A), Line("2", B)), Edits(new PairEdits(table, list, false)), Rates).Requested.Estimate("2").Checks, c => c.Rule == "common.ptp-edits").Findings).Source!;
+        RowSource Source(int list, PairTable? of = null) => (RowSource)Assert.Single(Assert.Single(
+            Price(Request(Line("1", A), Line("2", B)), Edits(new PairEdits(of ?? table, list, false)), Rates).Requested.Estimate("2").Checks, c => c.Rule == "common.ptp-edits").Findings).Source!;
 
         Assert.Equal((new FileRow(file, 7), null), (Source(1).Row, Source(1).Method));
         Assert.Equal(
             (new FileRow(file, 7), "The row is from Synthetic earlier list, the first file loaded with this pair. This release lists it unchanged."),
             (Source(2).Row, Source(2).Method));
+
+        // A file read again keeps its release's name, so naming it would say nothing.
+        Assert.Equal("The row is from an earlier copy of this file, the first one loaded with this pair. The current copy lists it unchanged.", Source(2, reread).Method);
     }
 
     // Transmittal 2259: XE, XP, XS and XU bypass an edit from the column one code too, for dates of service from July 1,

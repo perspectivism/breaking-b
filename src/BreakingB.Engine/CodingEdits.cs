@@ -271,7 +271,10 @@ internal static class CodingEdits
 
             var source = dataset.Source(release, edit.Row, "column_two", line.Day) with
             {
-                Method = edit.FirstListedIn is { } first ? $"The row is from {first}, the first file loaded with this pair. This release lists it unchanged." : null,
+                // A corrected or re-read file has the name of the one before it.
+                Method = edit.FirstListedIn is not { } first ? null
+                    : first == release.Name ? "The row is from an earlier copy of this file, the first one loaded with this pair. The current copy lists it unchanged."
+                    : $"The row is from {first}, the first file loaded with this pair. This release lists it unchanged.",
             };
             (string, string)[] details = [("one", edit.ColumnOne), ("oneLine", other.Line.Id), ("two", edit.ColumnTwo), ("release", release.Name)];
             Reason reason;

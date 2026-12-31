@@ -31,7 +31,7 @@ Option 3.
 - **Loading** a quarter compares its file with the last one loaded in the same place, then writes the pairs CMS added and marks those it ended.
 - **Taking a quarter out of use** writes no pair: the bundle leaves the release out, as for any other data ([ADR 0008](0008-pricing-from-memory.md)).
 - **Reading.** `ref.edit_ptp` is a view with the columns it had as a table. The checks between quarters and the list of what changed read it one release at a time, as before.
-- **In memory** the quarters of a series share one table, read once.
+- **In memory** the quarters of a series share one table, read once, as of one moment, so a file published meanwhile is in the next read.
 - **The row shown** is the pair's place in the first file loaded that lists it. When that is another quarter's file, the source says which.
 - **Existing data** is converted once, by migration 0085. Nothing is downloaded again.
 
@@ -45,7 +45,7 @@ Measured in the development container on CMS's files for the two quarters, 2026-
 | Memory held by them | 532 MiB | 494 MiB |
 | Rows written for a next quarter's file of 675,041 pairs with 1 percent changed (synthetic) | 675,041 | 13,510 |
 
-The conversion took 55 seconds. One of its statements takes longer than the 30 seconds a query gets unless told otherwise, so migrations have no such limit now. A checksum of each release's rows, without their row numbers, was the same before and after for all 16.
+The conversion took 55 seconds. One of its statements takes longer than the 30 seconds a query gets unless told otherwise, so migrations have no such limit now. It wrote about 1.7 GB of temporary files and 400 MB of write-ahead log; the database grew from 3.0 to 3.5 GB while it ran, then shrank to 1.3 GB. Time and space grow with the quarters loaded. A checksum of each release's rows, without their row numbers, was the same before and after for all 16.
 
 ### Consequences
 
@@ -53,7 +53,7 @@ The conversion took 55 seconds. One of its statements takes longer than the 30 s
 - Good: a start is faster, and stays so as quarters are added.
 - Bad: a pair's row number in later quarters' files is no longer known.
 - Bad: withdrawing a license deletes a pair from every quarter at once. Loading the files again gives it back.
-- Bad: the version before this one reads the view, but cannot load coding edits into it or remove licensed rows from it. If the application is rolled back to that version, both wait until it is upgraded again. This departs from [ADR 0007](0007-migrations.md), under which it would keep working in full.
+- Bad: the version before this one reads the view, but cannot load coding edits into it or delete from it. If the application is rolled back to that version, coding edits wait until it is upgraded again, and so does deleting anything a withdrawn license covered, since that version deletes from every table at once or not at all. The withdrawn content is hidden at once all the same. This departs from [ADR 0007](0007-migrations.md), under which it would keep working in full.
 
 ## Related
 

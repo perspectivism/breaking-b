@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
+using System.Data;
 using System.Globalization;
 using BreakingB.Catalog;
 using BreakingB.Engine;
@@ -195,6 +196,8 @@ public static class PricingData
 
     private static async Task<PairEdits> ReadPairEditsAsync(NpgsqlConnection connection, Guid release)
     {
+        // As of one moment: a list published or licensed rows removed between two of these reads would not fit the others.
+        await using var moment = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead);
         var filtered = await FilteredAsync(connection, release);
         var list = await connection.QuerySingleOrDefaultAsync<(short Series, int Number)?>(
             "SELECT series_id, number FROM ref.edit_ptp_list WHERE release_id = @release", new { release });
@@ -211,7 +214,7 @@ public static class PricingData
             if (held.Table is null || !held.Table.TryGetTarget(out var table))
             {
                 table = await ReadPairTableAsync(connection, listed.Series);
-                held.Table = await PairStateAsync(connection, listed.Series) == state ? new WeakReference<PairTable>(table) : null;
+                held.Table = new WeakReference<PairTable>(table);
             }
 
             return new PairEdits(table, listed.Number, filtered);
@@ -219,6 +222,12 @@ public static class PricingData
         finally
         {
             held.Turn.Release();
+            if (held.Table is null)
+            {
+                // The read failed.
+                HeldPairs.TryRemove(KeyValuePair.Create(state, held));
+            }
+
             foreach (var gone in HeldPairs.Where(h => h.Value.Table is { } table && !table.TryGetTarget(out _)))
             {
                 HeldPairs.TryRemove(gone);
@@ -271,7 +280,7 @@ public static class PricingData
         (await connection.ExecuteScalarAsync<string>(
             $"""
             SELECT string_agg(concat_ws('|', l.release_id, l.number, l.service_dates,
-              (SELECT string_agg(concat_ws(' ', a.id, {LevelOneLeftOut}, a.dental_published), ',' ORDER BY a.id) FROM release.artifact a WHERE a.release_id = l.release_id)), ';' ORDER BY l.number)
+              (SELECT string_agg(concat_ws(' ', a.id, {LevelOneLeftOut}, a.level_one_published, a.dental_published), ',' ORDER BY a.id) FROM release.artifact a WHERE a.release_id = l.release_id)), ';' ORDER BY l.number)
             FROM ref.edit_ptp_list l WHERE l.series_id = @series
             """,
             new { series }))!;
