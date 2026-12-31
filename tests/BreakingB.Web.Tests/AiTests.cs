@@ -14,13 +14,18 @@ namespace BreakingB.Web.Tests;
 /// AI features in the web app (AI-01, AI-04, AI-14, ADM-11), against a synthetic Foundry: <see cref="RecordedFoundry"/>
 /// answers every model call, and no request leaves the test.
 /// </summary>
-public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App>
+public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App>, IAsyncLifetime
 {
     private static readonly string[] FirstPage = ["N1"];
     private static readonly string[] SecondLine = ["L2"];
     private static readonly string[] FirstStep = ["S1"];
     private static readonly string[] WebPage = ["N1"];
     private static readonly string[] NewEquipment = ["NU"];
+
+    /// <summary>Tests run in any order, so each starts with AI off, whatever the one before it left.</summary>
+    public async ValueTask InitializeAsync() => await web.AiAsync(false);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     [Trait("Req", "AI-04")]
@@ -392,6 +397,56 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             Assert.False(await page.OverflowsAsync(), "Scrolls sideways at 320 px.");
             var violations = await page.AccessibilityAsync();
             Assert.True(violations.Length == 0, violations.Describe());
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // An explanation takes seconds: a ring turns beside the words until it is there, and nothing on the page moves.
+    [Theory]
+    [InlineData(320, false)]
+    [InlineData(1280, true)]
+    [Trait("Req", "AI-14")]
+    public async Task A_slow_explanation_shows_that_it_goes_on(int width, bool dark)
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await WorksheetAsync("E0100", width);
+            await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
+            var release = new TaskCompletionSource();
+            var sent = 0;
+            await page.RouteAsync("**/api/v1/codes/explain", async route =>
+            {
+                Interlocked.Increment(ref sent);
+                await release.Task;
+                // Answered here: a remembered explanation would leave a reply that another test then gets.
+                await route.FulfillAsync(new()
+                {
+                    ContentType = "application/json",
+                    Body = """{"cached":false,"code":"E0100","label":"AI explanation","text":"A synthetic walking cane made of any material.","original":"Synthetic cane, any material","originalPublisher":"CMS","originalType":"long","promptVersion":"test","source":{"kind":"dataset","dataset":"hcpcs","file":"synthetic.txt"}}""",
+                });
+            });
+            var button = page.Locator("app-explain button");
+            var line = page.Locator(".line").First;
+            // The line is complete before it is measured.
+            await Expect(button).ToBeVisibleAsync();
+            await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+            var before = (await line.BoundingBoxAsync())!;
+            await button.ClickAsync();
+            await Expect(button).ToHaveTextAsync("Explaining…");
+            await Expect(button.Locator(".spinner")).ToBeVisibleAsync();
+            Assert.Equal(before.Height, (await line.BoundingBoxAsync())!.Height);
+            await page.WaitForTimeoutAsync(500);
+            await page.LookAsync($"explaining-{width}");
+
+            // Pressed again, it asks nothing more.
+            await button.ClickAsync(new() { Force = true });
+            release.SetResult();
+            await Expect(page.GetByRole(AriaRole.Region, new() { Name = "AI explanation of E0100" })).ToContainTextAsync("A synthetic walking cane");
+            Assert.Equal(1, sent);
         }
         finally
         {
@@ -1482,7 +1537,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         finally
         {
             await connection.ExecuteAsync("DELETE FROM release.notice WHERE dataset_id = 'part-b-deductible'");
-            await web.AiAsync(enabled: true);
+            await web.AiAsync(false);
         }
     }
 

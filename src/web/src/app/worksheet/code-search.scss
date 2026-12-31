@@ -33,6 +33,15 @@ svg {
   pointer-events: none;
 }
 
+// The magnifying glass becomes a ring that turns, in its place, while a search takes long.
+.turning {
+  animation: turn 0.8s linear infinite;
+}
+
+.track {
+  stroke: var(--color-line);
+}
+
 ul,
 .message {
   position: absolute;

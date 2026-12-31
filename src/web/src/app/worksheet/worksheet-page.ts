@@ -127,6 +127,9 @@ function pointerAt(event: Event | undefined): { x: number; y: number } | null {
 /** How soon a ZIP code whose lookup failed is looked up again, in milliseconds. */
 const lookAgainAfter = 6000;
 
+/** How long a ZIP code lookup takes before the page says that it waits: a quick answer must not flash other words first. */
+const slowAfter = 400;
+
 type Located =
   | { readonly kind: 'none' }
   | { readonly kind: 'checking' }
@@ -570,23 +573,32 @@ export class WorksheetPage {
         this.located.set({ kind: 'none' });
         return;
       }
+      let slow: ReturnType<typeof setTimeout> | undefined;
       untracked(() => {
         const at = this.located();
         const again =
           (at.kind === 'failed' ||
             (at.kind === 'done' && at.location.reason?.reason === 'still_loading')) &&
           this.lookedUp === `${zip}|${date}`;
-        this.lookedUp = `${zip}|${date}`;
         if (!again) {
-          this.located.set({ kind: 'checking' });
+          // Until the wait is worth a word, the hint stays, or the same ZIP code's answer when only the date changed.
+          if (!this.lookedUp.startsWith(`${zip}|`)) {
+            this.located.set({ kind: 'none' });
+          }
+          slow = setTimeout(() => {
+            this.located.set({ kind: 'checking' });
+          }, slowAfter);
         }
+        this.lookedUp = `${zip}|${date}`;
       });
       let next: ReturnType<typeof setTimeout> | undefined;
       const subscription = this.api.resolveLocation(zip, date).subscribe({
         next: (location) => {
+          clearTimeout(slow);
           this.located.set({ kind: 'done', location });
         },
         error: () => {
+          clearTimeout(slow);
           this.located.set({ kind: 'failed' });
           next = setTimeout(() => {
             this.lookAgain.update((n) => n + 1);
@@ -594,6 +606,7 @@ export class WorksheetPage {
         },
       });
       cleanup(() => {
+        clearTimeout(slow);
         clearTimeout(next);
         subscription.unsubscribe();
       });

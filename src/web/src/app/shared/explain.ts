@@ -1,6 +1,9 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { Api, aiProblem, type Schemas } from '../api/api';
 import { Status } from './status';
+
+/** How long an explanation takes before the button says so, in milliseconds: a remembered one comes at once. */
+const slowAfter = 400;
 
 const publishers: Readonly<Record<string, string>> = {
   ADA: "the ADA's",
@@ -41,8 +44,17 @@ const publishers: Readonly<Record<string, string>> = {
         </p>
       </div>
     } @else {
-      <button type="button" class="link" [disabled]="busy()" (click)="explain()">
-        {{ busy() ? 'Explaining…' : 'Explain in plain language' }}
+      <button
+        type="button"
+        class="link"
+        [class.busy]="slow()"
+        [attr.aria-disabled]="slow() || null"
+        (click)="explain()"
+      >
+        @if (slow()) {
+          <span class="spinner" aria-hidden="true"></span>
+        }
+        <span>{{ slow() ? 'Explaining…' : 'Explain in plain language' }}</span>
       </button>
     }
     @if (problem()) {
@@ -70,24 +82,45 @@ export class Explain {
     const answer = this.answer();
     return answer?.of === this.asked() ? answer.x : null;
   });
-  protected readonly busy = signal(false);
+  /** The wait is long enough to show. */
+  protected readonly slow = signal(false);
+  private busy = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
   protected readonly problem = signal('');
   protected readonly publishers = publishers;
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.timer);
+    });
+  }
+
   protected explain(): void {
+    if (this.busy) {
+      return;
+    }
     const of = this.asked();
-    this.busy.set(true);
+    this.busy = true;
+    this.timer = setTimeout(() => {
+      this.slow.set(true);
+    }, slowAfter);
     this.problem.set('');
     this.api.explain({ code: this.code(), date: this.date() }).subscribe({
       next: (x) => {
         this.answer.set({ of, x });
         this.explained.emit(x.source);
-        this.busy.set(false);
+        this.rest();
       },
       error: (error: unknown) => {
-        this.busy.set(false);
+        this.rest();
         this.problem.set(aiProblem(error));
       },
     });
+  }
+
+  private rest(): void {
+    clearTimeout(this.timer);
+    this.busy = false;
+    this.slow.set(false);
   }
 }

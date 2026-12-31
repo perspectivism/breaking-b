@@ -634,6 +634,7 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await AddLineAsync(page);
         await FillLineAsync(page, 1, Cane, "NU");
         await Expect(page.GetByText("Looking up this ZIP code… Breaking B is still starting.")).ToBeVisibleAsync();
+        await Expect(page.Locator("#zip-where .spinner")).ToBeVisibleAsync();
         await page.LookAsync("starting");
         await page.WaitForTimeoutAsync(1000);
         // One request at a time asks again, so the page does not use up the person's requests before the first answer (API-03).
@@ -2585,6 +2586,27 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             }
         }
 
+        // The two waits that can be long, each with a ring that turns.
+        located = new { status = "unavailable", zip = Zip, reason = new { reason = "still_loading", text = "Synthetic" }, nearby = Array.Empty<object>() };
+        await page.GetByLabel("ZIP code").FillAsync("00001");
+        await Expect(where).ToContainTextAsync("Looking up this ZIP code… ZIP codes are still loading.");
+        await Expect(where.Locator(".spinner")).ToBeVisibleAsync();
+        heights.Add((await where.BoundingBoxAsync())!.Height);
+        tops.Add((await below.BoundingBoxAsync())!.Y);
+        if (Environment.GetEnvironmentVariable("LOOK") is { } waiting)
+        {
+            await page.WaitForTimeoutAsync(600);
+            await page.ScreenshotAsync(new() { Path = Path.Combine(waiting, $"zip-loading-{width}.png") });
+            await page.Locator("#zip-where .waiting span:last-child").EvaluateAsync("e => e.textContent = 'Looking up this ZIP code… Breaking B is still starting.'");
+            Assert.True(Math.Abs((await where.BoundingBoxAsync())!.Height - heights[0]) < 1, $"Starting is higher at {width} px.");
+            await page.ScreenshotAsync(new() { Path = Path.Combine(waiting, $"zip-starting-{width}.png") });
+            await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+            await page.WaitForTimeoutAsync(500);
+            await page.ScreenshotAsync(new() { Path = Path.Combine(waiting, $"zip-dark-{width}.png") });
+            await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+            await page.ReloadAsync();
+        }
+
         // An unlisted ZIP code, none and the message for none: all in the same room, the fields beside it as wide.
         located = null;
         var beside = (await page.Locator("#setting").BoundingBoxAsync())!;
@@ -2621,6 +2643,98 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         heights.Add((await where.BoundingBoxAsync())!.Height);
         Assert.True(heights.All(h => Math.Abs(h - heights[0]) < 1), $"Heights at {width} px: {string.Join(", ", heights)}");
         Assert.True(tops.All(y => Math.Abs(y - tops[0]) < 1), $"What stands below moved at {width} px: {string.Join(", ", tops)}");
+    }
+
+    // A quick ZIP code lookup goes from the hint to the answer, and a new date from one answer to the next, with nothing
+    // shown between them that would flash (DSN-09, GEO-04).
+    [Fact]
+    [Trait("Req", "DSN-09")]
+    [Trait("Req", "GEO-04")]
+    public async Task A_quick_ZIP_lookup_does_not_flicker()
+    {
+        var page = await OpenAsync();
+        await page.RouteAsync("**/api/v1/locations/resolve", async route =>
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+            await route.ContinueAsync();
+        });
+        await AddLineAsync(page);
+        await page.EvaluateAsync(
+            """
+            () => {
+              const box = document.querySelector('.zip-where');
+              const read = () => box.textContent.replace(/\s+/g, ' ').trim();
+              window.said = [read()];
+              new MutationObserver(() => { if (read() !== window.said.at(-1)) window.said.push(read()); })
+                .observe(box, { childList: true, subtree: true, characterData: true });
+            }
+            """);
+        await page.GetByLabel("ZIP code").FillAsync(Zip);
+        await Expect(page.Locator("#zip-where")).ToContainTextAsync(State);
+        await page.WaitForTimeoutAsync(600);
+        var said = await page.EvaluateAsync<string[]>("() => window.said");
+        Assert.Equal(2, said.Length);
+        Assert.Equal("Where the service is given.", said[0]);
+        Assert.Contains(State, said[1], StringComparison.Ordinal);
+
+        // Another day of the same year: the answer it has stays while it is asked again.
+        await page.GetByLabel("Line 1 date of service").FillAsync("2026-02-02");
+        await page.WaitForTimeoutAsync(800);
+        Assert.Equal(said, await page.EvaluateAsync<string[]>("() => window.said"));
+    }
+
+    // A search shows that it goes on only once it takes long: first a ring in the icon's place, then words (SRCH-02).
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "DSN-09")]
+    public async Task A_slow_search_shows_that_it_goes_on(int width)
+    {
+        var page = await OpenAsync(width);
+        var release = new TaskCompletionSource();
+        var starting = false;
+        await page.RouteAsync("**/api/v1/codes/search*", async route =>
+        {
+            await release.Task;
+            if (starting)
+            {
+                await route.FulfillAsync(new() { Status = 503, ContentType = "application/problem+json", Headers = new Dictionary<string, string> { ["Retry-After"] = "2" }, Body = """{"type":"/problems/unavailable","reason":"starting","detail":"Breaking B is still starting. Try again in a few seconds."}""" });
+                return;
+            }
+
+            await route.ContinueAsync();
+        });
+        var search = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
+        var ring = page.Locator("app-code-search svg.turning");
+        await search.ClickAsync();
+        var before = (await search.BoundingBoxAsync())!;
+        await search.PressSequentiallyAsync("cane");
+        Assert.Equal(0, await ring.CountAsync());
+        await Expect(ring).ToBeVisibleAsync();
+        await Expect(page.GetByText("Still searching…")).ToHaveCountAsync(0);
+        await Expect(page.GetByText("Still searching…")).ToBeVisibleAsync();
+        await page.LookAsync($"search-slow-{width}");
+
+        // Typing on keeps both.
+        await search.PressSequentiallyAsync("s");
+        Assert.Equal(1, await ring.CountAsync());
+        await Expect(page.GetByText("Still searching…")).ToBeVisibleAsync();
+        Assert.Equal(before.Y, (await search.BoundingBoxAsync())!.Y);
+
+        starting = true;
+        release.SetResult();
+        await Expect(page.GetByText("Searching… Breaking B is still starting.")).ToBeVisibleAsync();
+        starting = false;
+        var first = page.Locator("#code-results [role=option]").First;
+        await Expect(first).ToBeVisibleAsync();
+        await Expect(ring).ToHaveCountAsync(0);
+
+        // A quick answer comes with neither.
+        await page.EvaluateAsync("() => { window.turned = false; new MutationObserver(() => { window.turned ||= !!document.querySelector('app-code-search svg.turning'); }).observe(document.querySelector('app-code-search'), { attributes: true, childList: true, subtree: true }); }");
+        await search.FillAsync("walker");
+        await Expect(first).ToContainTextAsync("walker", new() { IgnoreCase = true });
+        Assert.False(await page.EvaluateAsync<bool>("() => window.turned"));
     }
 
     // Search chosen while pricing adds nothing and says so in its field (SRCH-01).

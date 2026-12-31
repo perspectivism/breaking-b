@@ -65,11 +65,14 @@
             <div id="zip-where" aria-live="polite">
               @switch (located().kind) {
                 @case ("checking") {
-                  <span class="hint">{{
-                    patience.starting()
-                      ? "Looking up this ZIP code… Breaking B is still starting."
-                      : "Looking up this ZIP code…"
-                  }}</span>
+                  <span class="waiting" [class.long]="patience.starting()">
+                    <span class="spinner" aria-hidden="true"></span>
+                    <span>{{
+                      patience.starting()
+                        ? "Looking up this ZIP code… Breaking B is still starting."
+                        : "Looking up this ZIP code…"
+                    }}</span>
+                  </span>
                 }
                 @case ("failed") {
                   <span class="hint"
@@ -94,9 +97,10 @@
                           }
                         </span>
                       } @else if (l.location.reason?.reason === "still_loading") {
-                        <app-status kind="info"
-                          >ZIP codes are still loading. Your local rates follow.</app-status
-                        >
+                        <span class="waiting long">
+                          <span class="spinner" aria-hidden="true"></span>
+                          <span>Looking up this ZIP code… ZIP codes are still loading.</span>
+                        </span>
                       } @else if (unlisted()) {
                         <app-status kind="caution"
                           >Medicare has no such ZIP code. Make sure it is correct.</app-status

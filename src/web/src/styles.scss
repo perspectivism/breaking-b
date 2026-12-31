@@ -493,6 +493,42 @@ main.drawing > * {
   }
 }
 
+// Words for a wait, with a ring that turns while it lasts; a wait that can be long is also in color, so it is not missed.
+.waiting {
+  display: flex;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
+
+  &.long {
+    color: var(--color-info);
+  }
+}
+
+.spinner {
+  flex: none;
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+
+  // In the middle of the first line, also when the words wrap.
+  --drop: calc((1lh - 1rem) / 2);
+
+  margin-block-start: var(--drop);
+  border: 2px solid var(--color-line);
+  border-block-start-color: var(--color-accent);
+  border-inline-end-color: var(--color-accent);
+  border-radius: var(--radius-control);
+  animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 @media (width < 48rem) {
   #setting-hint {
     min-height: 2lh;

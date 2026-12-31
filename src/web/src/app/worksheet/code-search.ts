@@ -4,6 +4,7 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -13,6 +14,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { Api, type Schemas } from '../api/api';
+import { Patience } from '../api/patience';
 import { DescriptionPreference } from '../core/descriptions';
 import { Sparkles } from '../shared/sparkles';
 
@@ -22,6 +24,10 @@ function noMatch(early: boolean): string {
     ? 'Not found yet: Medicare’s code lists are still loading. Try again in a few minutes, or enter the code in a line.'
     : 'No codes match. Check the spelling, or enter the code in a line.';
 }
+
+/** How long a search takes before the ring shows, and before words say that it goes on, in milliseconds. */
+const slowAfter = 400;
+const longAfter = 2000;
 
 type Found =
   | { readonly kind: 'idle' }
@@ -49,9 +55,14 @@ type Found =
   template: `
     <label for="code-search" class="visually-hidden">Search for a code or a service</label>
     <div class="combo">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-4-4" />
+      <svg viewBox="0 0 24 24" aria-hidden="true" [class.turning]="wait() !== 'none'">
+        @if (wait() === 'none') {
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-4-4" />
+        } @else {
+          <circle class="track" cx="12" cy="12" r="9" />
+          <path d="M12 3a9 9 0 0 1 9 9" />
+        }
       </svg>
       <input
         #box
@@ -73,7 +84,12 @@ type Found =
         (focus)="enter()"
         (click)="open.set(count() > 0)"
       />
-      <ul id="code-results" role="listbox" aria-label="Codes found" [hidden]="!open()">
+      <ul
+        id="code-results"
+        role="listbox"
+        aria-label="Codes found"
+        [hidden]="!open() || count() === 0"
+      >
         @for (item of items(); track item.code; let i = $index) {
           @if (heading(i); as group) {
             <!-- Each option says its group too, since a listbox's options are all that is read out. -->
@@ -142,6 +158,7 @@ type Found =
 export class CodeSearch {
   private readonly api = inject(Api);
   private readonly injector = inject(Injector);
+  private readonly patience = inject(Patience);
   protected readonly descriptions = inject(DescriptionPreference);
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
   private readonly queries = new Subject<string>();
@@ -170,6 +187,9 @@ export class CodeSearch {
 
   protected readonly query = signal('');
   protected readonly found = signal<Found>({ kind: 'idle' });
+  private readonly searching = computed(() => this.found().kind === 'loading');
+  /** What the wait shows: nothing for a quick answer, which would only flash; then the ring; then words too. */
+  protected readonly wait = signal<'none' | 'slow' | 'long'>('none');
   protected readonly open = signal(false);
   private lookingUp = false;
   protected readonly active = signal(-1);
@@ -221,6 +241,13 @@ export class CodeSearch {
     if (found.kind === 'failed') {
       return 'Search is unavailable. Enter the code in a line instead.';
     }
+    if (found.kind === 'loading') {
+      return this.wait() !== 'long'
+        ? null
+        : this.patience.starting()
+          ? 'Searching… Breaking B is still starting.'
+          : 'Still searching…';
+    }
     return found.kind === 'done' && this.count() === 0 ? noMatch(found.early) : null;
   });
   protected readonly focused = signal(false);
@@ -246,6 +273,23 @@ export class CodeSearch {
   });
 
   constructor() {
+    // Typing on while it searches starts no new wait, so the ring does not come and go.
+    effect((cleanup) => {
+      if (!this.searching()) {
+        this.wait.set('none');
+        return;
+      }
+      const slow = setTimeout(() => {
+        this.wait.set('slow');
+      }, slowAfter);
+      const long = setTimeout(() => {
+        this.wait.set('long');
+      }, longAfter);
+      cleanup(() => {
+        clearTimeout(slow);
+        clearTimeout(long);
+      });
+    });
     this.queries
       .pipe(
         debounceTime(150),

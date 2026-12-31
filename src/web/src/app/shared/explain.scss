@@ -2,6 +2,24 @@
   display: block;
 }
 
+// The ring beside the words while Foundry writes; the button keeps its height, so nothing below moves.
+button {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  vertical-align: top;
+}
+
+button.busy[aria-disabled="true"] {
+  opacity: 1;
+  color: var(--color-info);
+  text-decoration: none;
+}
+
+.busy .spinner {
+  margin-block-start: 0;
+}
+
 .explanation {
   margin-top: var(--space-1);
   padding-inline-start: var(--space-3);
