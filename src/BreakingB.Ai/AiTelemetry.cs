@@ -24,7 +24,7 @@ public static class AiTelemetry
     private static readonly Counter<long> Requests = Meter.CreateCounter<long>("breakingb.ai.requests", "{request}", "Attempts sent to Foundry, by role and outcome.");
     private static readonly Histogram<double> Duration = Meter.CreateHistogram(
         "breakingb.ai.duration", "s", "How long an attempt sent to Foundry took.", advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = Seconds });
-    private static readonly Counter<long> Tokens = Meter.CreateCounter<long>("breakingb.ai.tokens", "{token}", "Tokens Foundry reported, by role and type.");
+    private static readonly Counter<long> Tokens = Meter.CreateCounter<long>("breakingb.ai.tokens", "{token}", "Tokens Foundry reported, by role, model and type.");
     private static readonly Counter<long> Searches = Meter.CreateCounter<long>("breakingb.ai.searches", "{search}", "Billable web searches Foundry reported, by role.");
     private static readonly Counter<long> ModelChanged = Meter.CreateCounter<long>(
         "breakingb.ai.embedding_mismatch", "{search}", "Searches that fell back to text because the deployed embedding model differs from the index (AI-13).");
@@ -53,10 +53,11 @@ public static class AiTelemetry
         return activity;
     }
 
+    /// <param name="priced">The model the deployment runs, by the name its price is kept under (ADR 0084).</param>
     /// <param name="outcome">As the usage ledger records it: ok, throttled, refused or unknown.</param>
     /// <param name="error">The conventions' error type when the attempt failed: a status code or exception type.</param>
     internal static void Finish(
-        Activity? activity, string operation, string role, string deployment, string outcome, string? model, int? input, int? output, int? searches, string? error, long started)
+        Activity? activity, string operation, string role, string deployment, string priced, string outcome, string? model, int? input, int? output, int? searches, string? error, long started)
     {
         var seconds = Stopwatch.GetElapsedTime(started).TotalSeconds;
         var own = new TagList { { "role", role }, { "outcome", outcome } };
@@ -64,12 +65,12 @@ public static class AiTelemetry
         Duration.Record(seconds, own);
         if (input is > 0)
         {
-            Tokens.Add(input.Value, new TagList { { "role", role }, { "type", "input" } });
+            Tokens.Add(input.Value, new TagList { { "role", role }, { "model", priced }, { "type", "input" } });
         }
 
         if (output is > 0)
         {
-            Tokens.Add(output.Value, new TagList { { "role", role }, { "type", "output" } });
+            Tokens.Add(output.Value, new TagList { { "role", role }, { "model", priced }, { "type", "output" } });
         }
 
         if (searches is > 0)

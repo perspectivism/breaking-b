@@ -49,6 +49,12 @@ public sealed class Foundry
     /// </summary>
     public string? RuntimeObjectId { get; init; }
 
+    /// <summary>The resource's region, from <c>Foundry:Region</c>, such as eastus2: prices are listed by region (ADR 0084).</summary>
+    public string? Region { get; init; }
+
+    /// <summary>The deployments' type, from <c>Foundry:DeploymentType</c>, such as DataZoneStandard: each has its own price.</summary>
+    public string? DeploymentType { get; init; }
+
     /// <summary>Whether a Foundry resource is configured, signed in or not.</summary>
     public bool Connected => Endpoint is not null;
 
@@ -70,7 +76,8 @@ public sealed class Foundry
             DeviceCode => SignIn(key => setting($"{Section}:{key}")) is { } signIn ? signIn.Credential : () => null,
             var other => throw new InvalidOperationException($"{Section}:Credential is {WorkloadIdentity} or {DeviceCode}, not {other}."),
         };
-        return new Foundry(endpoint, models, credential, transport) { RuntimeObjectId = setting($"{Section}:RuntimeObjectId") is { Length: > 0 } id ? id : null };
+        string? Read(string name) => setting($"{Section}:{name}") is { Length: > 0 } value ? value : null;
+        return new Foundry(endpoint, models, credential, transport) { DeploymentType = Read("DeploymentType"), Region = Read("Region"), RuntimeObjectId = Read("RuntimeObjectId") };
     }
 
     /// <summary>The local sign-in, when this instance uses one.</summary>

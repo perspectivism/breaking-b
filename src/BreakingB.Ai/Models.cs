@@ -48,6 +48,9 @@ public sealed class ModelSet
 
     public IEnumerable<RoleModel> Roles => ModelRoles.All.Select(r => _roles[r]);
 
+    /// <summary>The model a deployment runs, or the deployment's own name when no role uses it now.</summary>
+    public string ModelOf(string deployment) => Roles.FirstOrDefault(r => r.Deployment == deployment)?.Model ?? deployment;
+
     /// <summary>The committed defaults, read from the file built into the assembly.</summary>
     public static IReadOnlyDictionary<string, RoleDefault> Defaults()
     {

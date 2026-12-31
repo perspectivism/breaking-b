@@ -29,7 +29,9 @@ x-app-environment: &app-environment
   Database__Authentication: PasswordFile
   Database__PasswordFile: /run/breakingb/password
   Foundry__Credential: DeviceCode
+  Foundry__DeploymentType: ${BREAKINGB_FOUNDRY_DEPLOYMENT_TYPE:-}
   Foundry__Endpoint: ${BREAKINGB_FOUNDRY_ENDPOINT:-}
+  Foundry__Region: ${BREAKINGB_FOUNDRY_REGION:-}
   Foundry__Roles__embeddings__Deployment: ${BREAKINGB_FOUNDRY_EMBEDDINGS:-}
   Foundry__Roles__embeddings__Model: ${BREAKINGB_FOUNDRY_EMBEDDINGS_MODEL:-}
   Foundry__Roles__explanations__Deployment: ${BREAKINGB_FOUNDRY_EXPLANATIONS:-}

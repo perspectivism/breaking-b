@@ -456,7 +456,7 @@ public static class AdminEndpoints
         return TypedResults.Ok(new SourcesResponse([.. (await DefinitionStore.ActiveAsync(connection))
             .OrderBy(a => a.Definition.Dataset, StringComparer.Ordinal)
             .Select(a => new SourceItem(a.Definition.Dataset, a.Definition.Title, a.Definition.Version, a.Origin ?? "built_in", a.ApprovedBy, a.Definition.LandingPages,
-                a.Definition.Terms.Source, problems.GetValueOrDefault(a.Definition.Dataset)))]));
+                a.Definition.Terms.Source, problems.GetValueOrDefault(a.Definition.Dataset), problems.TryGetValue(a.Definition.Dataset, out var problem) && DefinitionStore.MayHaveMoved(problem)))]));
     }
 
     private static async Task<Ok<SourcesResponse>> MoveAsync(string dataset, LandingPagesBody body, NpgsqlDataSource database, HttpContext context)
@@ -482,7 +482,7 @@ public static class AdminEndpoints
         {
             definition = (await DefinitionStore.ActiveAsync(connection)).SingleOrDefault(a => a.Definition.Dataset == dataset)?.Definition
                 ?? throw new AdminException($"There is no dataset {dataset}.");
-            if (await DefinitionStore.PageProblemAsync(connection, dataset) is null)
+            if (await DefinitionStore.PageProblemAsync(connection, dataset) is not { } wrong || !DefinitionStore.MayHaveMoved(wrong))
             {
                 throw new AdminException("This dataset's landing pages can be read, so there is nothing to search for.");
             }
@@ -944,7 +944,8 @@ public sealed record SourceItem(
     string? ApprovedBy,
     IReadOnlyList<string> LandingPages,
     [property: Description("The page whose terms are checked before each download (ING-20).")] string TermsSource,
-    [property: Description("Why the landing pages cannot be read now (ING-14); null when they can. Then a web search for the moved page can be offered (AI-15).")] string? PageProblem = null);
+    [property: Description("What was wrong at the last check for new releases or corrections (ING-14); null when nothing was.")] string? PageProblem = null,
+    [property: Description("Whether the landing pages may have moved, so that a web search for the new page can be offered (AI-15).")] bool MayHaveMoved = false);
 
 public sealed record LandingPagesBody([property: Description("The new landing pages, each an https:// address on the official site the dataset is published on.")] IReadOnlyList<string> LandingPages);
 

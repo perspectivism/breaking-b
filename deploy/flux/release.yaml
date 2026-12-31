@@ -78,6 +78,9 @@ spec:
         certificate: "${gateway_client_id}"
     foundry:
       endpoint: ${foundry_endpoint}
+      # What the models cost is looked up by these (ADR 0084).
+      region: "${foundry_region}"
+      deploymentType: ${ai_deployment_type}
       runtimeObjectId: "${api_object_id}"
       # The deployments deploy.sh created, by role (AI-11); empty when AI is off.
       roles:

@@ -145,6 +145,19 @@ public static class DefinitionStore
             "SELECT message FROM release.notice WHERE dataset_id = @dataset AND kind = 'landing_page' AND resolved_at IS NULL ORDER BY at DESC",
             new { dataset });
 
+    /// <summary>
+    /// How the notice begins when a release was found and loaded but not checked for a correction: its landing pages
+    /// were read, so there is no moved page to look for.
+    /// </summary>
+    public const string CorrectionUnchecked = "could not be checked for a correction.";
+
+    /// <summary>What the notice says when the landing pages were read and a release on them was not understood.</summary>
+    public const string ReleaseUnread = "lists a release in a form Breaking B does not read";
+
+    /// <summary>Whether the landing pages may have moved, so that searching for the new page can help (AI-15).</summary>
+    public static bool MayHaveMoved(string problem) =>
+        !problem.Contains(CorrectionUnchecked, StringComparison.Ordinal) && !problem.Contains(ReleaseUnread, StringComparison.Ordinal);
+
     /// <summary>Every dataset whose landing pages cannot be read now, with the newest open notice's message (ING-14).</summary>
     public static async Task<IReadOnlyDictionary<string, string>> PageProblemsAsync(NpgsqlConnection connection) =>
         (await connection.QueryAsync<(string Dataset, string Message)>(

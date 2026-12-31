@@ -308,6 +308,7 @@ module gitops 'modules/gitops.bicep' = {
     // Flux drops a manifest's quotes before it fills these in, so a value that could read as something other than a
     // string (empty, JSON, or a resource group named 12345) carries its own; scripts/build/check-flux.mjs renders it so.
     substitute: {
+      ai_deployment_type: '\'${empty(aiDeployments) ? '' : aiDeployments[0].sku}\''
       ai_embeddings_deployment: '\'${aiRoles.?embeddings.?deployment ?? ''}\''
       ai_embeddings_model: '\'${aiRoles.?embeddings.?model ?? ''}\''
       ai_explanations_deployment: '\'${aiRoles.?explanations.?deployment ?? ''}\''
@@ -331,6 +332,7 @@ module gitops 'modules/gitops.bicep' = {
       db_readers: string(readers)
       dns_zone_id: '\'${dnsZoneResourceId}\''
       foundry_endpoint: '\'${aiEnabled ? foundry!.outputs.endpoint : ''}\''
+      foundry_region: location
       gateway_client_id: ids.gateway.clientId
       hostname: hostname
       image_digest: imageDigest

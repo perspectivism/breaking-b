@@ -1,7 +1,7 @@
 {
   "uid": "breakingb-ai",
   "title": "Breaking B: AI",
-  "description": "Foundry requests, latency, tokens, web lookup use against its limits, estimated cost, proposals and evaluation results (OBS-03).",
+  "description": "Foundry requests, latency, tokens, web lookup use against its limits, estimated cost by model, proposals and evaluation results (OBS-03).",
   "tags": ["breakingb"],
   "timezone": "utc",
   "editable": false,
@@ -14,32 +14,7 @@
     "to": "now"
   },
   "templating": {
-    "list": [
-      {
-        "name": "input_price",
-        "label": "Input price (USD per million tokens)",
-        "description": "From the Foundry pricing page for your deployment.",
-        "type": "textbox",
-        "query": "0",
-        "current": {
-          "text": "0",
-          "value": "0"
-        },
-        "hide": 0
-      },
-      {
-        "name": "output_price",
-        "label": "Output price (USD per million tokens)",
-        "description": "From the Foundry pricing page for your deployment.",
-        "type": "textbox",
-        "query": "0",
-        "current": {
-          "text": "0",
-          "value": "0"
-        },
-        "hide": 0
-      }
-    ]
+    "list": []
   },
   "annotations": {
     "list": []
@@ -312,7 +287,7 @@
       "id": 8,
       "type": "stat",
       "title": "Estimated cost, selected range (USD)",
-      "description": "An estimate: web searches at $7 per 1,000 calls (Web IQ pricing, retrieved 2026-12-08; see docs/specification/costs.md) plus tokens at the per-million prices entered above, which default to 0 because model prices were not found in the price service.",
+      "description": "An estimate from Microsoft's public price list, for the models this instance uses; your Azure bill has the real amount. Price not found means the list has no single price for something used: the next panel shows which.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -325,7 +300,20 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD"
+          "unit": "currencyUSD",
+          "noValue": "Price not found",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "Price not found",
+                  "index": 0
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -345,8 +333,211 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])) or vector(0)) * 7 / 1000 + (sum (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", type=\"input\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", type=\"input\"}[$__range])) or vector(0)) * $input_price / 1000000 + (sum (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", type=\"output\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", type=\"output\"}[$__range])) or vector(0)) * $output_price / 1000000",
-          "legendFormat": "USD"
+          "expr": "sum ((sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) * on (model, type) max by (model, type) (breakingb_ai_price) / 1000000 or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\") * on (model, type) max by (model, type) (breakingb_ai_price) / 1000 or on (model, type) ((sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) > 0) * NaN)) or vector(0)",
+          "legendFormat": "USD",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "What each model costs (selected range)",
+      "description": "Prices come from Microsoft's public price list (prices.azure.com) for your Foundry region and deployment type. They are read once a day, and within a minute or so of changing a model. They leave out discounts for cached input and higher rates for very long prompts. All use in the range is priced at today's price.\n\nPrice not found: the list has no single price for that model, region and deployment type, or this instance was connected before Breaking B recorded them. Run scripts/ai-setup.sh or deploy.sh again to record them.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Price not found",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "Price not found",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Used"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "unit",
+                "value": "locale"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Price (USD)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Estimated cost (USD)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Price read"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Counted as"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "input": {
+                        "text": "Input tokens; price per million",
+                        "index": 0
+                      },
+                      "output": {
+                        "text": "Output tokens; price per million",
+                        "index": 1
+                      },
+                      "search": {
+                        "text": "Web searches; price per 1,000",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (model, type) (breakingb_ai_price) and on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) or on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) * NaN",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) * on (model, type) max by (model, type) (breakingb_ai_price) / 1000000 or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\") * on (model, type) max by (model, type) (breakingb_ai_price) / 1000 or on (model, type) ((sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) > 0) * NaN)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (model, type) (breakingb_ai_price_read_seconds) * 1000 and on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) or on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) * NaN",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "model": 0,
+              "type": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5
+            },
+            "renameByName": {
+              "model": "Model",
+              "type": "Counted as",
+              "Value #A": "Used",
+              "Value #B": "Price (USD)",
+              "Value #C": "Estimated cost (USD)",
+              "Value #D": "Price read"
+            }
+          }
         }
       ]
     },
@@ -359,7 +550,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 26
+        "y": 34
       },
       "panels": []
     },
@@ -375,7 +566,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 27
+        "y": 35
       },
       "fieldConfig": {
         "defaults": {
@@ -424,7 +615,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 27
+        "y": 35
       },
       "fieldConfig": {
         "defaults": {
@@ -473,7 +664,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 35
+        "y": 43
       },
       "fieldConfig": {
         "defaults": {

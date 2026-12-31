@@ -4314,7 +4314,8 @@ Response `200`:
         "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files"
       ],
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-      "pageProblem": null
+      "pageProblem": null,
+      "mayHaveMoved": false
     },
     {
       "dataset": "anesthesia",
@@ -4326,7 +4327,8 @@ Response `200`:
         "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center"
       ],
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-      "pageProblem": null
+      "pageProblem": null,
+      "mayHaveMoved": false
     },
     "… 36 more"
   ]
@@ -4370,7 +4372,8 @@ Response `200`:
         "https://www.cms.gov/medicare/payment/fee-schedules/ambulance"
       ],
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-      "pageProblem": null
+      "pageProblem": null,
+      "mayHaveMoved": false
     },
     {
       "dataset": "anesthesia",
@@ -4382,7 +4385,8 @@ Response `200`:
         "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center"
       ],
       "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-      "pageProblem": null
+      "pageProblem": null,
+      "mayHaveMoved": false
     },
     "… 36 more"
   ]
@@ -8779,7 +8783,8 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `approvedBy` | string | yes |  |
 | `landingPages` | string[] | yes |  |
 | `termsSource` | string | yes | The page whose terms are checked before each download (ING-20). |
-| `pageProblem` | string |  | Why the landing pages cannot be read now (ING-14); null when they can. Then a web search for the moved page can be offered (AI-15). |
+| `pageProblem` | string |  | What was wrong at the last check for new releases or corrections (ING-14); null when nothing was. |
+| `mayHaveMoved` | boolean |  | Whether the landing pages may have moved, so that a web search for the new page can be offered (AI-15). |
 
 ### SourceResponse
 

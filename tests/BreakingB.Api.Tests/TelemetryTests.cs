@@ -162,6 +162,8 @@ public sealed class TelemetryTests(TelemetryTests.Factory api) : IClassFixture<T
         Assert.Contains(Labels(metrics, "http.server.request.duration"), l => l.Contains("http.route=") && l.Contains("http.response.status_code="));
         Assert.Contains(Labels(metrics, "breakingb.search.duration"), l => l.Contains("mode=code"));
         Assert.Contains(Labels(metrics, "breakingb.ai.requests"), l => l.Contains("role=explanations") && l.Contains("outcome=ok"));
+        Assert.NotEmpty(Labels(metrics, "breakingb.ai.tokens"));
+        Assert.All(Labels(metrics, "breakingb.ai.tokens"), l => Assert.Contains("model=", l));
         Assert.Contains(Labels(metrics, "gen_ai.client.inference.duration"), l => l.Contains("gen_ai.provider.name=azure.ai.openai"));
         Assert.Contains(spans, s => s.Kind == ActivityKind.Server && s.TagObjects.Any(t => t.Key == "http.route"));
         Assert.Contains(spans, s => s.Kind == ActivityKind.Client && s.TagObjects.Any(t => t.Key == "gen_ai.operation.name"));

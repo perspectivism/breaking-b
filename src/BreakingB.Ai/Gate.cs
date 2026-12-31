@@ -458,7 +458,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         async Task EndAsync(string outcome, Used used, string? error)
         {
             await FinishAsync(connection, usage, outcome, used);
-            AiTelemetry.Finish(activity, call.Operation, call.Role, deployment, outcome, used.Model, used.Input, used.Output, used.Searches, error, started);
+            AiTelemetry.Finish(activity, call.Operation, call.Role, deployment, foundry.Models.ModelOf(deployment), outcome, used.Model, used.Input, used.Output, used.Searches, error, started);
         }
 
         try

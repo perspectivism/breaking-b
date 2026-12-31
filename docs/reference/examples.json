@@ -7760,7 +7760,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "anesthesia",
@@ -7772,7 +7773,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "anesthesia-base-units",
@@ -7784,7 +7786,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "asc",
@@ -7796,7 +7799,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "asc-code-pairs",
@@ -7808,7 +7812,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc-payment/asc-code-pairs"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "asc-rule",
@@ -7820,7 +7825,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "asc-wage-index",
@@ -7833,7 +7839,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "clinical-lab",
@@ -7845,7 +7852,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "contractor-fees-first-coast",
@@ -7857,7 +7865,8 @@
               "https://medicare.fcso.com/fees"
             ],
             "termsSource": "https://medicare.fcso.com/help-and-references/terms-use",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "covid-vaccine-administration",
@@ -7869,7 +7878,8 @@
               "https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "dmepos",
@@ -7881,7 +7891,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "hcpcs",
@@ -7893,7 +7904,8 @@
               "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "hospital-enrollments",
@@ -7905,7 +7917,8 @@
               "https://data.cms.gov/data.json"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "hpsa-mental-health",
@@ -7917,7 +7930,8 @@
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "hpsa-primary-care",
@@ -7929,7 +7943,8 @@
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ioce",
@@ -7941,7 +7956,8 @@
               "https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ipps-wage-index",
@@ -7954,7 +7970,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2027-ipps-final-rule-home-page"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "lab-travel-rate",
@@ -7966,7 +7983,8 @@
               "https://www.cms.gov/medicare/regulations-guidance/transmittals/{year}-transmittals"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-add-on",
@@ -7978,7 +7996,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-mue-dme-supplier",
@@ -7991,7 +8010,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-mue-outpatient-hospital",
@@ -8004,7 +8024,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-mue-practitioner",
@@ -8017,7 +8038,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-ptp-outpatient-hospital",
@@ -8029,7 +8051,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-ptp-practitioner",
@@ -8041,7 +8064,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opps",
@@ -8053,7 +8077,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opps-apc",
@@ -8065,7 +8090,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opps-hospitals",
@@ -8078,7 +8104,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opps-rule",
@@ -8091,7 +8118,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opsf",
@@ -8103,7 +8131,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "part-b-deductible",
@@ -8115,7 +8144,8 @@
               "https://www.federalregister.gov/api/v1/documents.json?per_page=20\u0026order=newest\u0026conditions%5Bterm%5D=%22Part%20B%22%20%22actuarial%20rates%22%20%22annual%20deductible%22\u0026conditions%5Bagencies%5D%5B%5D=centers-for-medicare-medicaid-services\u0026conditions%5Btype%5D%5B%5D=NOTICE\u0026fields%5B%5D=title\u0026fields%5B%5D=publication_date\u0026fields%5B%5D=html_url\u0026fields%5B%5D=pdf_url"
             ],
             "termsSource": "https://www.govinfo.gov/about/policies",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "part-b-drugs",
@@ -8127,7 +8157,8 @@
               "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "physician-fee-schedule",
@@ -8139,7 +8170,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "provider-taxonomy",
@@ -8151,7 +8183,8 @@
               "https://data.cms.gov/data.json"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "seasonal-vaccines",
@@ -8163,7 +8196,8 @@
               "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "service-groups",
@@ -8175,7 +8209,8 @@
               "https://data.cms.gov/data.json"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "vaccine-administration",
@@ -8187,7 +8222,8 @@
               "https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "zcta-county",
@@ -8199,7 +8235,8 @@
               "https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/"
             ],
             "termsSource": "https://www.census.gov/about/policies/open-gov.html",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "zip-locality",
@@ -8211,7 +8248,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           }
         ]
       }
@@ -8244,7 +8282,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/ambulance"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "anesthesia",
@@ -8256,7 +8295,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "anesthesia-base-units",
@@ -8268,7 +8308,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/physician/anesthesiologists-center"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "asc",
@@ -8280,7 +8321,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "asc-code-pairs",
@@ -8292,7 +8334,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc-payment/asc-code-pairs"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "asc-rule",
@@ -8304,7 +8347,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "asc-wage-index",
@@ -8317,7 +8361,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-regulations-and-notices/cms-1850-fc"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "clinical-lab",
@@ -8329,7 +8374,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/clinical-laboratory-fee-schedule-clfs/files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "contractor-fees-first-coast",
@@ -8341,7 +8387,8 @@
               "https://medicare.fcso.com/fees"
             ],
             "termsSource": "https://medicare.fcso.com/help-and-references/terms-use",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "covid-vaccine-administration",
@@ -8353,7 +8400,8 @@
               "https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "dmepos",
@@ -8365,7 +8413,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "hcpcs",
@@ -8377,7 +8426,8 @@
               "https://www.cms.gov/medicare/coding-billing/healthcare-common-procedure-system/quarterly-update"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "hospital-enrollments",
@@ -8389,7 +8439,8 @@
               "https://data.cms.gov/data.json"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "hpsa-mental-health",
@@ -8401,7 +8452,8 @@
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "hpsa-primary-care",
@@ -8413,7 +8465,8 @@
               "https://www.cms.gov/medicare/payment/physician-bonuses-health-professional-shortage-areas-hpsas"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ioce",
@@ -8425,7 +8478,8 @@
               "https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ipps-wage-index",
@@ -8438,7 +8492,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/acute-inpatient-pps/fy-2027-ipps-final-rule-home-page"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "lab-travel-rate",
@@ -8450,7 +8505,8 @@
               "https://www.cms.gov/medicare/regulations-guidance/transmittals/{year}-transmittals"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-add-on",
@@ -8462,7 +8518,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-add-code-edits"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-mue-dme-supplier",
@@ -8475,7 +8532,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-mue-outpatient-hospital",
@@ -8488,7 +8546,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-mue-practitioner",
@@ -8501,7 +8560,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edit-mue-archive"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-ptp-outpatient-hospital",
@@ -8513,7 +8573,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "ncci-ptp-practitioner",
@@ -8525,7 +8586,8 @@
               "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opps",
@@ -8537,7 +8599,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opps-apc",
@@ -8549,7 +8612,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opps-hospitals",
@@ -8562,7 +8626,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opps-rule",
@@ -8575,7 +8640,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "opsf",
@@ -8587,7 +8653,8 @@
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/provider-specific-data-public-use-parquet-format"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "part-b-deductible",
@@ -8599,7 +8666,8 @@
               "https://www.federalregister.gov/api/v1/documents.json?per_page=20\u0026order=newest\u0026conditions%5Bterm%5D=%22Part%20B%22%20%22actuarial%20rates%22%20%22annual%20deductible%22\u0026conditions%5Bagencies%5D%5B%5D=centers-for-medicare-medicaid-services\u0026conditions%5Btype%5D%5B%5D=NOTICE\u0026fields%5B%5D=title\u0026fields%5B%5D=publication_date\u0026fields%5B%5D=html_url\u0026fields%5B%5D=pdf_url"
             ],
             "termsSource": "https://www.govinfo.gov/about/policies",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "part-b-drugs",
@@ -8611,7 +8679,8 @@
               "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "physician-fee-schedule",
@@ -8623,7 +8692,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "provider-taxonomy",
@@ -8635,7 +8705,8 @@
               "https://data.cms.gov/data.json"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "seasonal-vaccines",
@@ -8647,7 +8718,8 @@
               "https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "service-groups",
@@ -8659,7 +8731,8 @@
               "https://data.cms.gov/data.json"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "vaccine-administration",
@@ -8671,7 +8744,8 @@
               "https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "zcta-county",
@@ -8683,7 +8757,8 @@
               "https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/"
             ],
             "termsSource": "https://www.census.gov/about/policies/open-gov.html",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           },
           {
             "dataset": "zip-locality",
@@ -8695,7 +8770,8 @@
               "https://www.cms.gov/medicare/payment/fee-schedules"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
-            "pageProblem": null
+            "pageProblem": null,
+            "mayHaveMoved": false
           }
         ]
       }

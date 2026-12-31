@@ -85,9 +85,11 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     }
 
     /// <param name="state">The CPT license state the check ran under, from <see cref="CptStateAsync"/> as it began.</param>
-    public Task MarkCheckedAsync(string dataset, DateTimeOffset now, string state) =>
+    /// <param name="definition">The version of the source definition the check read the pages with.</param>
+    public Task MarkCheckedAsync(string dataset, DateTimeOffset now, string state, int definition) =>
         connection.ExecuteAsync(
-            "UPDATE release.dataset SET checked_at = @now, checked_under = @state, failed_runs = 0 WHERE id = @dataset", new { dataset, now = now.UtcDateTime, state });
+            "UPDATE release.dataset SET checked_at = @now, checked_under = @state, checked_definition = @definition, failed_runs = 0 WHERE id = @dataset",
+            new { dataset, now = now.UtcDateTime, state, definition });
 
     /// <summary>The CPT license state: the newest acceptance and withdrawal, and the last change of the CPT content mode.</summary>
     public Task<string> CptStateAsync() =>
@@ -98,15 +100,19 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
         connection.ExecuteAsync("UPDATE release.dataset SET failed_runs = failed_runs + 1 WHERE id = @dataset", new { dataset });
 
     /// <summary>
-    /// Whether the dataset is due for a check: last checked at or before a time, or under another CPT license state, since
-    /// an Admin's acceptance can let in held files and the Level I rows of filtered ones (CPT-04).
+    /// Whether the dataset is due for a check: last checked at or before a time; or under another CPT license state, since
+    /// an Admin's acceptance can let in held files and the Level I rows of filtered ones (CPT-04); or with another version
+    /// of its definition, since that can read what the last check could not (ING-20).
     /// </summary>
     /// <param name="checkedBy">Null for a dataset checked before, only under other licenses: what a newly accepted license changes.</param>
-    public async Task<bool> DueAsync(string dataset, DateTimeOffset? checkedBy, string state) =>
+    public async Task<bool> DueAsync(string dataset, DateTimeOffset? checkedBy, string state, int definition) =>
         checkedBy is { } by
             ? await connection.QuerySingleOrDefaultAsync<bool?>(
-                "SELECT checked_at IS NULL OR checked_at <= @checkedBy OR checked_under IS DISTINCT FROM @state FROM release.dataset WHERE id = @dataset",
-                new { dataset, checkedBy = by.UtcDateTime, state }) ?? true
+                """
+                SELECT checked_at IS NULL OR checked_at <= @checkedBy OR checked_under IS DISTINCT FROM @state OR checked_definition IS DISTINCT FROM @definition
+                FROM release.dataset WHERE id = @dataset
+                """,
+                new { dataset, checkedBy = by.UtcDateTime, state, definition }) ?? true
             : await connection.QuerySingleOrDefaultAsync<bool?>(
                 "SELECT checked_at IS NOT NULL AND checked_under IS DISTINCT FROM @state FROM release.dataset WHERE id = @dataset",
                 new { dataset, state }) ?? false;

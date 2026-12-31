@@ -1437,6 +1437,55 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
     }
 
     /// <summary>The app with a synthetic Foundry resource connected, and <see cref="TestCatalog"/>'s synthetic descriptions.</summary>
+    // The paid search is offered only with web lookup on, and only where the page may have moved (AI-15).
+    [Fact]
+    [Trait("Req", "AI-15")]
+    [Trait("Req", "ADM-05")]
+    public async Task A_paid_search_for_a_page_is_offered_only_where_it_can_help()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        async Task SayAsync(string message) => await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title) VALUES ('part-b-deductible', 'Medicare Part B deductible') ON CONFLICT DO NOTHING;
+            DELETE FROM release.notice WHERE dataset_id = 'part-b-deductible';
+            INSERT INTO release.notice (kind, dataset_id, message) VALUES ('landing_page', 'part-b-deductible', @message);
+            """,
+            new { message });
+        const string Unchecked = "Synthetic 2027 could not be checked for a correction. The version loaded stays in use, and the next check tries again.";
+        await web.AiAsync(enabled: true, webLookup: true);
+        try
+        {
+            await SayAsync(Unchecked);
+            var page = await AdminAsync("/admin/sources", 375);
+            var one = page.GetByRole(AriaRole.Region, new() { Name = "Medicare Part B deductible" });
+            var search = one.GetByRole(AriaRole.Button, new() { Name = "Search the web for the new page" });
+            await Expect(one.GetByText("Problem at the last check", new() { Exact = true })).ToBeVisibleAsync();
+            await Expect(page.GetByText("1 had a problem at the last check, listed first.", new() { Exact = false })).ToBeVisibleAsync();
+            await Expect(one.GetByText(Unchecked)).ToBeVisibleAsync();
+            await Expect(search).ToHaveCountAsync(0);
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await page.ScreenshotAsync(new() { Path = Path.Combine(look, "sources-375.png") });
+                await page.SetViewportSizeAsync(1280, 800);
+                await page.ScreenshotAsync(new() { Path = Path.Combine(look, "sources-1280.png") });
+            }
+
+            await SayAsync("Synthetic: the page did not answer.");
+            await page.ReloadAsync();
+            await Expect(search).ToBeVisibleAsync();
+
+            await web.AiAsync(enabled: true);
+            await page.ReloadAsync();
+            await Expect(one.GetByText("Synthetic: the page did not answer.")).ToBeVisibleAsync();
+            await Expect(search).ToHaveCountAsync(0);
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM release.notice WHERE dataset_id = 'part-b-deductible'");
+            await web.AiAsync(enabled: true);
+        }
+    }
+
     public sealed class App : WebApp
     {
         public RecordedFoundry Foundry { get; } = new();

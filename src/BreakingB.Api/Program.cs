@@ -108,6 +108,10 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(t => t.Traces(key => builder.Configuration[key]).AddAspNetCoreInstrumentation());
 builder.Services.AddHostedService<OperationsGauges>();
 
+// What the models in use cost, for the AI dashboard (OBS-03, ADR 0084).
+builder.Services.AddSingleton(new BreakingB.Ai.ModelPrices(BreakingB.Ai.ModelPrices.CreateClient()));
+builder.Services.AddHostedService<ModelPriceRefresh>();
+
 // Alerts from the release's Prometheus, as notices and webhooks (OBS-05); none without it, as in development.
 if (builder.Configuration["Prometheus:Url"] is { Length: > 0 })
 {

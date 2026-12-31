@@ -4,6 +4,7 @@ using System.Text.Json;
 using BreakingB.Admin;
 using BreakingB.Identity;
 using BreakingB.Ingestion.Sources;
+using BreakingB.Ingestion.Storage;
 using Dapper;
 using Xunit;
 
@@ -74,6 +75,20 @@ public sealed class SourceLocationApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, unmoved.StatusCode);
         Assert.Contains("nothing to search for", await unmoved.Content.ReadAsStringAsync(Http.Cancel));
         Assert.Equal(JsonValueKind.Null, (await PageProblemAsync()).ValueKind);
+
+        // Its pages were read, so a paid search for a new one would find nothing.
+        await using (var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel))
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO release.dataset (id, title) VALUES ('ambulance', 'Ambulance fee schedule') ON CONFLICT DO NOTHING;
+                INSERT INTO release.notice (kind, dataset_id, message) VALUES ('landing_page', 'ambulance', 'Synthetic ' || @said);
+                """,
+                new { said = DefinitionStore.CorrectionUnchecked });
+            Assert.StartsWith("Synthetic could not", (await PageProblemAsync()).GetString());
+            Assert.Equal(HttpStatusCode.BadRequest, (await _admin.Post(Path, new { approved = false })).StatusCode);
+            await connection.ExecuteAsync("DELETE FROM release.notice WHERE dataset_id = 'ambulance'");
+        }
 
         await MovedAsync();
         Assert.Equal("Synthetic: the page lists no releases.", (await PageProblemAsync()).GetString());

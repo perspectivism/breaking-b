@@ -137,7 +137,7 @@ Besides cluster DNS and Entra sign-in:
 | From | To |
 | --- | --- |
 | Gateway | `api`, Grafana |
-| `api` | PostgreSQL, storage, Foundry, Microsoft Graph, Prometheus (current alerts), registered webhooks, public HTTPS for publisher pages (EP-11) and for its own public address (hourly certificate check); optionally Azure Cost Management |
+| `api` | PostgreSQL, storage, Foundry, Microsoft Graph, Prometheus (current alerts), registered webhooks, public HTTPS for publisher pages (EP-11), for Microsoft's price list (daily while AI is on) and for its own public address (hourly certificate check); optionally Azure Cost Management |
 | `api`, `worker`, `ingest`, `migrate` | Prometheus's OTLP receiver (metrics) |
 | `worker`, `migrate` | PostgreSQL |
 | `ingest` | PostgreSQL, storage, Foundry, registered webhooks, public HTTPS for CMS, contractor and GitHub downloads |

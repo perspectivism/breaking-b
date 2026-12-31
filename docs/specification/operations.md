@@ -40,8 +40,9 @@ Metrics by their Prometheus names. Gauges that describe the database come from `
 | `breakingb_bundle_published` |  |
 | `breakingb_snapshot_bundle` |  |
 | `breakingb_ai_requests_total`, `breakingb_ai_duration_seconds` | Role, outcome |
-| `breakingb_ai_tokens_total` | Role, type |
+| `breakingb_ai_tokens_total` | Role, model, type |
 | `breakingb_ai_searches_total` | Role |
+| `breakingb_ai_price`, `breakingb_ai_price_read_seconds` | Model, type: US dollars per million tokens, or per 1,000 web searches, and when read ([decision 0084](../adr/0084-what-ai-costs.md)) |
 | `breakingb_ai_daily_used`, `breakingb_ai_daily_limit` | Kind |
 | `breakingb_ai_embedding_mismatch_total` |  |
 | `breakingb_ai_proposals_total` | Kind, decision |
@@ -58,7 +59,7 @@ Foundry calls also follow the OpenTelemetry generative AI conventions (`gen_ai_c
 | Application | Requests, errors, pricing and search latency, unpriced reasons, database time, jobs |
 | Kubernetes | Pods, restarts, processor and memory, rollouts, job runs |
 | Data integrity | Each dataset's version, age and state; runs; validation failures; record counts; the bundle each pod serves |
-| AI | Requests, latency, tokens, searches against limits, estimated cost, proposals, evaluation results |
+| AI | Requests, latency, tokens, searches against limits, estimated cost by model with the date of each price, proposals, evaluation results |
 
 ## Alerts
 

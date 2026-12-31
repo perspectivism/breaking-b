@@ -53,7 +53,16 @@ Taxes and discounts; network traffic out of Azure; backups beyond the included a
 
 ## AI
 
-Artificial intelligence (AI) is optional and billed by use. Model prices were not found in the price service, so **no token estimate is given**; `deploy.sh` links Microsoft's [pricing page](https://azure.microsoft.com/pricing/details/microsoft-foundry/).
+Artificial intelligence (AI) is optional and billed by use, so what it costs depends on how much people use it. Prices per million tokens in East US 2 for Data Zone Standard deployments, from the [Azure Retail Prices service](https://prices.azure.com/api/retail/prices), retrieved 2026-12-31:
+
+| Model | Input | Output |
+| --- | --- | --- |
+| `gpt-6-luna`, the default for explanations | $0.11 | $0.55 |
+| `gpt-6-sol`, the default for proposals | $2.20 | $11.00 |
+| `gpt-5.4-mini` | $0.825 | $4.95 |
+| `text-embedding-3-small`, the default for search by meaning | $0.022 |  |
+
+The AI dashboard in Grafana estimates the cost of your own use. Breaking B reads the prices of the models it uses from the same service every day, and again when a model changes ([ADR 0084](../adr/0084-what-ai-costs.md)).
 
 Web lookup, on once an Admin turns AI on unless unticked, costs [$7 per 1,000 calls](https://learn.microsoft.com/en-us/web-iq/resources/pricing) (retrieved 2026-12-08) when the search uses Web IQ. At the proposed limits of 100 requests a day and 3 searches each, that is at most about $2.10 a day, assuming one tool call is one billed call, which is not yet confirmed. Model tokens are extra. A question in **Ask about this price** that nothing here answers is one such request.
 

@@ -489,6 +489,24 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK (((length(owner) >= 1) AND (length(owner) <= 200)))`
 - `CHECK ((expires_at > created_at))`
 
+### ops.model_price
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `model` | text | yes |  |
+| `kind` | text | yes |  |
+| `region` | text | yes |  |
+| `deployment_type` | text | yes |  |
+| `usd` | numeric |  |  |
+| `read_at` | timestamp with time zone |  |  |
+| `checked_at` | timestamp with time zone | yes |  |
+
+- `PRIMARY KEY (model, kind)`
+- `CHECK (((length(model) >= 1) AND (length(model) <= 200)))`
+- `CHECK (((usd IS NULL) = (read_at IS NULL)))`
+- `CHECK ((kind = ANY (ARRAY['input'::text, 'output'::text, 'search'::text])))`
+- `CHECK ((usd >= (0)::numeric))`
+
 ### ops.payment_modifier
 
 | Column | Type | Required | Default |
@@ -1935,6 +1953,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `may_retrieve` | boolean | yes | `false` |
 | `failed_runs` | integer | yes | `0` |
 | `checked_under` | text |  |  |
+| `checked_definition` | integer |  |  |
 
 - `PRIMARY KEY (id)`
 - `CHECK ((failed_runs >= 0))`

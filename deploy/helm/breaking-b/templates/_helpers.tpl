@@ -122,6 +122,14 @@ it signs in and, for password files, where the file is mounted.
 - name: Foundry__Credential
   value: WorkloadIdentity
 {{- end }}
+{{- with .Values.foundry.region }}
+- name: Foundry__Region
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.foundry.deploymentType }}
+- name: Foundry__DeploymentType
+  value: {{ . | quote }}
+{{- end }}
 {{- with .Values.foundry.runtimeObjectId }}
 - name: Foundry__RuntimeObjectId
   value: {{ . | quote }}

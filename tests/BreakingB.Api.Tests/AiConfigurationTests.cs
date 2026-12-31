@@ -33,6 +33,10 @@ public sealed class AiConfigurationTests
 
         Assert.Equal(("synthetic-model", ModelStatus.Compatible), (models[ModelRoles.Explanations].Deployment, models[ModelRoles.Explanations].Status));
         Assert.Equal(3072, models[ModelRoles.Embeddings].Dimensions);
+
+        // Tokens are counted, and priced, by the model behind a deployment.
+        Assert.Equal(models[ModelRoles.Proposals].Model, models.ModelOf("my-proposals"));
+        Assert.Equal("replaced-deployment", models.ModelOf("replaced-deployment"));
         Assert.Equal(("my-proposals", ModelStatus.Provisional), (models[ModelRoles.Proposals].Deployment, models[ModelRoles.Proposals].Status));
     }
 

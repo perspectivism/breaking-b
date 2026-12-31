@@ -130,6 +130,8 @@ if run --runtime-object-id "$RUNTIME" --daily-requests 50 &&
   grep -q "^role assignment create --assignee-object-id $RUNTIME --assignee-principal-type User --role 53ca6127-db72-4b80-b1b0-d745d6d5456d --scope $ACCOUNT_ID " "$FAKE/az.log" &&
   grep -qx "BREAKINGB_FOUNDRY_ENDPOINT=https://synthetic-ai.openai.azure.com/" "$ENV" &&
   grep -qx "BREAKINGB_FOUNDRY_PROPOSALS=proposals-gpt-6-sol" "$ENV" &&
+  grep -qx "BREAKINGB_FOUNDRY_REGION=synthetic-region" "$ENV" &&
+  grep -qx "BREAKINGB_FOUNDRY_DEPLOYMENT_TYPE=DataZoneStandard" "$ENV" &&
   ! grep -qi "key\|token\|secret" "$ENV" &&
   [[ $(stat -c %a "$ENV") == 600 ]] &&
   grep -qx "resource update --ids $ACCOUNT_ID --set properties.disableLocalAuth=true -o none" "$FAKE/az.log" &&

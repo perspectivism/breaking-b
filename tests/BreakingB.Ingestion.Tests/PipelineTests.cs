@@ -144,6 +144,25 @@ public sealed class PipelineTests : IAsyncLifetime
 
     [Fact]
     [Trait("Req", "ING-07")]
+    [Trait("Req", "ING-20")]
+    public async Task A_check_made_with_another_version_of_the_definition_is_due_at_once()
+    {
+        await _bench.CheckAsync();
+        await _bench.ExecuteAsync("INSERT INTO release.notice (kind, dataset_id, message) VALUES ('landing_page', 'ambulance', 'Synthetic: an earlier version could not read this page.')");
+        await _bench.ExecuteAsync("UPDATE release.dataset SET checked_definition = checked_definition - 1 WHERE id = 'ambulance'");
+        _bench.Time.Advance(TimeSpan.FromMinutes(1));
+        await _bench.Ingestor.CheckAsync(Cancel);
+        Assert.Empty(await _bench.NoticesAsync());
+
+        // Once only.
+        var requests = Cms.Requests.Count;
+        _bench.Time.Advance(TimeSpan.FromMinutes(1));
+        await _bench.Ingestor.CheckAsync(Cancel);
+        Assert.Equal(requests, Cms.Requests.Count);
+    }
+
+    [Fact]
+    [Trait("Req", "ING-07")]
     public async Task Without_automatic_downloads_releases_are_only_listed()
     {
         await _bench.SetAsync(new IngestionSettings { AutoDownload = false });

@@ -62,7 +62,7 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | Command | Does |
 | --- | --- |
 | `migrate` | Updates the database schema |
-| `ingest check` | Removes Current Procedural Terminology (CPT) content if an Admin asked, carries out waiting requests, looks for a mapping pack, checks every dataset and document that is due, and sends new notices to webhooks |
+| `ingest check` | Removes Current Procedural Terminology (CPT) content if an Admin asked, carries out waiting requests, looks for a mapping pack, checks every dataset and document that is due, and sends new notices to webhooks. A dataset is also due when its definition has a new version, as after an upgrade |
 | `ingest commands` | Removes CPT content if an Admin asked, carries out waiting requests (load, approve, reject, retry, keep, roll back), checks every dataset at once if an Admin asked for that, and sends new notices to webhooks |
 | `ingest watch` | Runs until stopped, for Docker Compose: `ingest check` at start and whenever it is due (looked at hourly), `ingest commands` within 15 seconds of a waiting request, and `ai embed` when it is due ([Docker Compose](deployment/docker-compose.md)) |
 | `jobs run` | Runs until stopped: prices queued bulk jobs, then compares queued payment reconciliations of complete jobs, looking for one every 5 seconds while idle; when stopped, a held job may finish within `Jobs__StopGrace` |

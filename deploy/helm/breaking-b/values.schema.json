@@ -251,6 +251,13 @@
           "type": "string",
           "pattern": "^(https://[^/\\s]+/?)?$"
         },
+        "region": {
+          "type": "string",
+          "pattern": "^([a-z][a-z0-9]{2,39})?$"
+        },
+        "deploymentType": {
+          "type": "string"
+        },
         "roles": {
           "type": "object",
           "additionalProperties": {

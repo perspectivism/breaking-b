@@ -83,6 +83,10 @@ workloadIdentity:
 foundry:
   # The Foundry endpoint; empty leaves AI off (AI-10).
   endpoint: ""
+  # The resource's region, such as eastus2, and the deployments' type, such as
+  # DataZoneStandard: what the models cost is looked up by both (ADR 0084).
+  region: ""
+  deploymentType: ""
   # Deployment and model per role, when they differ from data/ai/models.json.
   roles: {}
   # First-install AI usage limits as JSON (ADM-11), saved after the

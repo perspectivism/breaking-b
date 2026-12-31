@@ -9,7 +9,7 @@ namespace BreakingB.Api.Hosting;
 
 /// <summary>
 /// The state the dashboards and alerts read from the database (OBS-03, OBS-05), in gauges every <c>api</c> pod reports:
-/// jobs, releases, data age, failed checks, rows loaded, AI use against its daily limits and Admin assignments. Read
+/// jobs, releases, data age, failed checks, rows loaded, AI use against its daily limits, AI prices and Admin assignments. Read
 /// every <see cref="Every"/> into memory, so a collection costs nothing; ingestion exits after each run and workers scale
 /// to zero, so state they leave behind is read here. Labels are dataset IDs, states, reasons and table names only (OBS-07).
 /// </summary>
@@ -48,6 +48,8 @@ public sealed partial class OperationsGauges : BackgroundService
         meter.CreateObservableGauge("breakingb.bundle.published", () => Read(s => s.Published), "{bundle}", "The newest published bundle.");
         meter.CreateObservableGauge("breakingb.ai.daily_used", () => Read(s => s.AiUsed), "{request}", "Web lookup requests and billable searches used today (UTC).");
         meter.CreateObservableGauge("breakingb.ai.daily_limit", () => Read(s => s.AiLimit), "{request}", "Today's web lookup request and search limits.");
+        meter.CreateObservableGauge("breakingb.ai.price", () => Read(s => s.AiPrices), "{USD}", "What a model costs: US dollars per million tokens, or per 1,000 web searches; none when the price list has no single price.");
+        meter.CreateObservableGauge("breakingb.ai.price_read", () => Read(s => s.AiPricesRead), "s", "When each price was read, in seconds since 1970.");
         meter.CreateObservableGauge("breakingb.ai.evaluation", () => Read(s => s.Evaluations), "1", "Share of cases the latest evaluation run of each set, metric and role passed.");
         meter.CreateObservableGauge("breakingb.admin.assignments", () => Read(s => s.Admins), "{assignment}", "Admin role assignments in Entra; none when they cannot be read.");
         meter.CreateObservableGauge("breakingb.snapshot.bundle", Snapshot, "{bundle}", "The bundle this pod prices with.");
@@ -187,6 +189,8 @@ public sealed partial class OperationsGauges : BackgroundService
             SELECT DISTINCT ON (set_name, metric, role) set_name, metric, role, model, passed, total
             FROM ops.ai_evaluation WHERE total > 0 ORDER BY set_name, metric, role, run_at DESC
             """)).ToList();
+        var prices = (await connection.QueryAsync<(string Model, string Kind, double Usd, double ReadAt)>(
+            "SELECT model, kind, usd::float8, extract(epoch FROM read_at)::float8 FROM ops.model_price WHERE usd IS NOT NULL")).ToList();
         var ai = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
         var ingestion = await Settings.ReadAsync<IngestionSettings>(connection, IngestionSettings.Key);
         var roles = await _roles.ListAsync(cancellationToken);
@@ -207,7 +211,9 @@ public sealed partial class OperationsGauges : BackgroundService
             roles.Unavailable is null ? [new Measurement<long>(roles.Holders.Count(h => h.Role == Roles.Admin))] : [],
             [new Measurement<long>((long)ingestion.CheckEvery.TotalSeconds)],
             [.. evaluations.Select(e => new Measurement<double>((double)e.Passed / e.Total,
-                [new("set", e.Set), new("metric", e.Metric), new("role", e.Role), new("model", e.Model)]))]);
+                [new("set", e.Set), new("metric", e.Metric), new("role", e.Role), new("model", e.Model)]))],
+            [.. prices.Select(p => new Measurement<double>(p.Usd, [new("model", p.Model), new("type", p.Kind)]))],
+            [.. prices.Select(p => Gauge((long)p.ReadAt, ("model", p.Model), ("type", p.Kind)))]);
     }
 
     private static Measurement<long> Gauge(long value, params (string Key, string Value)[] labels) =>
@@ -232,8 +238,10 @@ public sealed partial class OperationsGauges : BackgroundService
         IReadOnlyList<Measurement<long>> AiLimit,
         IReadOnlyList<Measurement<long>> Admins,
         IReadOnlyList<Measurement<long>> CheckEvery,
-        IReadOnlyList<Measurement<double>> Evaluations)
+        IReadOnlyList<Measurement<double>> Evaluations,
+        IReadOnlyList<Measurement<double>> AiPrices,
+        IReadOnlyList<Measurement<long>> AiPricesRead)
     {
-        public static readonly State Empty = new([], [], [], [], [], [], [], [], [], [], [], [], [], []);
+        public static readonly State Empty = new([], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []);
     }
 }

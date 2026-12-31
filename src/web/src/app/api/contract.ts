@@ -10445,9 +10445,14 @@ export interface components {
       approvedBy: null | string;
       dataset: string;
       landingPages: string[];
+      /**
+       * @description Whether the landing pages may have moved, so that a web search for the new page can be offered (AI-15).
+       * @default false
+       */
+      mayHaveMoved: boolean;
       /** @description built_in, manual, mapping_pack or foundry. */
       origin: string;
-      /** @description Why the landing pages cannot be read now (ING-14); null when they can. Then a web search for the moved page can be offered (AI-15). */
+      /** @description What was wrong at the last check for new releases or corrections (ING-14); null when nothing was. */
       pageProblem?: null | string;
       /** @description The page whose terms are checked before each download (ING-20). */
       termsSource: string;

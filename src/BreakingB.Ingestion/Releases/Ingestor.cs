@@ -519,7 +519,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         await store.RecordDatasetAsync(definition);
         await using var gate = await DatasetLock.TakeAsync(store.Connection, definition.Dataset, TimeSpan.Zero, cancellationToken);
         var state = await store.CptStateAsync();
-        if (gate is null || own.Paused || !await store.DueAsync(definition.Dataset, licensedOnly ? null : since ?? now - settings.CheckEvery, state))
+        if (gate is null || own.Paused || !await store.DueAsync(definition.Dataset, licensedOnly ? null : since ?? now - settings.CheckEvery, state, definition.Version))
         {
             return;
         }
@@ -527,7 +527,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         // A dataset that needs a license on the checklist is not even listed until an Admin accepts it (ADR 0047).
         if (!await store.HoldsRequiredLicenseAsync(definition))
         {
-            await store.MarkCheckedAsync(definition.Dataset, now, state);
+            await store.MarkCheckedAsync(definition.Dataset, now, state, definition.Version);
             return;
         }
 
@@ -559,7 +559,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         await store.NoticePageAsync(
             definition.Dataset,
             unread is [var page, ..]
-                ? $"{definition.Title}: {Downloader.Named(page)} lists a release in a form Breaking B does not read, so it was not loaded. What is loaded stays in use. Install the newest version of Breaking B, or correct this dataset's definition."
+                ? $"{definition.Title}: {Downloader.Named(page)} {DefinitionStore.ReleaseUnread}, so it was not loaded. What is loaded stays in use. Install the newest version of Breaking B, or correct this dataset's definition."
                 : await OverdueAsync(store, definition, settings.AutoDownload, DateOnly.FromDateTime(now.UtcDateTime)));
 
         if (settings.AutoDownload && definition.Files.Count > 0)
@@ -573,7 +573,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
 
         await RevalidateAsync(store, active, own, cancellationToken);
-        await store.MarkCheckedAsync(definition.Dataset, now, state);
+        await store.MarkCheckedAsync(definition.Dataset, now, state, definition.Version);
         IngestionMetrics.Ran(definition.Dataset, ok: true);
     }
 
@@ -705,7 +705,7 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         catch (Exception e) when (e is DownloadException or HoldException)
         {
             // Nothing is wrong with the release already retrieved. The next check looks again.
-            await store.NoticePageAsync(active.Definition.Dataset, $"{release.Name} could not be checked for a correction. The version loaded stays in use, and the next check tries again. {e.Message}");
+            await store.NoticePageAsync(active.Definition.Dataset, $"{release.Name} {DefinitionStore.CorrectionUnchecked} The version loaded stays in use, and the next check tries again. {e.Message}");
             return null;
         }
 

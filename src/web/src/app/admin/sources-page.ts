@@ -125,7 +125,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
         >
           <ng-container answer>
             @if (s.pageProblem) {
-              <app-status kind="caution">New releases cannot be found</app-status>
+              <app-status kind="caution">Problem at the last check</app-status>
             } @else {
               {{ origins[s.origin] ?? s.origin }}, version {{ s.version }}
             }
@@ -135,7 +135,7 @@ const origins: Readonly<Partial<Record<string, string>>> = {
           </ng-container>
           @if (s.pageProblem; as problem) {
             <p>{{ problem }}</p>
-            @if (account.webLookupOn()) {
+            @if (s.mayHaveMoved && account.webLookupOn()) {
               @if (located().get(s.dataset); as found) {
                 <div
                   class="locate"
@@ -305,7 +305,7 @@ export class SourcesPage {
       found === all ? `${String(all)} datasets.` : `${String(found)} of ${String(all)} datasets.`;
     return wrong === 0
       ? said
-      : `${said} New releases cannot be found for ${String(wrong)}, listed first.`;
+      : `${said} ${String(wrong)} had a problem at the last check, listed first.`;
   });
 
   protected fold(dataset: string, open: boolean): void {

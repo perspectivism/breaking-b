@@ -61,6 +61,7 @@ export function placeholder(name) {
     return "https://kv-example.vault.azure.net/certificates/breaking-b";
   if (name === "web_scope") return "https://breaking-b.example.com/mcp/app.access";
   if (name === "foundry_endpoint") return "https://ai-example.openai.azure.com/";
+  if (name === "foundry_region") return "eastus2";
   if (name === "dns_zone_id") return "";
   if (name === "chart_version") return "0.1.0";
   return `example-${name.replaceAll("_", "-")}`;

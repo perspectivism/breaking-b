@@ -422,7 +422,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 | --- | --- | --- | --- | --- |
 | OBS-01 | B11 | all modules | integration | `docs/specification/operations.md` |
 | OBS-02 | B11, B12 | deploy | host test | `docs/deployment/helm.md` |
-| OBS-03 | B11 | deploy | CI check | `docs/specification/operations.md#dashboards` |
+| OBS-03 | B11 | deploy, Api, Ai | CI check, integration | `docs/specification/operations.md#dashboards` |
 | OBS-04 | B11, B12 | deploy | host test, deployment (Phase P) | `docs/security/access-control.md` |
 | OBS-05 | B11 | deploy, Api | CI check, API | `docs/runbooks/README.md` |
 | OBS-06 | B11, B12, F1; P2 | docs | AI (fakes), ingestion, integration, host test, deployment (Phase P) | `docs/runbooks/README.md` |
