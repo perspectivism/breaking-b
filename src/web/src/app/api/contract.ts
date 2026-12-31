@@ -8379,7 +8379,7 @@ export interface components {
       /** @description clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). */
       payee?: null | string;
       paymentSystem: string;
-      /** @description qp or notQp, when the status changes the amount (ADJ-10). */
+      /** @description qp or notQp, when the status changes the amount on either date (ADJ-10). */
       qpStatus?: null | string;
       /** @description The setting, when the payment system has several (PS-04). */
       setting?: null | string;
@@ -8690,7 +8690,7 @@ export interface components {
       paymentSystem: string;
       /** @description The change as a percentage of the first amount, to one decimal place; null when that is 0. */
       percent: null | string;
-      /** @description qp or notQp, when the status changes the amount (ADJ-10). */
+      /** @description qp or notQp, when the status changes the amount on either date; a date with one rate for both is compared with each (ADJ-10). */
       qpStatus?: null | string;
       /** @description The setting, when the payment system has several (PS-04). */
       setting?: null | string;
@@ -9553,7 +9553,7 @@ export interface components {
       percent: null | number | string;
       /** @description Why it stopped and what happens next, or null. Search by meaning may still work with what was prepared before: see usable. */
       problem: null | string;
-      /** @description off: AI is off or not connected. starting: preparation begins within a minute or so. preparing: searches use codes and words until it ends. ready: searches use it. updating: searches use it while new or changed texts are added. stopped: it needs attention; see problem. */
+      /** @description off: AI is off or not connected. starting: preparation begins within a minute or so. empty: there is nothing to prepare until codes or documents have loaded. preparing: searches use codes and words until it ends. ready: searches use it. updating: searches use it while new or changed texts are added. stopped: it needs attention; see problem. */
       state: string;
       /** @description Whether searches use meaning now. */
       usable: boolean;

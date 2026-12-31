@@ -1797,10 +1797,11 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await page.GetByLabel("Part B deductible, 2026").SelectOptionAsync("notMet");
             await page.Locator("#price").ClickAsync();
 
-            // Who pays is a range like the total, never a dash that only an answer would fill.
+            // Who pays is a range like the total, never a dash that only an answer would fill. Synthetic: of $60.00 or $62.00 and
+            // the cane's $100.00, the patient pays the $100.00 deductible and 20% of the rest; Medicare pays what is left less 2%.
             var card = page.Locator("app-claim-totals");
             await Expect(card.Locator(".answer")).ToHaveTextAsync("Answer “Which one applies?” below to narrow it.");
-            await Expect(card.Locator("dd")).ToHaveTextAsync([new Regex(@"^\$\d.* to \$"), new Regex(@"^\$\d.* to \$"), new Regex(@"^\$\d.* to \$")]);
+            await Expect(card.Locator("dd")).ToHaveTextAsync(["$47.04 to $48.61", "$0.96 to $0.99", "$112.00 to $112.40"]);
             await Expect(page.Locator("app-estimate-set")).Not.ToContainTextAsync("Unavailable");
             await Expect(page.Locator("app-claim-totals")).Not.ToContainTextAsync("The reason is below.");
             await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("How much of the deductible is left for this line depends on whether the clinician is a qualifying Alternative Payment Model participant.");

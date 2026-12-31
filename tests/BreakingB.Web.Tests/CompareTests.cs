@@ -83,6 +83,57 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         Assert.Empty(await page.ViolationsAsync());
     }
 
+    // ADJ-10: a year with one rate for every clinician stands beside each rate of a year that has two, in the table and in the
+    // charts. Synthetic: $58.00 in 2025, then $60.00, or $62.00 for a qualifying APM participant.
+    [Theory]
+    [InlineData(1280, ColorScheme.Light)]
+    [InlineData(320, ColorScheme.Dark)]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "DSN-08")]
+    [Trait("Req", "EXP-07")]
+    public async Task A_year_with_one_physician_rate_is_compared_with_each_rate_of_the_next(int width, ColorScheme scheme)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(AcrossTheFirstQualifyingYear);
+        try
+        {
+            var page = await ComparingAsync(width, code: PhysicianService);
+            await page.EmulateMediaAsync(new() { ColorScheme = scheme });
+            await page.GetByLabel("First date").FillAsync("2025-05-01");
+            await page.GetByLabel("Second date").FillAsync("2026-05-01");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
+
+            var rows = page.GetByRole(AriaRole.Table, new() { Name = "Allowed amount on both dates" }).GetByRole(AriaRole.Row);
+            await Expect(rows).ToHaveCountAsync(3);
+            await Expect(rows.Filter(new() { HasText = "qualifying APM participant" }).GetByRole(AriaRole.Cell)).ToHaveTextAsync(["$58.00", "$62.00", "+$4.00", "+6.9%"]);
+            await Expect(rows.Filter(new() { HasText = "other clinician" }).GetByRole(AriaRole.Cell)).ToHaveTextAsync(["$58.00", "$60.00", "+$2.00", "+3.4%"]);
+
+            // What both rates share is said once; each has its own conversion factor.
+            var changed = await page.GetByRole(AriaRole.List, new() { Name = "What changed" }).GetByRole(AriaRole.Listitem).AllTextContentsAsync();
+            Assert.Equal(changed.Distinct(), changed);
+            Assert.Contains(changed, c => c.Contains("Conversion factor 29 to 30", StringComparison.Ordinal));
+            Assert.Contains(changed, c => c.Contains("Conversion factor for qualifying Alternative Payment Model participants 29 to 31", StringComparison.Ordinal));
+            await page.LookAsync($"qp-years-{width}");
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px: {await page.PastTheEdgeAsync()}");
+
+            await page.GetByLabel("Date range").CheckAsync();
+            await page.GetByLabel("From", new() { Exact = true }).FillAsync("2025-07-01");
+            await page.GetByLabel("To, up to ten years later").FillAsync("2026-06-30");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Compare", Exact = true }).ClickAsync();
+            var charts = page.Locator("app-step-chart").GetByRole(AriaRole.Img);
+            await Expect(charts).ToHaveCountAsync(2);
+            foreach (var chart in await charts.AllAsync())
+            {
+                await Expect(chart).ToHaveAttributeAsync("aria-label", new System.Text.RegularExpressions.Regex("2025-07-01 to 2025-12-31: .58.00; 2026-01-01 to 2026-06-30: .6[02].00"));
+            }
+
+            await page.LookAsync($"qp-range-{width}");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(Repriced);
+        }
+    }
+
     // On a sheet, which nobody can scroll, every column of the comparison is there: a few lines as a table, more as cards.
     [Theory]
     [InlineData(1)]
@@ -133,8 +184,8 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         await Expect(page.Locator("#compare-to-error")).ToHaveCountAsync(0);
     }
 
-    /// <summary>The cane with NU priced on 2026-05-01 in state XX, with Compare dates open.</summary>
-    private async Task<IPage> ComparingAsync(int width, int lines = 1)
+    /// <summary>The code, the cane with NU unless another is named, priced on 2026-05-01 in state XX, with Compare dates open.</summary>
+    private async Task<IPage> ComparingAsync(int width, int lines = 1, string code = Cane)
     {
         var page = await web.OpenAsync(width, identity: $"compare-{Guid.NewGuid():N}");
         await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
@@ -143,9 +194,14 @@ public sealed class CompareTests(CompareTests.App web) : IClassFixture<CompareTe
         for (var line = 1; line <= lines; line++)
         {
             await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
-            await page.GetByLabel($"Line {line} code").FillAsync(Cane);
-            await page.GetByLabel($"Line {line} modifiers, separated by spaces").FillAsync("NU");
+            await page.GetByLabel($"Line {line} code").FillAsync(code);
+            await page.GetByLabel($"Line {line} modifiers, separated by spaces").FillAsync(code == Cane ? "NU" : "");
             await page.GetByLabel($"Line {line} date of service").FillAsync("2026-05-01");
+        }
+
+        if (code != Cane)
+        {
+            await page.Locator("#setting").SelectOptionAsync("nonFacility");
         }
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();

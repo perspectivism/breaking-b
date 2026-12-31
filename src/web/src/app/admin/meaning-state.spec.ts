@@ -24,6 +24,9 @@ describe('meaningText', () => {
     expect(meaningText(state({ state: 'preparing', percent: 0 }))).toContain('0% done. Until');
     expect(meaningText(state({ state: 'ready', usable: true }))).toBe('ready.');
     expect(meaningText(state({ state: 'off' }))).toBe('');
+    expect(meaningText(state({ state: 'empty' }))).toBe(
+      'nothing to prepare yet. It starts once codes or documents have loaded.',
+    );
   });
 
   it('says why it stopped and whether search still uses it', () => {

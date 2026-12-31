@@ -163,7 +163,7 @@ A comparison prices the same lines on other dates, with the data the result used
 - **Two dates:** both allowed amounts, the difference, the percentage change of the first, and what changed in the math, such as a new release's published amount.
 - **A date range** (at most ten years): an estimate from each day on which something it reads can change, such as a release starting or ending, a policy parameter, a code added or ended, or a laboratory test's row taking effect within its quarter. Days whose estimates are the same join into one span; a span with no estimate is a gap, with the reason. A range with more than 60 such days is refused.
 
-In the web app, **Compare dates** under the result compares the inputs last priced. Two dates give a table of each line's code and amounts, with the difference and the change marked + or −, and what changed; a range adds a step chart of the allowed amount for each payment system, with gaps shaded, above a table of the same spans.
+In the web app, **Compare dates** under the result compares the inputs last priced. Two dates give a table of each line's code and amounts, with the difference and the change marked + or −, and what changed. A year with one physician rate for every clinician, as before 2026, is compared with each rate of a year that has two. A range adds a step chart of the allowed amount for each payment system, with gaps shaded, above a table of the same spans.
 
 ![Compare dates over 2026-01-01 to 2027-03-31, with a step chart of the allowed amount rising from $100.00 to $110.00 and a shaded gap with no estimate, above a table of the same spans and their releases.](screenshots/compare-range.png)
 

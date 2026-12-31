@@ -596,7 +596,7 @@ public sealed class AiSearchTests : IAsyncLifetime
     {
         var now = _clock.GetUtcNow();
         MeaningState.Run Run(long done, int silentMinutes = 0) =>
-            new("running", 200, done, 0, now.UtcDateTime.AddMinutes(-4 - silentMinutes), now.UtcDateTime.AddMinutes(-silentMinutes), null);
+            new("running", 200, done, 0, now.UtcDateTime.AddMinutes(-4 - silentMinutes), now.UtcDateTime.AddMinutes(-silentMinutes), null, true);
         MeaningState Of(bool usable, MeaningState.Run run) => MeaningState.Of(true, null, usable, run, now);
 
         Assert.Equal(new MeaningState(MeaningState.Updating, 50, 4, null, true), Of(usable: true, Run(100)));
@@ -665,9 +665,12 @@ public sealed class AiSearchTests : IAsyncLifetime
 
         Assert.Equal("building", (await index.RunAsync(TestContext.Current.CancellationToken)).State);
 
-        Assert.Equal(MeaningState.Starting, (await MeaningState.ReadAsync(connection, _foundry.Connect(), TimeProvider.System)).State);
+        // Nothing is on its way, so it does not say that it is starting until something has loaded.
+        async Task<string> StateAsync() => (await MeaningState.ReadAsync(connection, _foundry.Connect(), TimeProvider.System)).State;
+        Assert.Equal(MeaningState.Empty, await StateAsync());
         Assert.False(await index.DueAsync(TestContext.Current.CancellationToken));
         await connection.ExecuteAsync("UPDATE release.document_version SET replaced_at = NULL");
+        Assert.Equal(MeaningState.Starting, await StateAsync());
         Assert.True(await index.DueAsync(TestContext.Current.CancellationToken));
         Assert.Equal("active", (await index.RunAsync(TestContext.Current.CancellationToken)).State);
     }

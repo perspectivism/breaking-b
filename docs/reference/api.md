@@ -6940,7 +6940,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `paymentSystem` | string | yes |  |
 | `text` | string | yes | From the two estimates' math, never from AI. |
 | `setting` | string |  | The setting, when the payment system has several (PS-04). |
-| `qpStatus` | string |  | qp or notQp, when the status changes the amount (ADJ-10). |
+| `qpStatus` | string |  | qp or notQp, when the status changes the amount on either date (ADJ-10). |
 | `payee` | string |  | clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). |
 
 ### ChargeReviewBody
@@ -7220,7 +7220,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `difference` | string | yes |  |
 | `percent` | string | yes | The change as a percentage of the first amount, to one decimal place; null when that is 0. |
 | `setting` | string |  | The setting, when the payment system has several (PS-04). |
-| `qpStatus` | string |  | qp or notQp, when the status changes the amount (ADJ-10). |
+| `qpStatus` | string |  | qp or notQp, when the status changes the amount on either date; a date with one rate for both is compared with each (ADJ-10). |
 | `payee` | string |  | clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04). |
 
 ### DocumentBody
@@ -8028,7 +8028,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `state` | string | yes | off: AI is off or not connected. starting: preparation begins within a minute or so. preparing: searches use codes and words until it ends. ready: searches use it. updating: searches use it while new or changed texts are added. stopped: it needs attention; see problem. |
+| `state` | string | yes | off: AI is off or not connected. starting: preparation begins within a minute or so. empty: there is nothing to prepare until codes or documents have loaded. preparing: searches use codes and words until it ends. ready: searches use it. updating: searches use it while new or changed texts are added. stopped: it needs attention; see problem. |
 | `percent` | integer | yes | The part of the text prepared, from 0 to 99, while preparing, updating or stopped halfway; otherwise null. |
 | `minutesLeft` | integer | yes | About how many minutes are left, at this instance's own speed so far; null while that is not known. |
 | `problem` | string | yes | Why it stopped and what happens next, or null. Search by meaning may still work with what was prepared before: see usable. |

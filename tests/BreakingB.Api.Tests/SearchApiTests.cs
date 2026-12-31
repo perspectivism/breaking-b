@@ -37,13 +37,42 @@ public sealed class SearchApiTests(SearchApiTests.Factory api) : IClassFixture<S
         SearchItem[] best =
         [
             Match("E0149", "Rolling walker", "words"), Match("E0100", "Cane", "meaning"), Match("E0143", "Folding walker", "words"),
-            Match("E0135", "Walker, folding", "words"), Match("E0130", "WALKER rigid", "words"), Match("E0105", "Walkers", "similar"),
+            Match("E0135", "Walker, folding", "words"), Match("E0130", "WALKER rigid", "words"), Match("E0105", "Walkers", "similar"), Match("E0101", "Synthetic wakler", "similar"),
             Match("A0001", "Crutches", "meaning"), Match("WALKER1", "Synthetic", "prefix"), Match("WALKER", "Synthetic", "exact"),
         ];
 
         Assert.Equal(
-            ["WALKER", "WALKER1", "E0105", "E0130", "E0135", "E0143", "E0149", "E0100", "A0001"],
+            ["WALKER", "WALKER1", "E0130", "E0135", "E0143", "E0149", "E0105", "E0101", "E0100", "A0001"],
             SearchService.InReadingOrder(best, "walker").Select(i => i.Code));
+    }
+
+    // What a list shows without a heading has the words typed: near spellings come after, whatever their descriptions start with.
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    public async Task A_near_spelling_never_comes_before_a_code_that_has_the_words()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT c.release_id, c.service_dates, v.code, NULL, v.words, c.added, '{}', c.artifact_id, 'h.txt', 9000 + v.n
+            FROM ref.hcpcs_code c, (VALUES ('V8001', 'Walker, rigid, synthetic height', 1), ('V8002', 'Walking boot, synthetic', 2), ('V8000', 'Synthetic crutch used to walk', 3)) v(code, words, n)
+            WHERE c.code = 'E0100'
+            """);
+        try
+        {
+            foreach (var step in new[] { null, "first" })
+            {
+                var found = await (await api.As("searcher").Post("/api/v1/codes/search", new { q = "walk", date = "2026-05-01", step })).JsonAsync();
+                var matched = found.GetProperty("items").EnumerateArray().Select(i => (Code: i.GetProperty("code").GetString(), Close: i.GetProperty("matched").GetString() is "similar" or "meaning")).ToList();
+                Assert.Equal(["V8002", "V8000"], matched.TakeWhile(m => !m.Close).Select(m => m.Code));
+                Assert.All(matched.Skip(2), m => Assert.True(m.Close, m.Code));
+            }
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM ref.hcpcs_code WHERE code LIKE 'V800%'");
+        }
     }
 
     [Fact]

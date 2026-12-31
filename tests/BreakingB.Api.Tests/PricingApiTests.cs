@@ -696,6 +696,30 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
             comparison.GetProperty("differences").EnumerateArray().Select(d => (d.GetProperty("payee").GetString(), d.GetProperty("to").GetString(), d.GetProperty("difference").GetString())).Order());
     }
 
+    // ADJ-10: a year with one rate for every clinician is compared with each rate of a year that has two, both ways round.
+    // Synthetic: 2 x $29.00 in 2025, then 2 x $30.00, or 2 x $31.00 for a qualifying APM participant.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "EXP-07")]
+    public async Task Two_dates_compare_one_rate_for_every_clinician_with_each_of_two(bool backwards)
+    {
+        api.Use(AcrossTheFirstQualifyingYear);
+        string[] dates = backwards ? ["2026-05-01", "2025-05-01"] : ["2025-05-01", "2026-05-01"];
+        var lines = new[] { new { id = "1", code = PhysicianService, dateOfService = "2026-05-01", setting = "nonFacility", location = new { zip = Zip } } };
+        var comparison = (await PriceAsync(new { lines, compareDates = dates })).GetProperty("comparison");
+        Assert.Equal(
+            backwards ? [("notQp", "60.00", "58.00", "-2.00", "-3.3"), ("qp", "62.00", "58.00", "-4.00", "-6.5")] : [("notQp", "58.00", "60.00", "2.00", "3.4"), ("qp", "58.00", "62.00", "4.00", "6.9")],
+            comparison.GetProperty("differences").EnumerateArray().Select(d => (d.GetProperty("qpStatus").GetString(), d.GetProperty("from").GetString(), d.GetProperty("to").GetString(), d.GetProperty("difference").GetString(), d.GetProperty("percent").GetString())).Order());
+        var changes = comparison.GetProperty("changes").EnumerateArray().Select(c => (Qp: c.GetProperty("qpStatus").GetString(), Text: c.GetProperty("text").GetString()!)).ToList();
+        foreach (var (qp, name, factor) in new[] { ("notQp", "Conversion factor", 30), ("qp", "Conversion factor for qualifying Alternative Payment Model participants", 31) })
+        {
+            var (from, to) = backwards ? (factor, 29) : (29, factor);
+            Assert.Contains(changes, c => c.Qp == qp && c.Text.EndsWith($": {name} {from} to {to}", StringComparison.Ordinal));
+        }
+    }
+
     // Synthetic: the cane is priced to June 30, the drug from its code's start on July 1 to September 30, 2026.
     [Fact]
     [Trait("Req", "EXP-07")]

@@ -25,6 +25,36 @@ function estimateKey(of: {
     .join('|');
 }
 
+/** An estimate or total that a day with one rate for every clinician has, where another day has two (ADJ-10). */
+function forBoth(one: Parameters<typeof estimateKey>[0]): string {
+  return estimateKey({ ...one, qpStatus: null });
+}
+
+/**
+ * Each estimate or total the days have, once. A day with one rate for every clinician, as before 2026, takes no place of its
+ * own beside those of a day with two rates: it is compared with each.
+ */
+export function kindsOf<T extends Parameters<typeof estimateKey>[0]>(all: readonly T[]): T[] {
+  const split = new Set(all.filter((one) => one.qpStatus).map(forBoth));
+  const kinds = new Map(
+    all
+      .filter((one) => one.qpStatus || !split.has(forBoth(one)))
+      .map((one) => [estimateKey(one), one]),
+  );
+  return [...kinds.values()];
+}
+
+/** The one of a day's estimates or totals that is of a kind. */
+export function ofKind<T extends Parameters<typeof estimateKey>[0]>(
+  day: readonly T[],
+  kind: T,
+): T | undefined {
+  return (
+    day.find((one) => estimateKey(one) === estimateKey(kind)) ??
+    day.find((one) => !one.qpStatus && estimateKey(one) === forBoth(kind))
+  );
+}
+
 /** The lines with no amount on any of the days, which no chart can show. */
 export function withoutEstimate(c: Pick<Comparison, 'points'>): string[] {
   const lines = c.points.flatMap((p) => p.lines);
@@ -228,10 +258,10 @@ export function apart(
             </tbody>
           </table>
         </div>
-        @if (c.changes.length > 0) {
+        @if (changes().length > 0) {
           <h4 id="compare-changes">What changed</h4>
           <ul class="changes" aria-labelledby="compare-changes">
-            @for (change of c.changes; track $index) {
+            @for (change of changes(); track $index) {
               <li>
                 <strong>{{ codeOf(change.line) }}</strong>
                 <span class="line"> line {{ change.line }}:</span> {{ change.text }}
@@ -322,12 +352,9 @@ export class CompareDates {
     // One line can have an estimate for each payment system, each part of a test, and each answer left open (PS-04, ADJ-10).
     // A line with an estimate on one of the days only is still one row: its other days say why there is none.
     const priced = new Set(lines.filter((l) => l.paymentSystem !== null).map((l) => l.line));
-    const keys = new Map(
-      lines
-        .filter((l) => l.paymentSystem !== null || !priced.has(l.line))
-        .map((l) => [estimateKey(l), l]),
+    const all = kindsOf(lines.filter((l) => l.paymentSystem !== null || !priced.has(l.line))).sort(
+      (a, b) => Number(a.line) - Number(b.line),
     );
-    const all = [...keys.values()].sort((a, b) => Number(a.line) - Number(b.line));
     const several =
       new Set(all.map((l) => l.line)).size < all.length ||
       new Set(all.map((l) => l.payee)).size > 1;
@@ -348,7 +375,7 @@ export class CompareDates {
         ].join(', '),
         cells: c.points.map((p) => {
           const l =
-            p.lines.find((x) => estimateKey(x) === key) ??
+            ofKind(p.lines, k) ??
             p.lines.find((x) => x.line === k.line && x.paymentSystem === null);
           return l?.allowed
             ? dollars(l.allowed)
@@ -359,6 +386,12 @@ export class CompareDates {
         percent: difference?.percent ? signed(difference.percent, (size) => `${size}%`) : '',
       };
     });
+  });
+
+  /** What changed, each said once: two rates of one line share most of what they are made of. */
+  protected readonly changes = computed(() => {
+    const said = new Map((this.comparison()?.changes ?? []).map((c) => [`${c.line}|${c.text}`, c]));
+    return [...said.values()];
   });
 
   /** One chart per payment system, from its totals; never two systems in one chart (DSN-08). */
@@ -372,15 +405,14 @@ export class CompareDates {
     if (!c) {
       return [];
     }
-    const totals = c.points.flatMap((p) => p.totals);
-    const kinds = new Map(totals.map((t) => [estimateKey(t), t]));
+    const kinds = kindsOf(c.points.flatMap((p) => p.totals));
     const never = withoutEstimate(c);
-    return [...kinds].map(([key, k]) => ({
+    return kinds.map((k) => ({
       label: [
         'Allowed amount',
         systemName(k.paymentSystem),
         ...apart(
-          [...kinds.values()].filter((o) => o.paymentSystem === k.paymentSystem),
+          kinds.filter((o) => o.paymentSystem === k.paymentSystem),
           k,
         ),
         ...(never.length > 0
@@ -388,7 +420,7 @@ export class CompareDates {
           : []),
       ].join(', '),
       spans: c.points.map((p): Span => {
-        const t = p.totals.find((x) => estimateKey(x) === key);
+        const t = ofKind(p.totals, k);
         return { from: p.from, to: p.to, amount: t ? drawnAmount(c, p, t) : null };
       }),
     }));

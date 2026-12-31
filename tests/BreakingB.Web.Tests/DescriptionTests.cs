@@ -152,6 +152,47 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await Expect(box).ToHaveValueAsync("");
     }
 
+    // What stands without a heading has the word typed, in the server's own order.
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    public async Task Codes_that_have_the_word_come_without_a_heading_before_near_spellings()
+    {
+        await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT c.release_id, c.service_dates, v.code, NULL, v.words, c.added, '{}', c.artifact_id, 'h.txt', 9000 + v.n
+            FROM ref.hcpcs_code c, (VALUES ('V8001', 'Walker, rigid, synthetic height', 1), ('V8002', 'Walking boot, synthetic', 2), ('V8000', 'Synthetic crutch used to walk', 3)) v(code, words, n)
+            WHERE c.code = 'E0100'
+            """);
+        try
+        {
+            var page = await web.OpenAsync(1280, identity: $"words-{Guid.NewGuid():N}");
+            await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+            await page.GotoAsync("/");
+            var box = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
+            await box.FillAsync("walk");
+            var list = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" });
+            await Expect(list.Locator("li").Nth(0)).ToContainTextAsync("V8002");
+            await Expect(list.Locator("li").Nth(1)).ToContainTextAsync("V8000");
+            await Expect(list.Locator("li").Nth(2)).ToHaveTextAsync("Close matches");
+            await Expect(list.Locator("li").Nth(3)).ToContainTextAsync("V8001");
+            await Expect(list.GetByRole(AriaRole.Option).Nth(1)).Not.ToContainTextAsync("Close match");
+            await page.LookAsync("close-walk");
+
+            // Up from the box goes to the last one, and Down from there back to the first.
+            var last = await list.GetByRole(AriaRole.Option).CountAsync() - 1;
+            await box.PressAsync("ArrowUp");
+            await Expect(box).ToHaveAttributeAsync("aria-activedescendant", $"code-option-{last}");
+            await box.PressAsync("ArrowDown");
+            await Expect(box).ToHaveAttributeAsync("aria-activedescendant", "code-option-0");
+        }
+        finally
+        {
+            await connection.ExecuteAsync("DELETE FROM ref.hcpcs_code WHERE code LIKE 'V800%'");
+        }
+    }
+
     // A word that nothing has, as when it is misspelled: near spellings show at once, under the same heading.
     [Fact]
     [Trait("Req", "SRCH-02")]

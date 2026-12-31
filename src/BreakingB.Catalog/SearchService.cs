@@ -137,7 +137,7 @@ public sealed partial class SearchService(NpgsqlDataSource database)
     /// The matches in the order a person reads them (SRCH-02): the exact code, codes that start with the text, those of the
     /// service groups it is an everyday name of (<see cref="ServiceGroups"/>), descriptions that start with it, as CMS's name
     /// the item first ("Walker, folding"), those that only have its words, codes whose service group has them, near
-    /// spellings, then matches by meaning alone; for several words, near spellings come last (<see cref="Loose"/>). Codes run in order within each kind, so a family stays together, and a
+    /// spellings, which never come before a code that has the words, then matches by meaning alone; for several words, near spellings come last (<see cref="Loose"/>). Codes run in order within each kind, so a family stays together, and a
     /// service group's codes stay under its name; the ones by meaning stay closest first. Which matches are listed is
     /// decided before, by how well they match.
     /// </summary>
@@ -158,10 +158,11 @@ public sealed partial class SearchService(NpgsqlDataSource database)
             "exact" => 0,
             "prefix" => 1,
             "group" => ServiceGroups.Leads(item, q) ? 2 : 5,
-            _ when Descriptions.Starts(item, q) || Joined(q).Any(j => Descriptions.Starts(item, j.Said)) => 3,
-            "words" => 4,
-            _ => 6,
+            "similar" => Begins(item) ? 6 : 7,
+            _ => Begins(item) ? 3 : 4,
         };
+
+        bool Begins(SearchItem item) => Descriptions.Starts(item, q) || Joined(q).Any(j => Descriptions.Starts(item, j.Said));
     }
 
     /// <summary>

@@ -36,7 +36,7 @@ public sealed record DifferenceBody(
     string Line, string PaymentSystem, string From, string To, string Difference,
     [property: Description("The change as a percentage of the first amount, to one decimal place; null when that is 0.")] string? Percent,
     [property: Description("The setting, when the payment system has several (PS-04).")] string? Setting = null,
-    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null,
+    [property: Description("qp or notQp, when the status changes the amount on either date; a date with one rate for both is compared with each (ADJ-10).")] string? QpStatus = null,
     [property: Description("clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).")] string? Payee = null);
 
 public sealed record ChangeBody(
@@ -44,7 +44,7 @@ public sealed record ChangeBody(
     string PaymentSystem,
     [property: Description("From the two estimates' math, never from AI.")] string Text,
     [property: Description("The setting, when the payment system has several (PS-04).")] string? Setting = null,
-    [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null,
+    [property: Description("qp or notQp, when the status changes the amount on either date (ADJ-10).")] string? QpStatus = null,
     [property: Description("clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).")] string? Payee = null)
 {
     /// <summary>The value that changed, for an answer in words (AI-01).</summary>
@@ -141,47 +141,51 @@ internal static class History
 
     private static string? Value(Amount amount) => amount.Value is { } value ? ResultWriter.Money(value) : null;
 
-    private static IEnumerable<DifferenceBody> Pairs(Encounter? first, Encounter? second, Func<string, string, LineEstimate, LineEstimate, DifferenceBody?> pick) =>
+    // Each line's estimates on both dates that are the same amount to compare. A year with one rate for every clinician, as
+    // before 2026, is compared with each rate of a year that has two (ADJ-10).
+    private static IEnumerable<(string Line, LineEstimate First, LineEstimate Second, string? QpStatus)> Pairs(Encounter? first, Encounter? second) =>
         from a in first?.Lines ?? []
         from b in second?.Lines ?? []
         where a.Line.Id == b.Line.Id
         from ea in a.Estimates
         from eb in b.Estimates
-        where ea.System == eb.System && ea.Payee == eb.Payee && ea.Setting == eb.Setting && ea.Qualifying == eb.Qualifying
-        let d = pick(a.Line.Id, ea.System, ea, eb)
-        where d is not null
-        select d;
+        where ea.System == eb.System && ea.Payee == eb.Payee && ea.Setting == eb.Setting
+            && (ea.Qualifying == eb.Qualifying || ea.Qualifying is null || eb.Qualifying is null)
+        select (a.Line.Id, ea, eb, ResultWriter.QpStatus(ea.Qualifying ?? eb.Qualifying));
 
-    private static IReadOnlyList<DifferenceBody> Differences(Encounter? first, Encounter? second) => [.. Pairs(first, second, (line, system, a, b) =>
-        a.Amounts[AmountKind.Allowed].Value is { } from && b.Amounts[AmountKind.Allowed].Value is { } to
-            ? new DifferenceBody(line, system, ResultWriter.Money(from), ResultWriter.Money(to), ResultWriter.Money(to - from),
-                from == 0 ? null : decimal.Round((to - from) / from * 100, 1, MidpointRounding.AwayFromZero).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
-                a.Setting, ResultWriter.QpStatus(a.Qualifying), ResultWriter.PayeeName(a.Payee))
-            : null)];
+    private static IReadOnlyList<DifferenceBody> Differences(Encounter? first, Encounter? second) =>
+    [
+        .. from pair in Pairs(first, second)
+           let a = pair.First.Amounts[AmountKind.Allowed].Value
+           let b = pair.Second.Amounts[AmountKind.Allowed].Value
+           where a is not null && b is not null
+           let moved = b.Value - a.Value
+           select new DifferenceBody(pair.Line, pair.First.System, ResultWriter.Money(a.Value), ResultWriter.Money(b.Value), ResultWriter.Money(moved),
+               a == 0 ? null : decimal.Round(moved / a.Value * 100, 1, MidpointRounding.AwayFromZero).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
+               pair.First.Setting, pair.QpStatus, ResultWriter.PayeeName(pair.First.Payee)),
+    ];
 
     // Each named input whose value or release differs between the two estimates' math.
     private static List<ChangeBody> Changes(Encounter? first, Encounter? second)
     {
         var changes = new List<ChangeBody>();
-        foreach (var (line, system, a, b) in
-            from x in first?.Lines ?? []
-            from y in second?.Lines ?? []
-            where x.Line.Id == y.Line.Id
-            from ea in x.Estimates
-            from eb in y.Estimates
-            where ea.System == eb.System && ea.Payee == eb.Payee && ea.Setting == eb.Setting && ea.Qualifying == eb.Qualifying
-            select (x.Line.Id, ea.System, ea, eb))
+        foreach (var (line, a, b, qpStatus) in Pairs(first, second))
         {
             var before = Inputs(a);
-            foreach (var (name, after) in Inputs(b))
+            foreach (var (own, after) in Inputs(b))
             {
-                if (!before.TryGetValue(name, out var old) || old.Text == after.Text && old.Release == after.Release)
+                // A year with one conversion factor for every clinician names it without saying whose it is, so the one for
+                // qualifying participants is compared with it, whichever date comes first.
+                var plain = own.EndsWith(ForQualifying, StringComparison.Ordinal) ? own[..^ForQualifying.Length] : own;
+                var name = before.ContainsKey(own) ? own : plain + ForQualifying;
+                if (!before.TryGetValue(own, out var old) && !before.TryGetValue(own == plain ? name : plain, out old)
+                    || old.Text == after.Text && old.Release == after.Release)
                 {
                     continue;
                 }
 
                 var replaced = old.Release is not null && after.Release is not null && old.Release != after.Release ? $"{after.Release} replaced {old.Release}: " : string.Empty;
-                changes.Add(new ChangeBody(line, system, $"{replaced}{name} {old.Text} to {after.Text}", a.Setting, ResultWriter.QpStatus(a.Qualifying), ResultWriter.PayeeName(a.Payee))
+                changes.Add(new ChangeBody(line, a.System, $"{replaced}{name} {old.Text} to {after.Text}", a.Setting, qpStatus, ResultWriter.PayeeName(a.Payee))
                 {
                     Value = new ChangedValue(name, old.Text, after.Text),
                 });
@@ -190,6 +194,9 @@ internal static class History
 
         return changes;
     }
+
+    // How the engine names a conversion factor for qualifying participants, after the name of the one for everyone else.
+    private const string ForQualifying = " for qualifying Alternative Payment Model participants";
 
     private static Dictionary<string, (string Text, string? Release)> Inputs(LineEstimate estimate)
     {

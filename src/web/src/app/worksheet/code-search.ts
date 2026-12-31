@@ -455,7 +455,8 @@ export class CodeSearch {
       case 'ArrowUp':
         event.preventDefault();
         this.open.set(count > 0);
-        this.active.set(count === 0 ? -1 : (this.active() - 1 + count) % count);
+        // From the box itself, Up goes to the last one.
+        this.active.set(this.active() <= 0 ? count - 1 : this.active() - 1);
         this.showActive();
         break;
       case 'Enter':

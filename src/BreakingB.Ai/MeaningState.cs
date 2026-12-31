@@ -8,7 +8,7 @@ namespace BreakingB.Ai;
 
 /// <summary>How far search by meaning is (AI-02, ADM-06): what an Admin sees while it is prepared, and why it stopped.</summary>
 public sealed record MeaningState(
-    [property: Description("off: AI is off or not connected. starting: preparation begins within a minute or so. preparing: searches use codes and words until it ends. ready: searches use it. updating: searches use it while new or changed texts are added. stopped: it needs attention; see problem.")] string State,
+    [property: Description("off: AI is off or not connected. starting: preparation begins within a minute or so. empty: there is nothing to prepare until codes or documents have loaded. preparing: searches use codes and words until it ends. ready: searches use it. updating: searches use it while new or changed texts are added. stopped: it needs attention; see problem.")] string State,
     [property: Description("The part of the text prepared, from 0 to 99, while preparing, updating or stopped halfway; otherwise null.")] int? Percent,
     [property: Description("About how many minutes are left, at this instance's own speed so far; null while that is not known.")] int? MinutesLeft,
     [property: Description("Why it stopped and what happens next, or null. Search by meaning may still work with what was prepared before: see usable.")] string? Problem,
@@ -16,6 +16,7 @@ public sealed record MeaningState(
 {
     public const string Off = "off";
     public const string Starting = "starting";
+    public const string Empty = "empty";
     public const string Preparing = "preparing";
     public const string Ready = "ready";
     public const string Updating = "updating";
@@ -32,7 +33,10 @@ public sealed record MeaningState(
         var settings = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
         var usable = await EmbeddingIndex.ActiveAsync(connection) is not null;
         var run = await connection.QuerySingleOrDefaultAsync<Run>(
-            "SELECT state, total, done, began, started_at AS StartedAt, updated_at AS UpdatedAt, problem FROM search.embedding_run");
+            """
+            SELECT r.state, r.total, r.done, r.began, r.started_at AS StartedAt, r.updated_at AS UpdatedAt, r.problem, r.inputs = i.inputs AS Current
+            FROM search.embedding_run r, search.embedding_inputs i
+            """);
         return Of(settings.Enabled, foundry.Problem(), usable, run, clock.GetUtcNow());
     }
 
@@ -54,7 +58,10 @@ public sealed record MeaningState(
             { State: "running" } when now - Utc(run.UpdatedAt) < Silent && (percent is not null || !usable) =>
                 new(usable ? Updating : Preparing, percent ?? 0, Left(run, now), null, usable),
             { State: "stopped", Problem: { } problem } when problem != Unavailable.Off.Reason => new(Stopped, percent, null, Why(problem), usable),
-            _ => usable ? new(Ready, null, null, null, true) : new(Starting, percent, null, null, false),
+            _ when usable => new(Ready, null, null, null, true),
+            // It ran with what is loaded and permitted now, and found no text: the next run is due once that changes.
+            { State: "done", Total: 0, Current: true } => new(Empty, null, null, null, false),
+            _ => new(Starting, percent, null, null, false),
         };
     }
 
@@ -76,5 +83,5 @@ public sealed record MeaningState(
 
     private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
-    internal sealed record Run(string State, long Total, long Done, long Began, DateTime StartedAt, DateTime UpdatedAt, string? Problem);
+    internal sealed record Run(string State, long Total, long Done, long Began, DateTime StartedAt, DateTime UpdatedAt, string? Problem, bool Current);
 }

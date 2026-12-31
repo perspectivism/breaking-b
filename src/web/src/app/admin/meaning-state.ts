@@ -14,6 +14,8 @@ export function meaningText(m: State): string {
   switch (m.state) {
     case 'starting':
       return `starting. This can take a few minutes. ${words}`;
+    case 'empty':
+      return 'nothing to prepare yet. It starts once codes or documents have loaded.';
     case 'preparing':
       return `getting ready, ${progress(m)}. ${words}`;
     case 'ready':

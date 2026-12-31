@@ -352,6 +352,27 @@ public static class TestWorld
             [("0", "0", new Gpci(1, 1, 1, Row("pfs_gpci", 1)))]), Always),
     };
 
+    /// <summary>
+    /// <see cref="ForQualifyingStatus"/> with a year before it that has one rate for every clinician: 2 x $29.00 = $58.00 to
+    /// the end of 2025, then $60.00, or $62.00 for a qualifying APM participant (synthetic).
+    /// </summary>
+    public static readonly Snapshot AcrossTheFirstQualifyingYear = ForQualifyingStatus with
+    {
+        Physician = new("physician-fee-schedule", "Synthetic physician data",
+        [
+            new(new Guid("00000000-0000-7000-8000-0000000000a1"), "Synthetic 2025", [Span("2025-01-01", "2026-01-01")], new PhysicianRelease(
+                [(PhysicianService, string.Empty, new PhysicianRate
+                {
+                    Status = "A", Work = 1, PeNonfacility = 1, NonfacilityNa = false, PeFacility = 0.5m, FacilityNa = false, Malpractice = 0, Pctc = "0", GlobalDays = "XXX",
+                    MultipleProcedure = "0", Bilateral = "0", Assistant = "9", CoSurgeons = "9", Team = "9", ImagingFamily = "99", ConversionFactor = 29,
+                    Opps = new OppsValues(0, 0, 0), Row = Row("rate_pfs", 1),
+                })],
+                [],
+                [("0", "0", new Gpci(1, 1, 1, Row("pfs_gpci", 1)))])),
+            new(new Guid("00000000-0000-7000-8000-0000000000a2"), "Synthetic 2026", [Span("2026-01-01", "2028-01-01")], ForQualifyingStatus.Physician.Releases[0].Data),
+        ]),
+    };
+
     /// <summary><see cref="ForQualifyingStatus"/> where a line of more than 5 units of its service is denied.</summary>
     public static readonly Snapshot ForQualifyingStatusWithLimit = ForQualifyingStatus with
     {

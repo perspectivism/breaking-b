@@ -5083,7 +5083,7 @@
                         "default": null
                       },
                       "qpStatus": {
-                        "description": "qp or notQp, when the status changes the amount (ADJ-10).",
+                        "description": "qp or notQp, when the status changes the amount on either date; a date with one rate for both is compared with each (ADJ-10).",
                         "type": [
                           "string",
                           "null"
@@ -5134,7 +5134,7 @@
                         "default": null
                       },
                       "qpStatus": {
-                        "description": "qp or notQp, when the status changes the amount (ADJ-10).",
+                        "description": "qp or notQp, when the status changes the amount on either date (ADJ-10).",
                         "type": [
                           "string",
                           "null"

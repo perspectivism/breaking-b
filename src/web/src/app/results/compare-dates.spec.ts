@@ -1,5 +1,13 @@
 import type { Schemas } from '../api/api';
-import { apart, comparable, drawnAmount, rangeProblem, withoutEstimate } from './compare-dates';
+import {
+  apart,
+  comparable,
+  drawnAmount,
+  kindsOf,
+  ofKind,
+  rangeProblem,
+  withoutEstimate,
+} from './compare-dates';
 
 describe('compare dates', () => {
   it('takes the ranges the server takes, on or after From and under ten years [EXP-07]', () => {
@@ -27,6 +35,24 @@ describe('compare dates', () => {
     const [first, second] = [office, facility].map((o) => apart([office, facility], o));
     expect([first.length, second.length]).toEqual([1, 1]);
     expect(first).not.toEqual(second);
+  });
+
+  it('puts a day with one rate for every clinician beside each rate of a day with two [ADJ-10]', () => {
+    const of = (qpStatus: string | null, allowed: string, line = '1') => ({
+      line,
+      paymentSystem: 'physician-fee-schedule',
+      qpStatus,
+      allowed,
+    });
+    const [before, qp, other] = [of(null, '58.00'), of('qp', '62.00'), of('notQp', '60.00')];
+    const kinds = kindsOf([before, qp, other]);
+    expect(kinds).toEqual([qp, other]);
+    expect(kinds.map((k) => ofKind([before], k)?.allowed)).toEqual(['58.00', '58.00']);
+    expect(kinds.map((k) => ofKind([qp, other], k)?.allowed)).toEqual(['62.00', '60.00']);
+    // Another line that has one rate on every day keeps its own place, and takes no other line's amount.
+    const second = of(null, '5.00', '2');
+    expect(kindsOf([before, qp, other, second])).toEqual([qp, other, second]);
+    expect(ofKind([second], qp)).toBeUndefined();
   });
 
   it('leaves a gap only where a line the total pays has no amount [EXP-07]', () => {

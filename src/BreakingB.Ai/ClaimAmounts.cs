@@ -68,10 +68,14 @@ internal static class ClaimAmounts
             var old = before.FirstOrDefault(l => l.Id == line.Id);
             foreach (var e in line.Estimates)
             {
-                if (old?.Estimates.FirstOrDefault(o => (o.PaymentSystem, o.Payee, o.Setting, o.QpStatus) == (e.PaymentSystem, e.Payee, e.Setting, e.QpStatus)) is { } same
-                    && Value(same, "allowed") is { } was && Value(e, "allowed") is { } now)
+                // A year with one rate for every clinician, as before 2026, is compared with each rate of a year that has two (ADJ-10).
+                foreach (var o in (old?.Estimates ?? []).Where(o => (o.PaymentSystem, o.Payee, o.Setting) == (e.PaymentSystem, e.Payee, e.Setting)
+                    && (o.QpStatus == e.QpStatus || o.QpStatus is null || e.QpStatus is null)))
                 {
-                    yield return (line, Words(new Answer(line.Estimates.Select(x => x.Setting).Distinct().Count() > 1 ? e.Setting : null, e.QpStatus)), was, now);
+                    if (Value(o, "allowed") is { } was && Value(e, "allowed") is { } now)
+                    {
+                        yield return (line, Words(new Answer(line.Estimates.Select(x => x.Setting).Distinct().Count() > 1 ? e.Setting : null, e.QpStatus ?? o.QpStatus)), was, now);
+                    }
                 }
             }
         }
@@ -121,9 +125,14 @@ internal static class ClaimAmounts
         return ([.. paid.Select(l => l.Id)], sums);
     }
 
-    // Only the settings a line has several of are open: one that was given is no answer to wait for.
-    private static IEnumerable<EstimateBody> Varied(List<EstimateBody> of) =>
-        of.Select(e => e.Setting).Distinct().Count() > 1 ? of : of.Select(e => e with { Setting = null });
+    // Only what a line has several of is open: a setting or status that was given is no answer to wait for.
+    private static IEnumerable<EstimateBody> Varied(List<EstimateBody> of)
+    {
+        var (setting, qp) = (Several(of, e => e.Setting), Several(of, e => e.QpStatus));
+        return of.Select(e => e with { Setting = setting ? e.Setting : null, QpStatus = qp ? e.QpStatus : null });
+    }
+
+    private static bool Several(IEnumerable<EstimateBody> of, Func<EstimateBody, string?> what) => of.Select(what).Distinct().Count() > 1;
 
     // Known for the claim only where every line has it: in one case, or in both.
     private static IReadOnlyList<(string?, decimal, decimal)> Split(List<Shares> each)
@@ -150,7 +159,7 @@ internal static class ClaimAmounts
     }
 
     private static bool Fits(EstimateBody e, Answer answer, IEnumerable<EstimateBody> of) =>
-        (e.Setting is null || e.Setting == answer.Setting || of.Select(o => o.Setting).Distinct().Count() == 1) && (e.QpStatus is null || e.QpStatus == answer.Qp);
+        (e.Setting is null || e.Setting == answer.Setting || !Several(of, o => o.Setting)) && (e.QpStatus is null || e.QpStatus == answer.Qp || !Several(of, o => o.QpStatus));
 
     private static Shares? Of(EstimateBody? e, Answer answer)
     {

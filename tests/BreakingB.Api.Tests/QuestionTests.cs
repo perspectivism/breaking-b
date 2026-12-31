@@ -471,6 +471,48 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Empty(Foundry.Everything);
     }
 
+    // ADJ-10: 2025 has one physician rate for every clinician and 2026 has two, so its amount is compared with each.
+    // Synthetic: 2 x $29.00 a year earlier, then 2 x $30.00, or 2 x $31.00 for a qualifying APM participant.
+    [Theory]
+    [InlineData(null, "For G0108, if the clinician is a Qualifying APM Participant (QP), Medicare allows $62.00, $4.00 more (6.9%) than the $58.00 of a year earlier.", "For G0108, if the clinician is not a Qualifying APM Participant (QP), Medicare allows $60.00, $2.00 more (3.4%) than the $58.00 of a year earlier.", "Conversion factor from 29", "Conversion factor for qualifying Alternative Payment Model participants from 29")]
+    [InlineData("notQp", "For G0108, Medicare allows $60.00, $2.00 more (3.4%) than the $58.00 of a year earlier.", "Conversion factor from 29")]
+    [InlineData("qp", "For G0108, Medicare allows $62.00, $4.00 more (6.9%) than the $58.00 of a year earlier.", "Conversion factor for qualifying Alternative Payment Model participants from 29")]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task What_changed_since_a_year_with_one_rate_for_every_clinician_is_said_for_each_rate(string? qpStatus, params string[] says)
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(TestWorld.AcrossTheFirstQualifyingYear);
+        object line = new { id = "1", code = TestWorld.PhysicianService, dateOfService = "2026-05-01", setting = "nonFacility", qpStatus, location = new { zip = Zip } };
+
+        var answer = await (await _client.Post(Path, new { question = "What changed since last year?", request = new { lines = new[] { line } } })).JsonAsync();
+
+        var said = string.Join(" ", answer.GetProperty("answer").EnumerateArray().Select(s => s.GetProperty("text").GetString()));
+        Assert.All(says, s => Assert.Contains(s, said, StringComparison.Ordinal));
+        Assert.DoesNotContain("nothing to compare", said, StringComparison.Ordinal);
+    }
+
+    // ADJ-10, WS-09: a line whose status was given counts the same for either answer to the line where it is open.
+    [Theory]
+    [InlineData(null, "$120.00", "$124.00")]
+    [InlineData("notQp", "$120.00", "$122.00")]
+    [InlineData("qp", "$122.00", "$124.00")]
+    [Trait("Req", "ADJ-10")]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "WS-09")]
+    public async Task The_claims_total_is_sent_when_only_one_lines_status_was_given(string? first, string otherwise, string qualifying)
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForQualifyingStatus);
+        object Line(string id, string? qpStatus) => new { id, code = TestWorld.PhysicianService, dateOfService = "2026-05-01", setting = "nonFacility", qpStatus, location = new { zip = Zip } };
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = true, priceAgain = (object?)null });
+
+        await _client.Post(Path, new { question = "What does the claim come to?", request = new { lines = new[] { Line("1", first), Line("2", null) } } });
+
+        var whole = System.Text.RegularExpressions.Regex.Match(Unescaped(), "The whole claim, adding up both lines: [^\"]*").Value;
+        Assert.Contains($"If the clinician is a Qualifying APM Participant (QP), Medicare allows {qualifying}: ", whole, StringComparison.Ordinal);
+        Assert.Contains($"If the clinician is not a Qualifying APM Participant (QP), Medicare allows {otherwise}: ", whole, StringComparison.Ordinal);
+    }
+
     private const string GeneralLabel = "Breaking B's answer";
 
     // What the claim comes to is added up here: a model left to it added wrong, or said there was no total.
