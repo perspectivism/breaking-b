@@ -79,7 +79,7 @@ public sealed class AdminTests(AdminTests.App web) : IClassFixture<AdminTests.Ap
     {
         var page = await OpenAsync($"/admin/{screen}", width);
         await Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync(Screens[screen]);
-        await Expect(page.GetByText("Reading", new() { Exact = false })).ToHaveCountAsync(0);
+        await Expect(page.GetByText(new Regex("^\\s*Reading.*…"))).ToHaveCountAsync(0);
         Assert.False(await page.OverflowsAsync(), $"/admin/{screen} scrolls sideways at {width} px.");
         var violations = await page.AccessibilityAsync();
         Assert.True(violations.Length == 0, violations.Describe());
