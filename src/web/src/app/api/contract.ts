@@ -7569,7 +7569,7 @@ export interface paths {
     put?: never;
     /**
      * Ask about a price (people only)
-     * @description Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. A code the question asks for comes from code search, in codes. When none of these answer a question about Medicare and web lookup is on, the question alone is searched on the web, and pages of CMS and Medicare contractors are read (paid). A questionId gets a written answer with CMS links, without AI. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
+     * @description Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. A code the question asks for comes from code search, in codes. When none of these answer a question about Medicare and web lookup is on, the question, with the service it is about named, is searched on the web (searchedFor), and pages of CMS and Medicare contractors are read (paid). A questionId gets a written answer with CMS links, without AI. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
      */
     post: {
       parameters: {
@@ -8274,7 +8274,9 @@ export interface components {
       noSource: boolean;
       priceAgain?: null | components['schemas']['WhatIfBody'];
       promptVersion: string;
-      /** @description Whether the question was also searched on the web, because nothing Breaking B holds answered it and web lookup is on (AI-04). Only the question is sent. */
+      /** @description What the web was searched for: the question, with the service it is about named by its code and description where it says only "this" or "line 1". Nothing else is sent. Null when it was not searched. */
+      searchedFor?: null | string;
+      /** @description Whether the question was also searched on the web, because nothing Breaking B holds answered it and web lookup is on (AI-04). */
       webSearched?: boolean;
     };
     AnswerSentence: {

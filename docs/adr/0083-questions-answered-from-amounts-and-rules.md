@@ -1,0 +1,53 @@
+# 0083: Questions answered from amounts and rules, not from what happens to be near
+
+- **Status:** Accepted
+- **Date:** 2026-12-31
+- **Affected scope:** AI-01, AI-04, AI-07, RES-03
+
+## Contents
+
+- [Context and problem statement](#context-and-problem-statement)
+- [Considered options](#considered-options)
+- [Decision outcome](#decision-outcome)
+- [Related](#related)
+
+## Context and problem statement
+
+[Decision 0080](0080-what-the-ask-box-may-look-up.md) widened what **Ask about this price** can look up. Asked nine questions with a real model, it still got several wrong:
+
+- "What does Medicare pay in total?" had no total to read, and adding is not the model's work.
+- "What does the patient pay?" lacked the shares of a line that still had a question open, although the worksheet shows them for each answer.
+- "How many times a year is this covered?" was answered no. The model cited what the estimate says about the code, which is true and does not answer the question. The answer looked supported, so the web was never searched.
+- "What changed since last year?" was long and mixed up which amount belonged to which year.
+
+## Considered options
+
+1. **Instructions only.** They said all this already: do not calculate, cite what states it.
+2. **A larger model.** It costs more, not every subscription has one, and a wrong answer would only be rarer.
+3. **Leave nothing to work out.** Breaking B sends finished amounts and rules, checks where a rule was read, and answers what needs no model itself.
+
+## Decision outcome
+
+Option 3.
+
+- **Amounts.** Each line's allowed amount, Medicare's share and the patient's go as sentences, for each answer still open and each deductible case. So do the whole claim's, once for each payee, with any line left out named. When a claim is priced again, each line's difference goes too. All are sums and differences of the engine's amounts.
+- **Rules of each code.** The unit limit, whether it is an add-on code and which primary codes it goes with, and how both sides are billed go with every question, from the same files the worksheet uses.
+- **Where a rule is stated.** The model says whether a question asks what Medicare covers, allows or requires, and which passages or rules state exactly that. With none named, the answer does not count, whatever else it cites: the web is searched if web lookup is on, and otherwise the person reads that no source was found.
+- **What changed since last year?**, the suggested question, is answered by the engine without a model: the claim, each line, and the values that changed in Medicare's files. The same question in other words goes to the model with both prices and the differences.
+- **The search names the service.** "How often is this covered?" finds nothing on the web. The call that settles whether a question asks for a code also words the question for someone who does not see the claim, with the service and its code. That wording may hold only codes from the question or the claim, no amount and no address. It is used where the operator's settings let the code go to web search; otherwise the question goes as typed. The answer shows what was searched for.
+- **Codes.** Up to eight are listed instead of five, with those for each body region when the person named none.
+
+### Consequences
+
+- Good: totals, shares and yearly changes are the engine's own.
+- Good: a true statement about the code no longer passes for an answer about coverage.
+- Bad: the model still judges whether a passage states the rule. A wrong judgment is possible, so each fact keeps its source.
+- Bad: more questions reach the paid web search.
+- Bad: the claim's code can go to web search with a question. The box says so beforehand.
+
+## Related
+
+- [Ask about this price](../ai-features.md#ask-about-this-price)
+- [AI specification: asking about a price](../specification/ai.md#asking-about-a-price)
+- [Decision 0074: the claim's total](0074-claim-total.md)
+- [Decision 0080: what the box may look up](0080-what-the-ask-box-may-look-up.md)

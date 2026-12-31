@@ -2423,7 +2423,7 @@ Response `200`:
 
 ### POST `/api/v1/questions`
 
-Ask about a price (people only) Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. A code the question asks for comes from code search, in codes. When none of these answer a question about Medicare and web lookup is on, the question alone is searched on the web, and pages of CMS and Medicare contractors are read (paid). A questionId gets a written answer with CMS links, without AI. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
+Ask about a price (people only) Answers cite trace steps, loaded files and CMS documents; a sentence no source supports is labeled interpretation. A code the question asks for comes from code search, in codes. When none of these answer a question about Medicare and web lookup is on, the question, with the service it is about named, is searched on the web (searchedFor), and pages of CMS and Medicare contractors are read (paid). A questionId gets a written answer with CMS links, without AI. Refused for API clients, and for a request with upload-marked inputs: send a questionId instead. 503 with reason when AI is unavailable.
 
 **Body:** [QuestionBody](#questionbody)
 
@@ -2485,9 +2485,10 @@ Response `200`:
   "noSource": false,
   "codes": [],
   "webSearched": false,
+  "searchedFor": null,
   "priceAgain": null,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "question-5"
+  "promptVersion": "question-6"
 }
 ```
 
@@ -2553,6 +2554,7 @@ Response `200`:
   "noSource": false,
   "codes": [],
   "webSearched": false,
+  "searchedFor": null,
   "priceAgain": null,
   "model": null,
   "promptVersion": "written"
@@ -6830,7 +6832,8 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `citations` | [CitationBody](#citationbody)[] | yes | Every ID the sentences cite, checked against what Breaking B sent; nothing else is listed, and a source is listed once. |
 | `noSource` | boolean | yes | True when nothing supports an answer: answer then holds only a notice that says so and where Breaking B looked. |
 | `codes` | [SearchItem](#searchitem)[] |  | Codes that answer the question, found by Breaking B's own code search for the line's date of service, each with its loaded description. None is written by AI. |
-| `webSearched` | boolean |  | Whether the question was also searched on the web, because nothing Breaking B holds answered it and web lookup is on (AI-04). Only the question is sent. |
+| `webSearched` | boolean |  | Whether the question was also searched on the web, because nothing Breaking B holds answered it and web lookup is on (AI-04). |
+| `searchedFor` | string |  | What the web was searched for: the question, with the service it is about named by its code and description where it says only "this" or "line 1". Nothing else is sent. Null when it was not searched. |
 | `priceAgain` | [WhatIfBody](#whatifbody) |  | A price with changed inputs the answer needed, from the engine, with its own breakdown. |
 | `model` | string |  |  |
 | `promptVersion` | string | yes |  |

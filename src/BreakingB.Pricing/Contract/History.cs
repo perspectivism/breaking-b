@@ -45,7 +45,15 @@ public sealed record ChangeBody(
     [property: Description("From the two estimates' math, never from AI.")] string Text,
     [property: Description("The setting, when the payment system has several (PS-04).")] string? Setting = null,
     [property: Description("qp or notQp, when the status changes the amount (ADJ-10).")] string? QpStatus = null,
-    [property: Description("clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).")] string? Payee = null);
+    [property: Description("clinician, facility or supplier: who is paid it at a facility with a claim of its own (PS-04).")] string? Payee = null)
+{
+    /// <summary>The value that changed, for an answer in words (AI-01).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ChangedValue? Value { get; init; }
+}
+
+/// <summary>A named value of the math, on two dates.</summary>
+public sealed record ChangedValue(string Name, string From, string To);
 
 /// <summary>The same inputs priced on other dates (EXP-07), from the data the request was priced with.</summary>
 internal static class History
@@ -173,7 +181,10 @@ internal static class History
                 }
 
                 var replaced = old.Release is not null && after.Release is not null && old.Release != after.Release ? $"{after.Release} replaced {old.Release}: " : string.Empty;
-                changes.Add(new ChangeBody(line, system, $"{replaced}{name} {old.Text} to {after.Text}", a.Setting, ResultWriter.QpStatus(a.Qualifying), ResultWriter.PayeeName(a.Payee)));
+                changes.Add(new ChangeBody(line, system, $"{replaced}{name} {old.Text} to {after.Text}", a.Setting, ResultWriter.QpStatus(a.Qualifying), ResultWriter.PayeeName(a.Payee))
+                {
+                    Value = new ChangedValue(name, old.Text, after.Text),
+                });
             }
         }
 

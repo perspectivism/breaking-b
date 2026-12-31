@@ -39,9 +39,9 @@ Option 2 for both.
 - **Every line.** A question is about the whole claim, so nothing asks which line it is about: every line goes with it, with its code, description and amounts. The calculation steps of all of them go too, up to a limit. On a larger claim they go for the lines the question names, by number, code or words, then for as many others as fit; the rest go with their amounts.
 - **The claim's codes and descriptions** are sent with a typed question, under the same rules for Current Procedural Terminology (CPT) content as before.
 - **Codes.** Whether a question asks for a code is settled in a small call of its own, which gives only words to search for. Left to ask for a search while answering, a real model answered from the claim instead. Breaking B's own search runs for the date of service of the claim's first line, the model picks from what it finds, and the codes are listed whatever the answer says. A sentence naming a code that was not sent is dropped. Codes appear as a list with their loaded descriptions, and **Add to claim** puts one on a new line.
-- **The web** is searched only when web lookup is on, nothing Breaking B holds supports an answer, no code was found and the question is about Medicare. Only the question is sent. Candidate pages come from the search tool's metadata, Breaking B fetches at most three itself, and only pages of CMS, Medicare.gov and Medicare contractors count. Their text answers this one question and is not kept. A search takes a request slot like any other lookup.
+- **The web** is searched only when web lookup is on, nothing Breaking B holds supports an answer, no code was found and the question is about Medicare. Only the question is sent, since [decision 0083](0083-questions-answered-from-amounts-and-rules.md) with the service it is about named. Candidate pages come from the search tool's metadata, Breaking B fetches at most three itself, and only pages of CMS, Medicare.gov and Medicare contractors count. Their text answers this one question and is not kept. A search takes a request slot like any other lookup.
 - **Find a code with AI**, from search, works the same way: loaded codes first, the web only when none is for the words. Searching the web alone found nothing for "cervical rfa", because pages write the procedure out.
-- **Last year.** A question about last year prices every line a year earlier before the model is asked, so both results are there to compare.
+- **Last year.** A question about last year prices every line a year earlier before the model is asked, so both results are there to compare. The suggested question no longer uses a model ([decision 0083](0083-questions-answered-from-amounts-and-rules.md)).
 - **Lookups of a missing code, description or rate** keep their preview and approval: they send fields taken from the claim, not words the person just typed.
 
 ### Consequences
@@ -59,3 +59,4 @@ Option 2 for both.
 - [Decision 0012: Foundry](0012-foundry.md)
 - [Decision 0045: one-click data and grounded gaps](0045-one-click-data-and-grounded-gaps.md)
 - [Decision 0051: web finding terms](0051-web-finding-terms.md)
+- [Decision 0083: questions answered from amounts and rules](0083-questions-answered-from-amounts-and-rules.md)

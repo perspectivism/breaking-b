@@ -5,6 +5,7 @@ using BreakingB.Admin;
 using BreakingB.Ai;
 using BreakingB.Api.Hosting;
 using BreakingB.Identity;
+using BreakingB.Pricing;
 using Dapper;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -423,7 +424,7 @@ public sealed class QuestionTests : IAsyncLifetime
         var sent = Unescaped();
         Assert.Contains("amountsOnly", sent, StringComparison.Ordinal);
         Assert.Matches("\"line\":\"40\",\"paymentSystem\":\"dmepos\",\"setting\":null,\"rule\"", sent);
-        Assert.Matches("\"line\":\"39\",\"what\":\"dmepos, amounts\",\"text\":\"Medicare allows [$][0-9.]+, Medicare pays [$][0-9.]+, the patient pays [$]", sent);
+        Assert.Matches("\"line\":\"39\",\"what\":\"dmepos, amounts\",\"text\":\"Medicare allows [$][0-9.]+: Medicare pays [$][0-9.]+ and the patient pays [$]", sent);
         Assert.DoesNotMatch("\"line\":\"39\",\"paymentSystem\":\"dmepos\",\"setting\":null,\"rule\"", sent);
         Assert.InRange(sent.Length, 1, 2 * Questions.LongestTrace);
     }
@@ -436,13 +437,123 @@ public sealed class QuestionTests : IAsyncLifetime
         object first = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2027-05-01", location = new { zip = Zip } };
         object second = new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = "2027-06-15", location = new { zip = Zip } };
         Foundry.Answer(new { answer = new[] { Sentence("The step before rounds the same way.", "fact", "W1") }, noSource = false, priceAgain = (object?)null });
+        _api.Services.GetRequiredService<Snapshots>().Use(TestWorld.TwoYears);
 
-        var answer = await (await _client.Post(Path, new { question = "What changed since last year?", request = new { lines = new[] { first, second } } })).JsonAsync();
+        var answer = await (await _client.Post(Path, new { question = "How did this change since last year?", request = new { lines = new[] { first, second } } })).JsonAsync();
 
         var again = answer.GetProperty("priceAgain");
         Assert.Equal(["1", "2"], again.GetProperty("lines").EnumerateArray().Select(l => l.GetString()));
         Assert.Equal(["2026-05-01", "2026-06-15"], again.GetProperty("result").GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("input").GetProperty("dateOfService").GetString()));
         Assert.Contains("priced again, dmepos, amounts", Responses.Last(), StringComparison.Ordinal);
+        Assert.Contains("priced again, the difference", Responses.Last(), StringComparison.Ordinal);
+    }
+
+    // The suggested question about last year is two prices and their difference, so the engine answers it and nothing is sent.
+    [Theory]
+    [InlineData("2027-05-01", "For the whole claim, Medicare allows $220.00, $20.00 more (10.0%) than the $200.00 of a year earlier.", "For line 1, E0100 NU, Medicare allows $110.00, $10.00 more (10.0%) than the $100.00 of a year earlier.", "What changed in Medicare's rates: ", " from $100.00 to $110.00 (lines 1 and 2).")]
+    [InlineData("2026-05-01", "There is nothing to compare for lines 1 and 2. A year earlier: Medicare's rates for 2025-05-01 are not loaded")]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task What_changed_since_last_year_is_answered_by_the_engine(string date, params string[] says)
+    {
+        object[] lines =
+        [
+            new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = date, location = new { zip = Zip } },
+            new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = date, location = new { zip = Zip } },
+        ];
+        _api.Services.GetRequiredService<Snapshots>().Use(TestWorld.TwoYears);
+
+        var answer = await (await _client.Post(Path, new { question = "What changed since last year?", request = new { lines } })).JsonAsync();
+
+        Assert.Equal(GeneralLabel, answer.GetProperty("label").GetString());
+        var said = string.Join(" ", answer.GetProperty("answer").EnumerateArray().Select(s => s.GetProperty("text").GetString()));
+        Assert.All(says, s => Assert.Contains(s, said, StringComparison.Ordinal));
+        Assert.Empty(Foundry.Everything);
+    }
+
+    private const string GeneralLabel = "Breaking B's answer";
+
+    // What the claim comes to is added up here: a model left to it added wrong, or said there was no total.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "WS-09")]
+    public async Task The_whole_claims_total_and_who_pays_it_are_sent()
+    {
+        object second = new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip } };
+        object request = new { lines = new[] { CaneLine, second } };
+        var priced = await (await _client.Post("/api/v1/price", request)).JsonAsync();
+        decimal Each(string kind, string? deductible) => priced.GetProperty("lines").EnumerateArray().Sum(l =>
+        {
+            var amount = l.GetProperty("estimates")[0].GetProperty("amounts").GetProperty(kind);
+            var value = deductible is null || amount.GetProperty("value").ValueKind == JsonValueKind.String ? amount.GetProperty("value")
+                : amount.GetProperty("scenarios").EnumerateArray().First(s => s.GetProperty("deductible").GetString() == deductible).GetProperty("value");
+            return decimal.Parse(value.GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        });
+        Foundry.Answer(new { answer = new[] { Sentence($"The claim comes to {Each("allowed", null):0.00}. fact", "fact", "R1") }, noSource = false, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What does it come to?", request })).JsonAsync();
+
+        Assert.Contains(
+            $"The whole claim, adding up both lines: Medicare allows ${Each("allowed", null):0.00}: once the yearly deductible is met, Medicare pays ${Each("medicarePayment", "met"):0.00} and the patient pays ${Each("patientResponsibility", "met"):0.00}",
+            Unescaped(), StringComparison.Ordinal);
+
+        // An amount gets the dollar sign the model left out, and loses the word the model wrote after it.
+        Assert.Equal($"The claim comes to ${Each("allowed", null):0.00}.", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("text").GetString());
+    }
+
+    // The failure found with a real model: asked how often Medicare covers a service, it cited what the estimate says of the
+    // code and answered no. A rule is answered only from where that rule is stated, and otherwise looked for.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-07")]
+    public async Task What_Medicare_requires_is_answered_only_from_where_it_is_stated(bool stated, bool noSource)
+    {
+        string[] ruleStatedIn = stated ? ["M1", "P1"] : ["R1", "X9"];
+        Foundry.Answer(new { asksForRule = true, ruleStatedIn, answer = new[] { Sentence("It is covered once a year.", "fact", "R1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "Which fee schedule amount applies to rented equipment, how often?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal(noSource, answer.GetProperty("noSource").GetBoolean());
+        Assert.Equal(noSource ? "notice" : "fact", Assert.Single(answer.GetProperty("answer").EnumerateArray()).GetProperty("kind").GetString());
+    }
+
+    [Theory]
+    [InlineData("Line 1")]
+    [InlineData("L1")]
+    [InlineData("")]
+    [Trait("Req", "AI-01")]
+    public async Task The_line_to_price_again_is_the_one_the_model_means(string line)
+    {
+        Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line, units = "2", modifiers = (string[]?)null, setting = (string?)null, rentalMonth = (int?)null } });
+        Foundry.Answer(new { answer = new[] { Sentence("It is priced again.", "fact", "W1") }, noSource = false, priceAgain = (object?)null });
+
+        var answer = await (await _client.Post(Path, new { question = "What if there were two?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal("1", answer.GetProperty("priceAgain").GetProperty("line").GetString());
+        Assert.Equal(JsonValueKind.Object, answer.GetProperty("priceAgain").GetProperty("result").ValueKind);
+    }
+
+    // "How often is this covered?" finds nothing on the web: the service and its code are named, and nothing else is. A
+    // wording with a code nobody named is not used.
+    [Theory]
+    [InlineData("How often does Medicare cover a standard cane, E0100?", true)]
+    [InlineData("How often does Medicare cover a walker, E0149?", false)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task The_web_is_searched_with_the_service_named(string standalone, bool used)
+    {
+        const string Question = "How often is this covered?";
+        await WebLookupAsync(true);
+        Foundry.Alone(standalone).Answer(new { answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null });
+        Foundry.Searched(["https://www.example.com/nothing"]);
+
+        var answer = await (await _client.Post(Path, new { question = Question, request = new { lines = new[] { CaneLine } } })).JsonAsync();
+
+        Assert.Equal(used ? standalone : Question, answer.GetProperty("searchedFor").GetString());
+        Assert.Contains(used ? standalone : Question, Responses.Last(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Zip, Responses.Last(), StringComparison.Ordinal);
     }
 
     [Fact]

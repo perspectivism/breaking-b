@@ -38,6 +38,13 @@ public sealed class RecordedFoundry : HttpMessageHandler
         return this;
     }
 
+    /// <summary>The next question asks for no code, and is worded so for someone who does not see the claim.</summary>
+    public RecordedFoundry Alone(string standalone)
+    {
+        _wants.Enqueue(new { asksForCode = false, service = (string?)null, searches = Array.Empty<string>(), onlyCode = false, standalone });
+        return this;
+    }
+
     /// <summary>The next phrase looked up is worded so.</summary>
     public RecordedFoundry Names(params string[] searches)
     {

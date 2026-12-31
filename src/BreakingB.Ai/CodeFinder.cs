@@ -15,11 +15,14 @@ namespace BreakingB.Ai;
 /// </summary>
 public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, SemanticSearch search, TimeProvider clock)
 {
-    public const string PromptVersion = "code-finder-1";
+    public const string PromptVersion = "code-finder-2";
 
     /// <summary>The most wordings searched for besides the person's own, and the most codes the model picks from.</summary>
     public const int MostNames = 4;
     public const int MostCodes = 25;
+
+    /// <summary>The most codes shown: enough for each region or size a service has codes for.</summary>
+    public const int MostPicked = 8;
 
     private const int LongestName = 150;
 
@@ -29,7 +32,8 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
         abbreviations or everyday words. Write up to four searches that would find it in a list of official billing code
         descriptions: abbreviations written out, the standard name, and the technical wording such descriptions use for the
         same service, including older names for it. Two to eight words each, the best first. Keep the body part, side, type
-        and size the person gave, and add none. Never write a code. Return no searches when the words name no service or item.
+        and size the person gave, and add none; when they named no body region and the service has codes for several, word the
+        searches so that they find each region's. Never write a code. Return no searches when the words name no service or item.
         """;
 
     private const string QuestionInstructions =
@@ -43,15 +47,21 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
         on a claim with a cervical procedure and a walker wants the same procedure, done the same way, for the lumbar spine. Write up to four searches that would
         find it in a list of official billing code descriptions, the best first: the wording that line's description uses,
         changed as the question asks, then the standard name and any older names. Two to twelve words each. Never write a
-        code. Set onlyCode to true when the question asks for nothing besides the code.
+        code there. Set onlyCode to true when the question asks for nothing besides the code.
+        In every case, set standalone to the question worded so that someone who has not seen the claim understands it: where
+        it says "this", "it", "the procedure" or "line 1", name the service that line's code is for, in plain words and with
+        the code. Keep everything else as typed, and add no other fact of the claim. Set it to null when the question already
+        makes sense alone or is about no service.
         """;
 
     private const string PickInstructions =
         """
         The first part holds what a person typed, the second the service or item they want the billing code for, and the
         third the codes a search found, with their descriptions. Return the IDs of the codes that are for that service or
-        item, the best first, at most five. Include its add-on codes. Leave out codes for another body part, another service
-        or another item. Return none when none is for it.
+        item, the best first, at most eight. Include its add-on codes. Leave out codes for another body part, another service
+        or another item. When the person did not say which body region, side or size, include the codes for each one the list
+        has, not only for one. When several codes have the same description, use what you know of them to take the ones for
+        what was asked and leave out the rest, such as those for another size of joint. Return none when none is for it.
         """;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -71,12 +81,13 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["asksForCode", "service", "searches", "onlyCode"],
+          "required": ["asksForCode", "service", "searches", "onlyCode", "standalone"],
           "properties": {
             "asksForCode": { "type": "boolean" },
             "service": { "type": ["string", "null"] },
             "searches": { "type": "array", "items": { "type": "string" } },
-            "onlyCode": { "type": "boolean" }
+            "onlyCode": { "type": "boolean" },
+            "standalone": { "type": ["string", "null"] }
           }
         }
         """));
@@ -104,6 +115,9 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
         public bool OnlyCode { get; init; }
 
         public string? Model { get; init; }
+
+        /// <summary>The question with the service it is about named, for a search by someone who does not see the claim; null when it needs none.</summary>
+        public string? Standalone { get; init; }
 
         public static Found Not(Unavailable? problem) => new([], [], [], problem) { AsksForCode = false };
     }
@@ -144,9 +158,10 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
         var wants = Read<Wants>(read.Reply!.Text);
         var service = Clean(wants?.Service);
         var names = Names(wants?.Searches);
+        var standalone = Alone(wants?.Standalone, question, lines);
         if (wants?.AsksForCode != true || (service is null && names.Count == 0))
         {
-            return Found.Not(null);
+            return Found.Not(null) with { Standalone = standalone };
         }
 
         // A line's own description finds the codes beside it: the same procedure for another part of the body. With several
@@ -155,7 +170,7 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
         var beside = lines.Select(l => l.Description).OfType<string>().Select(d => (Text: d, Score: Shares(d).Count(words.Contains)))
             .Where(d => lines.Count == 1 || d.Score > 0).OrderByDescending(d => d.Score).Select(d => d.Text).Take(1).ToList();
         var found = await PickAsync(asked, service ?? names[0], names, beside, date, levelOne, mayQuoteLevelOne, cancellationToken);
-        return found with { Service = service ?? names[0], OnlyCode = wants.OnlyCode, Closest = [.. found.Closest.Where(i => lines.All(l => l.Code != i.Code))] };
+        return found with { Service = service ?? names[0], OnlyCode = wants.OnlyCode, Standalone = standalone, Closest = [.. found.Closest.Where(i => lines.All(l => l.Code != i.Code))] };
 
         static HashSet<string> Shares(string text) => [.. Token().Matches(text.ToUpperInvariant()).Select(m => m.Value).Where(w => w.Length > 3)];
     }
@@ -192,7 +207,7 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
 
         // Only IDs that were sent count.
         var byId = found.Select((item, i) => (Id: $"C{i + 1}", Item: item)).ToDictionary(x => x.Id, x => x.Item, StringComparer.Ordinal);
-        var chosen = (Read<Picked>(picked.Reply!.Text)?.Codes ?? []).Where(byId.ContainsKey).Distinct(StringComparer.Ordinal).Select(id => byId[id]).Take(WebFindings.MostCandidates).ToList();
+        var chosen = (Read<Picked>(picked.Reply!.Text)?.Codes ?? []).Where(byId.ContainsKey).Distinct(StringComparer.Ordinal).Select(id => byId[id]).Take(MostPicked).ToList();
         return new Found(chosen, chosen.Count > 0 ? [] : [.. found.Take(WebFindings.MostCandidates)], names, null) { Model = picked.Reply.Model };
     }
 
@@ -205,6 +220,19 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
     // Words a model wrote: short, with no code, amount or address.
     private static string? Clean(string? words) =>
         WebFindings.Clean(words ?? "") is { Length: > 0 and <= LongestName } text && !NamesCode(text) && text.AsSpan().IndexOfAny('$', '/') < 0 ? text : null;
+
+    // The question worded anew: short, without an address or amount, and with no code that is not on the claim or in the question.
+    private static string? Alone(string? words, string question, IReadOnlyList<(string Code, string? Description)> lines)
+    {
+        var text = string.Join(' ', (words ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length is 0 or > Questions.LongestQuestion || text.Contains('$', StringComparison.Ordinal) || text.Contains("://", StringComparison.Ordinal) || text.Equals(question, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var known = Token().Matches(question.ToUpperInvariant()).Select(m => m.Value).Concat(lines.Select(l => l.Code)).ToHashSet(StringComparer.Ordinal);
+        return Token().Matches(text.ToUpperInvariant()).All(t => known.Contains(t.Value) || !(CodeShape.IsLevelOne(t.Value) || CodeShape.IsLevelTwo(t.Value))) ? text : null;
+    }
 
     // The model may not name a code, not even as words to search for.
     private static bool NamesCode(string words) =>
@@ -226,7 +254,7 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
     [GeneratedRegex("[A-Z0-9]+")]
     private static partial Regex Token();
 
-    private sealed record Wants(bool AsksForCode, string? Service, IReadOnlyList<string>? Searches, bool OnlyCode);
+    private sealed record Wants(bool AsksForCode, string? Service, IReadOnlyList<string>? Searches, bool OnlyCode, string? Standalone = null);
 
     private sealed record Named(IReadOnlyList<string>? Searches);
 

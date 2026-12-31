@@ -19,6 +19,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
     private static readonly string[] FirstPage = ["N1"];
     private static readonly string[] SecondLine = ["L2"];
     private static readonly string[] FirstStep = ["S1"];
+    private static readonly string[] WebPage = ["N1"];
     private static readonly string[] NewEquipment = ["NU"];
 
     [Fact]
@@ -546,7 +547,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
                 await route.ContinueAsync();
             });
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
-            await Expect(ask).ToContainTextAsync("Only your question is sent, so leave out patient details.");
+            await Expect(ask).ToContainTextAsync("Your question and the code it is about are sent, so leave out patient details.");
             await ask.GetByLabel("Ask a question").FillAsync("Why this payment system?");
             web.Foundry.Answer(new { answer = new[] { new { text = "It is equipment.", kind = "fact", citations = FirstStep } }, noSource = false, priceAgain = (object?)null });
             await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
@@ -561,6 +562,83 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await Expect(ask).ToContainTextAsync("It is equipment.");
             await Expect(working).ToHaveCountAsync(0);
             await Expect(ask.Locator(".asked")).ToHaveTextAsync("Why this payment system?");
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // What was sent to web search is shown, since it names the service a question calls "this".
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task An_answer_from_the_web_says_what_was_searched_for(int width)
+    {
+        const string Standalone = "How often does Medicare cover a standard cane, E0100?";
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var page = await AskPageAsync(width);
+            await page.RouteAsync("**/api/v1/questions", route => route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    label = "AI answer",
+                    answer = new[] { new { text = "Synthetic: Medicare covers a cane once every five years.", kind = "fact", citations = WebPage } },
+                    citations = new[] { new { id = "N1", kind = "document", title = "Synthetic: canes and crutches", url = "https://www.cms.gov/synthetic/canes" } },
+                    noSource = false,
+                    codes = Array.Empty<object>(),
+                    webSearched = true,
+                    searchedFor = Standalone,
+                    promptVersion = "synthetic",
+                }),
+            }));
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await ask.GetByLabel("Ask a question").FillAsync("How often is this covered?");
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+
+            await Expect(ask).ToContainTextAsync($"CMS and Medicare contractor websites were searched for “{Standalone}”.");
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await ask.ScreenshotAsync(new() { Path = Path.Combine(look, $"searched-{width}.png") });
+            }
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // The suggested question about last year is answered by the engine, also while the model cannot be reached.
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(320)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task What_changed_since_last_year_is_answered_without_AI(int width)
+    {
+        await web.AiAsync(true);
+        try
+        {
+            var page = await AskPageAsync(width);
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "What changed since last year?" }).ClickAsync();
+            var sent = web.Foundry.Requests.Count;
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+
+            await Expect(ask).ToContainTextAsync("Breaking B's answer");
+            await Expect(ask).ToContainTextAsync("a year earlier");
+            Assert.Equal(sent, web.Foundry.Requests.Count);
+            Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await ask.ScreenshotAsync(new() { Path = Path.Combine(look, $"last-year-{width}.png") });
+            }
         }
         finally
         {

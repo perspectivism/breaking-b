@@ -87,6 +87,15 @@ public static class TestWorld
             new(new Guid("00000000-0000-7000-8000-000000000032"), "Synthetic equipment July 2026", [Span("2026-07-01", "2027-01-01")], Equipment(110))]),
     };
 
+    /// <summary><see cref="Complete"/>, in which the cane is $100.00 in 2026 and $110.00 in 2027 (synthetic).</summary>
+    public static readonly Snapshot TwoYears = Complete with
+    {
+        Bundle = 4,
+        Equipment = new("dmepos", "Synthetic dmepos data", [
+            Complete.Equipment.Releases[0] with { Name = "Synthetic equipment 2026", Serves = [Span("2026-01-01", "2027-01-01")] },
+            new(new Guid("00000000-0000-7000-8000-000000000032"), "Synthetic equipment 2027", [Span("2027-01-01", "2028-01-01")], Equipment(110))]),
+    };
+
     /// <summary>Basic life support, non-emergency: a HCPCS Level II ambulance code, $400.00 in every area (synthetic).</summary>
     public const string Ambulance = "A0428";
 

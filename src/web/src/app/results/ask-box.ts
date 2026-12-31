@@ -67,7 +67,8 @@ const noticeable = 500;
       @if (!uploadMarked() && account.webLookupOn()) {
         <p class="hint">
           If nothing here answers your question, CMS and Medicare contractor websites are searched
-          (paid lookup). Only your question is sent, so leave out patient details.
+          (paid lookup). Your question and the code it is about are sent, so leave out patient
+          details.
         </p>
       }
       @if (!uploadMarked()) {
@@ -136,7 +137,8 @@ const noticeable = 500;
             </p>
             @if (a.webSearched && !a.noSource) {
               <p class="hint">
-                Nothing here answered this, so CMS and Medicare contractor websites were searched.
+                Nothing here answered this, so CMS and Medicare contractor websites were searched
+                for “{{ a.searchedFor ?? asked() }}”.
               </p>
             }
             @for (s of a.answer; track $index) {

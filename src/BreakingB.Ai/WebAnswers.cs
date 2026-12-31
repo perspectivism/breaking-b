@@ -14,7 +14,7 @@ internal sealed record WebPassage(string Title, Uri Url, DateTimeOffset Retrieve
 
 /// <summary>
 /// Reads the web for an explanation of a code whose description is clipped (AI-14), and for the answer to a question when nothing Breaking B holds answers it (AI-01), while web lookup is on
-/// (AI-04). Only the question, or the code and its description, is sent. Candidates come only from the search reply's
+/// (AI-04). Only the question, with the service it is about named, or the code and its description, is sent. Candidates come only from the search reply's
 /// metadata (AI-07), and for a question only pages of CMS, Medicare.gov and Medicare contractors are fetched, all with the
 /// SEC-06 protections; their words are sent back to the
 /// model as data and are never stored.
