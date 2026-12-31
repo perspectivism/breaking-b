@@ -21,6 +21,8 @@ import {
   map,
   of,
   switchMap,
+  takeUntil,
+  timer,
 } from 'rxjs';
 import { Api, type Schemas } from '../api/api';
 import { Patience } from '../api/patience';
@@ -42,9 +44,15 @@ function codes(count: number): string {
 const slowAfter = 400;
 const longAfter = 2000;
 
+/** How long after what has the words shows, with nothing more typed, matches by meaning are asked for (SRCH-02). */
+const meaningAfter = 300;
+
+type Listed = Extract<Found, { kind: 'done' }>;
+
 type Found =
   | { readonly kind: 'idle' }
-  | { readonly kind: 'loading' }
+  /** With the list before this search, which stands until its answer. */
+  | { readonly kind: 'loading'; readonly before: Listed | null }
   | {
       readonly kind: 'done';
       readonly items: readonly Schemas['SearchItem'][];
@@ -120,6 +128,7 @@ function isClose(item: Schemas['SearchItem'] | undefined): boolean {
         role="listbox"
         aria-label="Codes found"
         [hidden]="!open() || count() === 0"
+        [class.stale]="stale() && lag() === 'slow'"
       >
         @for (item of items(); track item.code; let i = $index) {
           @if (heading(i); as group) {
@@ -246,18 +255,34 @@ export class CodeSearch {
   private readonly searching = computed(() => this.found().kind === 'loading' || this.coming());
   /** What the wait shows: nothing for a quick answer, which would only flash; then the ring; then words too. */
   protected readonly wait = signal<'none' | 'slow' | 'long'>('none');
-  /** The ring is in the box while nothing is listed, then beside Close matches, which are what is still to come. */
-  protected readonly turns = computed(() => this.wait() !== 'none' && this.items().length === 0);
-  protected readonly waitsBelow = computed(
-    () => this.wait() !== 'none' && this.coming() && this.items().length > 0,
+  /** The ring is in the box until this search lists something, then beside Close matches, which are what is still to come. */
+  protected readonly turns = computed(
+    () =>
+      this.wait() !== 'none' && !this.waitsBelow() && (this.stale() || this.items().length === 0),
   );
+  protected readonly waitsBelow = computed(
+    () => this.wait() !== 'none' && this.listed()?.coming === true && this.items().length > 0,
+  );
+  /** How long the list from before has stood since the last letter: dimmed when slow, gone when long. */
+  protected readonly lag = signal<'none' | 'slow' | 'long'>('none');
   protected readonly open = signal(false);
   private lookingUp = false;
   protected readonly active = signal(-1);
-  protected readonly items = computed(() => {
+  /**
+   * What the drop-down lists. The last answer stands until the next one, so typing on does not empty and fill the list at
+   * each letter (DSN-03); an answer that takes long is waited for without it, as it is to other words.
+   */
+  private readonly listed = computed<Listed | null>(() => {
     const found = this.found();
-    return found.kind === 'done' ? found.items : [];
+    return found.kind === 'done'
+      ? found
+      : found.kind === 'loading' && this.lag() !== 'long'
+        ? found.before
+        : null;
   });
+  /** The list shown is still the one before. */
+  protected readonly stale = computed(() => this.found().kind === 'loading' && !!this.listed());
+  protected readonly items = computed(() => this.listed()?.items ?? []);
   /** The Medicare group's name above the first of its codes, for codes found by it (SRCH-01). */
   protected heading(index: number): string | null {
     const group = this.items()[index].medicareGroup ?? null;
@@ -270,27 +295,20 @@ export class CodeSearch {
     return at < 0 ? this.items().length : at;
   });
 
-  protected readonly more = computed(() => {
-    const found = this.found();
-    return found.kind === 'done' && found.more;
-  });
+  protected readonly more = computed(() => this.listed()?.more === true);
   /** Says that the list was cut, and what brings the rest (SRCH-02). */
   protected readonly moreText = computed(
     () =>
       `These are the ${String(this.items().length)} best matches. Add a word to narrow the search.`,
   );
-  protected readonly load = computed(() => {
-    const found = this.found();
-    return found.kind === 'done' ? found.load : [];
-  });
+  protected readonly load = computed(() => this.listed()?.load ?? []);
   /** Find the code with AI, after the local matches, once a search has finished (AI-04). */
   protected readonly offersLookup = computed(() => {
-    const kind = this.found().kind;
+    const listed = this.listed();
     return (
       this.webLookup() &&
       this.query().trim() !== '' &&
-      !this.coming() &&
-      (kind === 'done' || kind === 'failed')
+      (listed ? !listed.coming : this.found().kind === 'failed')
     );
   });
   protected readonly loadIndex = computed(() => this.items().length);
@@ -314,7 +332,7 @@ export class CodeSearch {
       return 'Search is unavailable. Enter the code in a line instead.';
     }
     if (found.kind === 'loading' || (this.coming() && this.items().length === 0)) {
-      return this.wait() !== 'long'
+      return this.wait() !== 'long' || this.listed()?.items.length
         ? null
         : this.patience.starting()
           ? 'Searching… Breaking B is still starting.'
@@ -367,6 +385,23 @@ export class CodeSearch {
         clearTimeout(long);
       });
     });
+    effect((cleanup) => {
+      this.query();
+      this.lag.set('none');
+      if (this.found().kind !== 'loading') {
+        return;
+      }
+      const slow = setTimeout(() => {
+        this.lag.set('slow');
+      }, slowAfter);
+      const long = setTimeout(() => {
+        this.lag.set('long');
+      }, longAfter);
+      cleanup(() => {
+        clearTimeout(slow);
+        clearTimeout(long);
+      });
+    });
     this.queries
       .pipe(
         debounceTime(150),
@@ -384,6 +419,16 @@ export class CodeSearch {
         }
         // The rest of a list that shows: what was reached or closed in it stays so.
         const rest = this.coming() && this.items().length > 0;
+        if (
+          found.kind === 'done' &&
+          found.coming &&
+          this.found().kind === 'loading' &&
+          found.items.length + found.load.length === 0
+        ) {
+          // Nothing has the words, and what is close is still to come: that is the answer to wait for.
+          return;
+        }
+
         this.found.set(found);
         if (!rest) {
           this.active.set(-1);
@@ -401,7 +446,10 @@ export class CodeSearch {
           ? of(done(first))
           : concat(
               of(done(first)),
-              this.api.searchCodesInSteps(q, date, 'all').pipe(
+              // Asked once typing rests, so a word is not sent to Foundry a letter at a time.
+              timer(meaningAfter).pipe(
+                takeUntil(this.queries),
+                switchMap(() => this.api.searchCodesInSteps(q, date, 'all')),
                 map(done),
                 catchError(() =>
                   of<Found>(
@@ -439,7 +487,9 @@ export class CodeSearch {
     this.showsAdded.set(false);
     this.loadAsked.set(false);
     this.query.set(text);
-    this.found.set(text.trim() === '' ? { kind: 'idle' } : { kind: 'loading' });
+    const listed = this.listed();
+    this.active.set(-1);
+    this.found.set(text.trim() === '' ? { kind: 'idle' } : { kind: 'loading', before: listed });
     this.queries.next(text);
   }
 
@@ -504,7 +554,10 @@ export class CodeSearch {
 
   protected lookUp(): void {
     this.lookingUp = true;
-    this.lookupRequested.emit({ phrase: this.query().trim(), items: this.items() });
+    this.lookupRequested.emit({
+      phrase: this.query().trim(),
+      items: this.stale() ? [] : this.items(),
+    });
     this.open.set(false);
   }
 

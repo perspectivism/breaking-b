@@ -76,6 +76,11 @@ li[aria-selected="true"] {
   background: var(--color-highlight);
 }
 
+// The list for what was typed before, while the next one takes long.
+.stale > li {
+  opacity: 0.6;
+}
+
 // The name of a group of services, above the codes found by it.
 .group {
   display: block;

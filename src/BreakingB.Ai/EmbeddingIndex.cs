@@ -380,7 +380,7 @@ public sealed class EmbeddingIndex(NpgsqlDataSource database, Gate gate, Foundry
             }
 
             await connection.ExecuteAsync(
-                "INSERT INTO search.code_embedding (index_id, text_sha256, embedding) SELECT @index, unnest(@hashes), unnest(@vectors::text[])::vector ON CONFLICT DO NOTHING",
+                "INSERT INTO search.code_embedding (index_id, text_sha256, embedding) SELECT @index, unnest(@hashes), unnest(@vectors::text[])::halfvec ON CONFLICT DO NOTHING",
                 new { index = (moved ?? target).Id, hashes = descriptions.Select(Hash).ToArray(), vectors = Texts(vectors) });
             await AdvanceAsync(connection, descriptions.Sum(d => d.Length));
             return (new Counts(0, descriptions.Count), null, moved);

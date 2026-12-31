@@ -2200,11 +2200,12 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | --- | --- | --- | --- |
 | `index_id` | uuid | yes |  |
 | `text_sha256` | text | yes |  |
-| `embedding` | vector(1536) | yes |  |
+| `embedding` | halfvec(1536) | yes |  |
 
 - `PRIMARY KEY (index_id, text_sha256)`
 - `FOREIGN KEY (index_id) REFERENCES search.embedding_index(id) ON DELETE CASCADE`
 - `CHECK ((text_sha256 ~ '^[0-9a-f]{64}$'::text))`
+- `INDEX hnsw (embedding halfvec_cosine_ops)`
 
 ### search.code_explanation
 

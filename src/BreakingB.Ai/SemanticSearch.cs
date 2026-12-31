@@ -132,28 +132,19 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
             _vectors[key] = vector;
         }
 
-        var near = (await connection.QueryAsync<Meant>(
-            """
-            WITH release AS (
-              SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
-            codes AS (
-              SELECT c.code, c.long_description, c.short_description, d.is_long,
-                encode(sha256(convert_to(d.text, 'UTF8')), 'hex') AS hash
-              FROM ref.hcpcs_code c JOIN release r ON r.id = c.release_id
-                CROSS JOIN LATERAL (VALUES (c.long_description, true), (c.short_description, false)) d(text, is_long)
-              WHERE c.service_dates @> @date::date AND d.text IS NOT NULL),
-            near AS (
-              SELECT DISTINCT ON (codes.code) codes.code, codes.long_description, codes.short_description, codes.is_long,
-                e.embedding <=> @vector::vector AS distance
-              FROM codes JOIN search.code_embedding e ON e.index_id = @index AND e.text_sha256 = codes.hash
-              WHERE e.embedding <=> @vector::vector <= @Farthest
-              ORDER BY codes.code, distance, codes.is_long DESC)
-            SELECT code AS Code, long_description AS Long, short_description AS Short, is_long AS LongMatched, distance AS Distance
-            FROM near ORDER BY distance, code
-            LIMIT @Most
-            """,
-            new { date, index, vector = EmbeddingIndex.Text(vector), Farthest, Most = most }))
-            .Select(m => new Near(SearchService.Item(m.Code, m.Long, m.Short, "meaning", m.LongMatched), m.Distance));
+        IReadOnlyList<(string Hash, double Distance)> closest;
+        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        {
+            await connection.ExecuteAsync(ClosestSettings, transaction: transaction);
+            closest = [.. await connection.QueryAsync<(string, double)>(ClosestTextsSql, new { index, vector = EmbeddingIndex.Text(vector), Farthest }, transaction)];
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        var near = closest.Count == 0
+            ? []
+            : (await connection.QueryAsync<Meant>(
+                DescribedSql, new { date, hashes = closest.Select(c => c.Hash).ToArray(), distances = closest.Select(c => c.Distance).ToArray(), Most = most }))
+                .Select(m => new Near(SearchService.Item(m.Code, m.Long, m.Short, "meaning", m.LongMatched), m.Distance));
         var licensed = await LicensedAsync(connection, index, vector, date, levelOne, most, cancellationToken);
         SearchMetrics.Record("semantic", started);
         return [.. near.Concat(licensed).OrderBy(n => n.Distance).ThenBy(n => n.Item.Code, StringComparer.Ordinal)];
@@ -244,6 +235,36 @@ public sealed partial class SemanticSearch(NpgsqlDataSource database, SearchServ
 
     /// <summary>How far the vector index is read for <see cref="ClosestSql"/>, in its transaction.</summary>
     internal const string ClosestSettings = "SET LOCAL hnsw.ef_search = 200; SET LOCAL hnsw.iterative_scan = strict_order";
+
+    /// <summary>The Level II texts closest to a search, by the vector index (SearchPlanTests).</summary>
+    internal const string ClosestTextsSql =
+        """
+        SELECT text_sha256, distance FROM (
+          SELECT text_sha256, embedding <=> @vector::halfvec AS distance FROM search.code_embedding
+          WHERE index_id = @index ORDER BY embedding <=> @vector::halfvec LIMIT 200) closest
+        WHERE distance <= @Farthest
+        """;
+
+    /// <summary>
+    /// The Level II codes those texts describe on the date, each with its closest one: a text of another release only finds
+    /// nothing. The texts are picked out before anything is joined, which spares sorting every code of the release.
+    /// </summary>
+    internal const string DescribedSql =
+        """
+        WITH release AS (
+          SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
+        texts AS MATERIALIZED (
+          SELECT c.code, c.long_description, c.short_description, d.is_long, encode(sha256(convert_to(d.text, 'UTF8')), 'hex') AS hash
+          FROM ref.hcpcs_code c CROSS JOIN LATERAL (VALUES (c.long_description, true), (c.short_description, false)) d(text, is_long)
+          WHERE c.release_id = ANY (ARRAY(SELECT id FROM release)) AND c.service_dates @> @date::date
+            AND encode(sha256(convert_to(d.text, 'UTF8')), 'hex') = ANY (@hashes)),
+        found AS (
+          SELECT DISTINCT ON (t.code) t.code, t.long_description, t.short_description, t.is_long, n.distance
+          FROM texts t JOIN unnest(@hashes, @distances) n(hash, distance) USING (hash)
+          ORDER BY t.code, n.distance, t.is_long DESC)
+        SELECT code AS Code, long_description AS Long, short_description AS Short, is_long AS LongMatched, distance AS Distance
+        FROM found ORDER BY distance, code LIMIT @Most
+        """;
 
     /// <summary>The Level I texts closest to a search, by the vector index (SearchPlanTests).</summary>
     internal const string ClosestSql =

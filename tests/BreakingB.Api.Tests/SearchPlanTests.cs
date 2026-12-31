@@ -106,6 +106,51 @@ public sealed class SearchPlanTests(SearchPlanTests.Rows rows) : IClassFixture<S
         Assert.True(found.Intersect(closest).Count() >= closest.Count * 0.9, $"Found {found.Intersect(closest).Count()} of the {closest.Count} closest.");
     }
 
+    [Fact]
+    [Trait("Req", "SRCH-03")]
+    [Trait("Req", "DB-03")]
+    public async Task Level_II_search_by_meaning_reads_the_vector_index_and_every_code_of_a_text()
+    {
+        await using var connection = await rows.Source.OpenConnectionAsync(Cancel);
+
+        // Synthetic vectors, one for each description of the 4,000 codes, long and short, spread as in the test above.
+        var index = Guid.Parse("00000000-0000-7000-8000-000000000096");
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO search.embedding_index (id, deployment, model, model_version, dimensions, state, created_at) VALUES (@index, 'm2', 'm', 'm', 1536, 'retired', now());
+            INSERT INTO search.code_embedding (index_id, text_sha256, embedding)
+              SELECT @index, encode(sha256(convert_to(t.text, 'UTF8')), 'hex'),
+                (SELECT '{' || string_agg(d || ':' || round((hashtext(t.text || 'text' || d) / 2147483648.0)::numeric, 4), ',') || '}/1536'
+                 FROM generate_series(1, 16) d)::sparsevec::halfvec
+              FROM (SELECT DISTINCT v.text FROM ref.hcpcs_code c, LATERAL (VALUES (c.long_description), (c.short_description)) v(text) WHERE v.text IS NOT NULL) t;
+            """, new { index }, commandTimeout: Patient);
+        await connection.ExecuteAsync("ANALYZE search.code_embedding");
+        var parameters = new { index, vector = "[1" + string.Concat(Enumerable.Repeat(",0", 1535)) + "]", BreakingB.Ai.SemanticSearch.Farthest };
+
+        await using var transaction = await connection.BeginTransactionAsync(Cancel);
+        await connection.ExecuteAsync(BreakingB.Ai.SemanticSearch.ClosestSettings + "; SET LOCAL enable_sort = off", transaction: transaction);
+        var plan = string.Join('\n', await connection.QueryAsync<string>("EXPLAIN (ANALYZE) " + BreakingB.Ai.SemanticSearch.ClosestTextsSql, parameters, transaction));
+        Assert.True(plan.Contains("Index Scan using code_embedding_closest", StringComparison.Ordinal), plan);
+
+        var found = (await connection.QueryAsync<(string Hash, double Distance)>(BreakingB.Ai.SemanticSearch.ClosestTextsSql, parameters, transaction)).ToList();
+        await connection.ExecuteAsync("SET LOCAL enable_sort = on; SET LOCAL enable_indexscan = off", transaction: transaction);
+        var closest = (await connection.QueryAsync<string>(BreakingB.Ai.SemanticSearch.ClosestTextsSql, parameters, transaction)).ToHashSet();
+        Assert.True(closest.Count >= 100, $"Only {closest.Count} are close.");
+        Assert.True(found.Count(f => closest.Contains(f.Hash)) >= closest.Count * 0.9, $"Found {found.Count(f => closest.Contains(f.Hash))} of the {closest.Count} closest.");
+
+        // Every code that one of the texts describes on the date, with the closest of its two, worked out here another way.
+        var day = new DateOnly(2026, 5, 1);
+        var described = (await connection.QueryAsync<(string Code, string? Long, string? Short, bool LongMatched, double Distance)>(
+            BreakingB.Ai.SemanticSearch.DescribedSql, new { date = day, hashes = found.Select(f => f.Hash).ToArray(), distances = found.Select(f => f.Distance).ToArray(), Most = 10_000 }, transaction)).ToList();
+        var distances = found.ToDictionary(f => f.Hash, f => f.Distance);
+        double? Of(string? text) => text is not null && distances.TryGetValue(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))), out var distance) ? distance : null;
+        var expected = (await connection.QueryAsync<(string Code, string? Long, string? Short)>(
+            "SELECT code, long_description, short_description FROM ref.hcpcs_code WHERE release_id = (SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @day::date) AND service_dates @> @day::date", new { day }, transaction))
+            .Select(c => (c.Code, Distance: new[] { Of(c.Long), Of(c.Short) }.Min())).Where(c => c.Distance is not null).OrderBy(c => c.Distance).ThenBy(c => c.Code, StringComparer.Ordinal);
+        Assert.NotEmpty(described);
+        Assert.Equal(expected.Select(c => (c.Code, c.Distance!.Value)), described.Select(d => (d.Code, d.Distance)));
+    }
+
     // A year of claims has a date a day: every code on every date is one lookup in an index, in one statement.
     [Fact]
     [Trait("Req", "DESC-05")]

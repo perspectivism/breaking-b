@@ -152,6 +152,72 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await Expect(box).ToHaveValueAsync("");
     }
 
+    // Typing on keeps the list until the next answer; matches by meaning are asked for once typing rests (SRCH-02, DSN-03).
+    [Theory]
+    [InlineData(1280, false)]
+    [InlineData(320, true)]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "DSN-03")]
+    public async Task The_list_stands_while_typing_goes_on(int width, bool dark)
+    {
+        var page = await web.OpenAsync(width, identity: $"stands-{Guid.NewGuid():N}");
+        await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
+        static object Item(string code, string matched, string words) => new { code, description = words, shortDescription = (string?)null, matched, descriptions = Array.Empty<object>(), matchedDescription = (string?)null, notPricedByMedicare = false };
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var held = new TaskCompletionSource();
+        held.SetResult();
+        await page.RouteAsync("**/api/v1/codes/search", async route =>
+        {
+            using var body = JsonDocument.Parse(route.Request.PostData!);
+            var (q, step) = (body.RootElement.GetProperty("q").GetString()!, body.RootElement.GetProperty("step").GetString()!);
+            asked.Enqueue($"{q} {step}");
+            await held.Task;
+            object[] having = q.Contains('x', StringComparison.Ordinal) ? [] : [Item("E0100", "words", $"Synthetic cane for {q}"), Item("E0105", "words", "Synthetic cane, quad")];
+            await route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = JsonSerializer.Serialize(new { items = step == "first" ? having : [.. having, Item("E0135", "meaning", "Synthetic walker, folding")], next = (string?)null, more = false, load = (string?)null, stillLoading = false, meaningLater = step == "first" }),
+            });
+        });
+        await page.GotoAsync("/");
+        var box = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
+        var list = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" });
+        var options = list.GetByRole(AriaRole.Option);
+        await box.FillAsync("can");
+        await Expect(options).ToHaveCountAsync(3);
+
+        // Watched at every change of the page: from here on, the list never empties or closes.
+        await page.EvaluateAsync("() => { window.emptied = 0; new MutationObserver(() => { const l = document.querySelector('#code-results'); if (l.hidden || !l.querySelector('[role=option]')) window.emptied++; }).observe(document.querySelector('app-code-search'), { subtree: true, childList: true, attributes: true }); }");
+        asked.Clear();
+        await box.PressSequentiallyAsync("es for", new() { Delay = 200 });
+        await Expect(options.First).ToContainTextAsync("for canes for");
+        await Expect(options).ToHaveCountAsync(3);
+        Assert.Equal(0, await page.EvaluateAsync<int>("() => window.emptied"));
+        Assert.Equal(["canes for all"], asked.Where(a => a.EndsWith(" all", StringComparison.Ordinal)));
+        Assert.True(asked.Count > 2, string.Join(", ", asked));
+
+        // An answer that takes long: the list from before dims, then goes, and words say that the search goes on.
+        held = new();
+        await box.PressAsync("ArrowDown");
+        await box.PressSequentiallyAsync(" x");
+        await Expect(box).Not.ToHaveAttributeAsync("aria-activedescendant", new System.Text.RegularExpressions.Regex("."));
+        await Expect(list).ToHaveClassAsync("stale");
+        await Expect(page.Locator("app-code-search svg.turning")).ToHaveCountAsync(1);
+        await page.LookAsync($"stands-{width}");
+        Assert.Empty(await page.ViolationsAsync());
+        await Expect(page.Locator("app-code-search .message")).ToHaveTextAsync("Still searching…");
+        await Expect(list).ToBeHiddenAsync();
+
+        // Nothing has these words, so what is close in meaning is the first answer there is to show.
+        held.SetResult();
+        await Expect(list.Locator(".code")).ToHaveTextAsync(["E0135"]);
+        await Expect(list.Locator(".close")).ToHaveTextAsync("Close matches");
+        await Expect(list).Not.ToHaveClassAsync("stale");
+
+        await box.FillAsync("");
+        await Expect(list).ToBeHiddenAsync();
+    }
+
     // What stands without a heading has the word typed, in the server's own order.
     [Fact]
     [Trait("Req", "SRCH-02")]
