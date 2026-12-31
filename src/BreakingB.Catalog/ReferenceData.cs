@@ -120,6 +120,28 @@ public sealed class ReferenceData
             extended.Select(s => (s.Zip, s.PlusFour, Same(new Place(State(s.State), s.Contractor, s.Locality, s.Area)), extendedFiles.Row(s.Artifact, s.Member, s.Row))));
     }
 
+    /// <summary>
+    /// One ZIP code's place on a day by the newest bundle, from the database, for before that bundle is in memory: whether it
+    /// has a file for the day, and the place, which is null when the file does not list the ZIP code.
+    /// </summary>
+    public static async Task<(bool HasFile, Place? Place)> LocateAsync(NpgsqlConnection connection, string zip, DateOnly day)
+    {
+        var release = await connection.ExecuteScalarAsync<Guid?>(
+            """
+            SELECT b.release_id FROM release.bundle_release b JOIN release.release r ON r.id = b.release_id
+            WHERE b.bundle_id = (SELECT max(id) FROM release.bundle) AND r.dataset_id = 'zip-locality' AND b.serves @> @day::date
+            """,
+            new { day });
+        if (release is null)
+        {
+            return (false, null);
+        }
+
+        var rows = await connection.QueryAsync<(string State, string Contractor, string Locality, string Area)>(
+            "SELECT state, contractor, locality, area FROM ref.zip_locality WHERE release_id = @release AND zip = @zip", new { release, zip });
+        return (true, rows.Select(z => new Place(State(z.State), z.Contractor, z.Locality, z.Area)).SingleOrDefault());
+    }
+
     // The ZIP code files divide two states between contractors. CMS's other files do not: the equipment
     // files have the same ZIP codes under KS and MO.
     private static string State(string published) => published switch

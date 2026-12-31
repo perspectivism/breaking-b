@@ -1,6 +1,10 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using BreakingB.Database.Tests;
+using BreakingB.Pricing.Contract;
+using BreakingB.Pricing;
+using Dapper;
 using Xunit;
 using static BreakingB.Api.Tests.TestWorld;
 
@@ -82,5 +86,58 @@ public sealed class LocationTests(ApiFactory api) : IClassFixture<ApiFactory>
         var response = await api.As("locator").Post("/api/v1/locations/resolve", new { zip, date });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.JsonAsync();
+    }
+
+    // While the data that prices is read into memory, one ZIP code comes from the database, as memory would answer (ENG-08).
+    [Fact]
+    [Trait("Req", "GEO-04")]
+    [Trait("Req", "ENG-08")]
+    public async Task A_ZIP_code_is_found_before_the_prices_are_in_memory()
+    {
+        await using var fresh = await TestDatabase.CreateMigratedAsync();
+        using var snapshots = new Snapshots(fresh.Source, TimeProvider.System);
+        var locations = new LocationService(snapshots, fresh.Source);
+        var today = new DateOnly(2026, 5, 1);
+        Task<(LocationResponse? Location, IReadOnlyList<FieldError> Errors)> At(string? zip, DateOnly? date = null) =>
+            locations.ResolveAsync(new ResolveLocationBody { Zip = zip, Date = date }, today, TestContext.Current.CancellationToken);
+
+        // Nothing is published yet: it is starting, as before.
+        await Assert.ThrowsAsync<SnapshotUnavailableException>(() => At("66002"));
+
+        // Synthetic: two releases of one dataset, and an older bundle whose file has another place for the ZIP code.
+        await using var connection = await fresh.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.dataset (id, title) VALUES ('zip-locality', 'Synthetic ZIP codes');
+            INSERT INTO release.terms (id, source_url, verified_on, verified_by, may_retrieve, may_store, may_use, may_serve_file, needs_license)
+              VALUES ('00000000-0000-7000-8000-000000000070', 'https://www.cms.gov/z', '2026-12-01', 'test', true, true, true, true, false);
+            INSERT INTO release.release (id, dataset_id, name, year, landing_url, link, status, service_dates, published_at, first_observed_at)
+              SELECT v.id::uuid, 'zip-locality', v.id, 2026, 'https://www.cms.gov/z', 'https://www.cms.gov/' || v.id, 'published', '[2026-01-01,2027-01-01)', now(), now()
+              FROM (VALUES ('00000000-0000-7000-8000-000000000071'), ('00000000-0000-7000-8000-000000000072')) v(id);
+            INSERT INTO release.artifact (id, release_id, file_name, landing_url, download_url, sha256, byte_length, supplied_by, terms_id, retrieved_at)
+              SELECT id, id, 'z.zip', 'https://www.cms.gov/z', link, repeat('7', 64), 10, 'download', '00000000-0000-7000-8000-000000000070', now() FROM release.release;
+            INSERT INTO ref.zip_locality (release_id, service_dates, zip, state, contractor, locality, area, extension, not_applicable, artifact_id, source_member, source_row)
+              SELECT v.id::uuid, '[2026-01-01,2027-01-01)', '66002', v.state, '05202', v.locality, 'urban', 'unused', '{}', v.id::uuid, 'z.txt', 1
+              FROM (VALUES ('00000000-0000-7000-8000-000000000071', 'WM', '09'), ('00000000-0000-7000-8000-000000000072', 'EK', '00')) v(id, state, locality);
+            WITH bundle AS (INSERT INTO release.bundle (cause) VALUES ('older') RETURNING id)
+              INSERT INTO release.bundle_release (bundle_id, release_id, serves) SELECT id, '00000000-0000-7000-8000-000000000071', '{[2026-01-01,2027-01-01)}' FROM bundle;
+            WITH bundle AS (INSERT INTO release.bundle (cause) VALUES ('newest') RETURNING id)
+              INSERT INTO release.bundle_release (bundle_id, release_id, serves) SELECT id, '00000000-0000-7000-8000-000000000072', '{[2026-01-01,2027-01-01)}' FROM bundle;
+            """);
+        Assert.Null(snapshots.Current);
+        var early = new[] { (await At("66002")).Location, (await At(" 66002-1234 ")).Location, (await At("99999")).Location };
+        Assert.Equal(("found", "66002", "KS", "05202", "00", "urban"), (early[0]!.Status, early[0]!.Zip, early[0]!.State, early[0]!.Contractor, early[0]!.Locality, early[0]!.Area));
+        Assert.Equal("notFound", early[2]!.Status);
+        Assert.Equal("zip", Assert.Single((await At("660")).Errors).Field);
+
+        // No file for the date: what is missing is known only once everything is read.
+        await Assert.ThrowsAsync<SnapshotUnavailableException>(() => At("66002", new DateOnly(2025, 5, 1)));
+
+        // The same answers from memory.
+        await snapshots.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.NotNull(snapshots.Current);
+        var later = new[] { (await At("66002")).Location, (await At(" 66002-1234 ")).Location, (await At("99999")).Location };
+        Assert.Equal(early.Select(l => l! with { Nearby = [] }).Select(l => System.Text.Json.JsonSerializer.Serialize(l)), later.Select(l => System.Text.Json.JsonSerializer.Serialize(l)));
+        Assert.Equal("noData", (await At("66002", new DateOnly(2025, 5, 1))).Location!.Status);
     }
 }

@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using BreakingB.Catalog;
 using BreakingB.Engine;
+using Npgsql;
 
 namespace BreakingB.Pricing.Contract;
 
@@ -29,20 +31,44 @@ public sealed record NearbyZip(string Zip, string Locality);
 /// Where a ZIP code is, as pricing reads it on a date (GEO-04): found, missing from CMS's file, or not loaded for
 /// the date. A ZIP code CMS does not list is never replaced by another one.
 /// </summary>
-public sealed class LocationService(Snapshots snapshots)
+public sealed class LocationService(Snapshots snapshots, NpgsqlDataSource database)
 {
+    /// <summary>
+    /// <see cref="Resolve"/>, and while the data that prices is still being read into memory, from the database: one ZIP
+    /// code needs none of the rest (ADR 0008).
+    /// </summary>
+    public async Task<(LocationResponse? Location, IReadOnlyList<FieldError> Errors)> ResolveAsync(ResolveLocationBody body, DateOnly today, CancellationToken cancellationToken)
+    {
+        if (snapshots.Current is null && Five(body) is { } zip)
+        {
+            var day = body.Date ?? today;
+            await using var connection = await database.OpenConnectionAsync(cancellationToken);
+            var (hasFile, place) = await ReferenceData.LocateAsync(connection, zip, day);
+            if (hasFile)
+            {
+                return (Answer(zip, place, place is null ? Snapshot.UnknownZip(zip, day) : null), []);
+            }
+        }
+
+        return Resolve(body, today);
+    }
+
     public (LocationResponse? Location, IReadOnlyList<FieldError> Errors) Resolve(ResolveLocationBody body, DateOnly today)
     {
-        var zip = body.Zip?.Trim();
-        if (zip is null || !InputShapes.Zip.Matches(zip))
+        if (Five(body) is not { } zip)
         {
             return (null, [new FieldError("zip", InputShapes.Zip.Message)]);
         }
 
-        var five = zip[..5];
-        var (place, reason) = snapshots.Require().Locate(five, body.Date ?? today);
-        return (place is not null
-            ? new LocationResponse("found", five, place.State, place.Contractor, MedicareContractors.NameOf(place.Contractor), place.Locality, place.Area, null, [])
-            : new LocationResponse(reason!.Code == ReasonCodes.ZipUnknown ? "notFound" : "noData", five, null, null, null, null, null, new ReasonBody(reason.Code, reason.Text), []), []);
+        var (place, reason) = snapshots.Require().Locate(zip, body.Date ?? today);
+        return (Answer(zip, place, reason), []);
     }
+
+    // The five digits asked for; null for what is no ZIP code.
+    private static string? Five(ResolveLocationBody body) => body.Zip?.Trim() is { } zip && InputShapes.Zip.Matches(zip) ? zip[..5] : null;
+
+    private static LocationResponse Answer(string zip, Place? place, Reason? reason) =>
+        place is not null
+            ? new LocationResponse("found", zip, place.State, place.Contractor, MedicareContractors.NameOf(place.Contractor), place.Locality, place.Area, null, [])
+            : new LocationResponse(reason!.Code == ReasonCodes.ZipUnknown ? "notFound" : "noData", zip, null, null, null, null, null, new ReasonBody(reason.Code, reason.Text), []);
 }

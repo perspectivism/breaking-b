@@ -110,7 +110,7 @@ sequenceDiagram
 
 A bulk job (EP-03, EP-04) follows the same path from `Pricing` on, called by a worker for each claim. Asking about a price (EP-05) is in [Artificial intelligence](ai.md#asking-about-a-price).
 
-Pricing from the active bundle reads no prices from the database (ENG-08). [ADR 0008](../adr/0008-pricing-from-memory.md) allows four exceptions: the shared rate-limit counter, checked before pricing (SCL-11); the check that licensed content may still be served (CPT-10, for Current Procedural Terminology); and a cutoff or replay whose releases are not in memory, which loads that snapshot first; and a rate chosen from a web lookup (ENG-13).
+Pricing from the active bundle reads no prices from the database (ENG-08). [ADR 0008](../adr/0008-pricing-from-memory.md) allows five exceptions: one ZIP code's location before the first bundle is in memory; the shared rate-limit counter, checked before pricing (SCL-11); the check that licensed content may still be served (CPT-10, for Current Procedural Terminology); a cutoff or replay whose releases are not in memory, which loads that snapshot first; and a rate chosen from a web lookup (ENG-13).
 
 ## Modules
 

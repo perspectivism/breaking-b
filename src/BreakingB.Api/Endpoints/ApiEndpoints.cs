@@ -95,7 +95,7 @@ public static class ApiEndpoints
         v1.MapPost("/hospitals/search", SearchHospitals).ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Find a hospital the OPPS pays, by name, CCN or NPI (PS-06)")
             .WithDescription("Up to 20, from CMS's OPPS impact file for the date's year, and the hospitals it leaves out that CMS's outpatient Provider Specific File lists and its Hospital Enrollments name. Enter the ccn it returns as location.ccn. The search text is in the body, never the URL.");
-        v1.MapPost("/locations/resolve", ResolveLocation).ProducesProblem(StatusCodes.Status400BadRequest)
+        v1.MapPost("/locations/resolve", ResolveLocationAsync).ProducesProblem(StatusCodes.Status400BadRequest)
             .WithSummary("Where a ZIP code is on a date, or why it is not found (GEO-04)");
         v1.MapGet("/sources/{id:guid}", SourceAsync).WithSummary("Where a file came from, with its checksum, field positions and whether its archived copy is served");
         v1.MapGet("/sources/{id:guid}/file", SourceFileAsync)
@@ -515,9 +515,10 @@ public static class ApiEndpoints
             : TypedResults.Ok(hospitals.Search(q, body.Date ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)));
     }
 
-    private static Results<Ok<LocationResponse>, ProblemHttpResult> ResolveLocation(ResolveLocationBody body, LocationService locations, TimeProvider clock)
+    private static async Task<Results<Ok<LocationResponse>, ProblemHttpResult>> ResolveLocationAsync(
+        ResolveLocationBody body, LocationService locations, TimeProvider clock, CancellationToken cancellationToken)
     {
-        var (location, errors) = locations.Resolve(body, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        var (location, errors) = await locations.ResolveAsync(body, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), cancellationToken);
         return location is not null ? TypedResults.Ok(location) : (ProblemHttpResult)Problems.Invalid(errors);
     }
 

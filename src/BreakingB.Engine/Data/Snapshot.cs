@@ -221,7 +221,10 @@ public sealed record Snapshot
     public (Place? Place, Reason? Reason) Locate(string zip, DateOnly day) =>
         Places.On(day) is not { } places ? (null, Missing(Places, day))
         : places.Data.FindByFiveDigits(zip) is { } place ? (place, null)
-        : (null, new Reason(ReasonCodes.ZipUnknown, ("zip", zip), ("date", Reason.Day(day)), ("field", "zip")));
+        : (null, UnknownZip(zip, day));
+
+    /// <summary>CMS's file for the day does not list the ZIP code.</summary>
+    public static Reason UnknownZip(string zip, DateOnly day) => new(ReasonCodes.ZipUnknown, ("zip", zip), ("date", Reason.Day(day)), ("field", "zip"));
 
     /// <summary>Why a dataset does not price a day. A release left out by the cutoff is loaded, so it is not said to be missing.</summary>
     internal Reason Missing<T>(Dataset<T> dataset, DateOnly day) =>

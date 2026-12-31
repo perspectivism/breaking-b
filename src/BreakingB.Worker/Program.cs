@@ -435,7 +435,7 @@ static async Task<int> EvaluateAsync(NpgsqlDataSource database, bool lookups, Ca
     var pages = new BreakingB.Ai.PageFetcher(fetcher, clock);
     var search = new BreakingB.Ai.SemanticSearch(database, new BreakingB.Catalog.SearchService(database), gate);
     var finder = new BreakingB.Ai.CodeFinder(database, gate, search, clock);
-    var lookup = new BreakingB.Ai.WebLookup(database, gate, pages, pricing, new LocationService(snapshots), finder, clock);
+    var lookup = new BreakingB.Ai.WebLookup(database, gate, pages, pricing, new LocationService(snapshots, database), finder, clock);
     var web = new BreakingB.Ai.WebAnswers(database, gate, pages, clock);
     var evaluations = new BreakingB.Ai.Evaluations(
         database,
