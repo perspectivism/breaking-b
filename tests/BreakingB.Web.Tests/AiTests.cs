@@ -404,6 +404,34 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         }
     }
 
+    // With search by meaning ready, the box lists what has the words, then what only means the same, from one server.
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "AI-02")]
+    public async Task The_search_box_finds_by_meaning_under_its_own_heading()
+    {
+        await web.AiAsync(true);
+        var foundry = web.Foundry.Connect();
+        try
+        {
+            var gate = new BreakingB.Ai.Gate(web.Database.Source, foundry, TimeProvider.System);
+            Assert.Null((await new BreakingB.Ai.EmbeddingIndex(web.Database.Source, gate, foundry, TimeProvider.System).RunAsync(TestContext.Current.CancellationToken)).Problem);
+            var page = await web.OpenAsync(1280, identity: $"meaning-{Guid.NewGuid():N}");
+            await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+            await page.GotoAsync("/");
+            await page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" }).FillAsync("stick");
+            var list = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" });
+            await Expect(list.Locator(".group")).ToHaveTextAsync(["Close matches"]);
+            await Expect(list.GetByRole(AriaRole.Option).First).ToContainTextAsync("E0100");
+        }
+        finally
+        {
+            await web.AiAsync(false);
+            await using var connection = await web.Database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+            await connection.ExecuteAsync("DELETE FROM search.embedding_index");
+        }
+    }
+
     // An explanation takes seconds: a ring turns beside the words until it is there, and nothing on the page moves.
     [Theory]
     [InlineData(320, false)]

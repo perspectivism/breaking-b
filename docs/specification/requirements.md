@@ -193,7 +193,7 @@ Full text: [Spec 2, section 10](../../specs/02-application/spec.md#10-user-inter
 | --- | --- | --- |
 | UI-00 | Wireframes and flows for every screen, and the visual direction | Every screen has phone and desktop wireframes and a flow |
 | SRCH-01 | One search box | Codes, descriptions, abbreviations and everyday terms all find the expected code |
-| SRCH-02 | Ranked results as the user types, from loaded data | Local results first; a load is offered before any web lookup |
+| SRCH-02 | Ranked results as the user types, from loaded data | Local results first; codes that have the words never wait for AI, and close matches follow under their own heading; a load is offered before any web lookup |
 | SRCH-03 | Hybrid matching | Exact, full-text, fuzzy and semantic cases each rank as expected |
 | SRCH-04 | Searches only what is loaded and permitted | No Level I result without a license |
 | SRCH-05 | Search works without AI | With the fake client failing, results still return |

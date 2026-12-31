@@ -321,6 +321,108 @@ public sealed class AiSearchTests : IAsyncLifetime
         Assert.Equal("Synthetic cane, any material", cane.Description);
     }
 
+    // The search box's list fills in two steps, so the codes that have the words do not wait for Foundry (SRCH-02).
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "SRCH-05")]
+    public async Task The_first_step_waits_for_nothing_and_says_whether_more_is_to_come()
+    {
+        async Task<SearchResponse> StepAsync(string q, bool all, Foundry? foundry = null, SemanticSearch? search = null) =>
+            await (search ?? Search(foundry)).StepAsync(q, Date, levelOne: false, all, TestContext.Current.CancellationToken);
+
+        // No index yet: words are all there is.
+        Assert.False((await StepAsync("cane", all: false)).MeaningLater);
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+        var embedded = _foundry.Embeddings;
+
+        var search = Search();
+        var first = await StepAsync("stick", all: false, search: search);
+        Assert.Empty(first.Items);
+        Assert.True(first.MeaningLater);
+        Assert.Equal(embedded, _foundry.Embeddings);
+
+        var all = await StepAsync("stick", all: true, search: search);
+        Assert.Equal(("E0100", "meaning"), (Assert.Single(all.Items).Code, all.Items[0].Matched));
+        Assert.False(all.MeaningLater);
+
+        // Typed again, it is remembered, so the first answer is the whole one.
+        var again = await StepAsync("stick", all: false, search: search);
+        Assert.Equal("E0100", Assert.Single(again.Items).Code);
+        Assert.False(again.MeaningLater);
+        Assert.Equal(embedded + 1, _foundry.Embeddings);
+
+        // A code has nothing to find by meaning; signed out, or with AI off, nothing is to come either.
+        Assert.False((await StepAsync("E0100", all: false)).MeaningLater);
+        Assert.False((await StepAsync("cane", all: false, foundry: _foundry.Connect(signedIn: false))).MeaningLater);
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await Settings.SaveAsync(connection, AiSettings.Key, new AiSettings { Enabled = false }, "test-admin");
+        var off = await StepAsync("cane", all: false);
+        Assert.Equal("E0100", Assert.Single(off.Items).Code);
+        Assert.False(off.MeaningLater);
+        Assert.Equal(["E0100"], (await StepAsync("cane", all: true)).Items.Select(i => i.Code));
+    }
+
+    // A common word has more codes than the list holds: the first ones stay where they are, and places are kept for others.
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "SRCH-03")]
+    public async Task The_second_step_adds_to_the_first_and_moves_nothing()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO ref.hcpcs_code (release_id, service_dates, code, short_description, long_description, added, not_applicable, artifact_id, source_member, source_row)
+            SELECT '00000000-0000-7000-8000-000000000011', '[2026-01-01,2027-01-01)', code, NULL, words, '2000-01-01', '{}', '00000000-0000-7000-8000-000000000012', 'h.txt', 100 + n
+            FROM (SELECT 'V80' || n AS code, 'Synthetic cane' AS words, n FROM generate_series(10, 34) n
+              UNION ALL SELECT 'V90' || n, 'Synthetic stick', n FROM generate_series(10, 14) n) v;
+            """);
+        await Index().RunAsync(TestContext.Current.CancellationToken);
+
+        var search = Search();
+        var first = await search.StepAsync("synthetic cane", Date, levelOne: false, all: false, TestContext.Current.CancellationToken);
+        var all = await search.StepAsync("synthetic cane", Date, levelOne: false, all: true, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SemanticSearch.MostFirst, first.Items.Count);
+        Assert.All(first.Items, i => Assert.Equal("words", i.Matched));
+        Assert.Equal(first.Items.Select(i => i.Code), all.Items.Take(first.Items.Count).Select(i => i.Code));
+        Assert.Equal(SearchService.Most, all.Items.Count);
+        Assert.Equal(all.Items.Count, all.Items.DistinctBy(i => i.Code).Count());
+        Assert.True(all.More);
+
+        // Those that have the words say so, also when only their meaning found them, and stand before the close ones.
+        var added = all.Items.Skip(first.Items.Count).ToList();
+        Assert.All(added, i => Assert.Equal(i.Code.StartsWith("V90", StringComparison.Ordinal) ? "meaning" : "words", i.Matched));
+        Assert.Equal(added.OrderBy(i => i.Matched == "meaning"), added);
+        Assert.InRange(added.Count(i => i.Matched == "meaning"), 3, 5);
+    }
+
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "SRCH-03")]
+    public void Near_spellings_show_at_once_only_for_a_word_that_nothing_has()
+    {
+        static SearchItem Item(string code, string matched) => SearchService.Item(code, $"Synthetic {code}", null, matched, true);
+        SemanticSearch.Near[] near = [new(Item("A0428", "meaning"), 0.1), new(Item("E0135", "meaning"), 0.2)];
+        var none = new HashSet<string>();
+
+        // Beside a match by words, a near spelling comes last.
+        SearchItem[] both = [Item("E0100", "words"), Item("L0140", "similar"), Item("E0135", "similar")];
+        Assert.Equal(["E0100"], SemanticSearch.First(both, "cane").Select(i => i.Code));
+        Assert.Equal(["E0100", "A0428", "E0135", "L0140"], SemanticSearch.Together(both, near, none, "cane").Select(i => i.Code));
+
+        // One word may be a slip of the finger: near spellings show at once, and the rest goes under them.
+        SearchItem[] slip = [Item("L0140", "similar"), Item("E0849", "similar")];
+        Assert.Equal(["E0849", "L0140"], SemanticSearch.First(slip, "cervicl").Select(i => i.Code));
+        Assert.Equal(["E0849", "L0140", "A0428", "E0135"], SemanticSearch.Together(slip, near, none, "cervicl").Select(i => i.Code));
+
+        // Several words may be like one of them alone, so what means the same as all of them comes first.
+        Assert.Empty(SemanticSearch.First(slip, "neck burn"));
+        Assert.Equal(["A0428", "E0135", "E0849", "L0140"], SemanticSearch.Together(slip, near, none, "neck burn").Select(i => i.Code));
+
+        // Without an answer from Foundry, all that words found is there.
+        Assert.Equal(["E0100", "E0135", "L0140"], SemanticSearch.Together(both, [], none, "cane").Select(i => i.Code));
+    }
+
     [Fact]
     [Trait("Req", "AI-02")]
     public async Task A_code_keeps_its_exact_match_first_and_sends_nothing()

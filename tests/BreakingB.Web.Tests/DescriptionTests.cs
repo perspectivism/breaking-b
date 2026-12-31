@@ -57,6 +57,116 @@ public sealed class DescriptionTests(DescriptionTests.App web) : IClassFixture<D
         await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync("G2212");
     }
 
+    // Codes that have the words show at once; close matches go under them when Foundry answers, and nothing moves (SRCH-02).
+    [Theory]
+    [InlineData(1280, true)]
+    [InlineData(320, false)]
+    [Trait("Req", "SRCH-02")]
+    [Trait("Req", "SRCH-03")]
+    [Trait("Req", "DSN-09")]
+    public async Task Close_matches_arrive_under_the_codes_that_have_the_words(int width, bool dark)
+    {
+        var page = await web.OpenAsync(width, identity: $"close-{Guid.NewGuid():N}");
+        await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
+        static object Item(string code, string matched, string words) => new { code, description = words, shortDescription = (string?)null, matched, descriptions = Array.Empty<object>(), matchedDescription = (string?)null, notPricedByMedicare = false };
+        object[] having = [Item("E0100", "words", "Synthetic cane, any material"), Item("E0105", "words", "Synthetic cane, quad or three-prong")];
+        object[] close = [Item("E0135", "meaning", "Synthetic walker, folding, that says what it is for in more words than one line holds on a phone"), Item("E0114", "similar", "Synthetic crutches")];
+        var rest = new TaskCompletionSource<bool>();
+        await page.RouteAsync("**/api/v1/codes/search", async route =>
+        {
+            var first = route.Request.PostData!.Contains("\"first\"", StringComparison.Ordinal);
+            if (!first && !await rest.Task)
+            {
+                await route.AbortAsync();
+                return;
+            }
+
+            await route.FulfillAsync(new()
+            {
+                ContentType = "application/json",
+                Body = JsonSerializer.Serialize(new { items = first ? having : [.. having, .. close], next = (string?)null, more = false, load = (string?)null, stillLoading = false, meaningLater = first }),
+            });
+        });
+        await page.GotoAsync("/");
+        var box = page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" });
+        var list = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" });
+        var options = list.GetByRole(AriaRole.Option);
+        var heading = list.Locator(".close");
+        await box.FillAsync("cane");
+        await Expect(options).ToHaveCountAsync(2);
+        await box.PressAsync("ArrowDown");
+        await box.PressAsync("ArrowDown");
+        await Expect(box).ToHaveAttributeAsync("aria-activedescendant", "code-option-1");
+        await page.WaitForTimeoutAsync(100);
+        var before = (await options.First.BoundingBoxAsync())!;
+
+        // The ring is beside what is still to come, and not in the box as well.
+        await Expect(heading).ToHaveTextAsync(new System.Text.RegularExpressions.Regex("Close matches\\s*Still searching…"));
+        await Expect(heading.Locator(".spinner")).ToBeVisibleAsync();
+        await Expect(page.Locator("app-code-search svg.turning")).ToHaveCountAsync(0);
+        await Expect(page.Locator("app-code-search > [role=status]")).ToHaveTextAsync("2 codes so far. Still searching for close matches.");
+        await page.LookAsync($"close-waiting-{width}");
+        Assert.Empty(await page.ViolationsAsync());
+
+        rest.SetResult(true);
+        await Expect(options).ToHaveCountAsync(4);
+        await Expect(heading).ToHaveTextAsync("Close matches");
+        await Expect(list.Locator(".code")).ToHaveTextAsync(["E0100", "E0105", "E0135", "E0114"]);
+        await Expect(options.Nth(1)).Not.ToContainTextAsync("Close match");
+        await Expect(options.Nth(2)).ToContainTextAsync("Close match");
+        await Expect(page.Locator("app-code-search > [role=status]")).ToHaveTextAsync("4 codes found.");
+        Assert.Equal(before.Y, (await options.First.BoundingBoxAsync())!.Y);
+        await page.LookAsync($"close-{width}");
+
+        // What the arrow keys had reached is still what Enter adds.
+        await Expect(box).ToHaveAttributeAsync("aria-activedescendant", "code-option-1");
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+        Assert.Empty(await page.ViolationsAsync());
+
+        // A list closed while it waits stays closed; one whose rest never comes keeps what it has.
+        rest = new();
+        await box.FillAsync("canes");
+        await Expect(options).ToHaveCountAsync(2);
+        await box.PressAsync("Escape");
+        await Expect(list).ToBeHiddenAsync();
+        rest.SetResult(true);
+        await Expect(page.Locator("app-code-search > [role=status]")).ToHaveTextAsync("4 codes found.");
+        await Expect(list).ToBeHiddenAsync();
+
+        rest = new();
+        await box.FillAsync("cane");
+        await Expect(options).ToHaveCountAsync(2);
+        await Expect(heading).ToBeVisibleAsync();
+        rest.SetResult(false);
+        await Expect(page.Locator("app-code-search > [role=status]")).ToHaveTextAsync("2 codes found.");
+        await Expect(heading).ToHaveCountAsync(0);
+
+        // A code chosen while it waits is added, and the late answer opens nothing.
+        rest = new();
+        await box.FillAsync("canes");
+        await options.First.ClickAsync();
+        await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync("E0100");
+        rest.SetResult(true);
+        await page.WaitForTimeoutAsync(500);
+        await Expect(list).ToBeHiddenAsync();
+        await Expect(box).ToHaveValueAsync("");
+    }
+
+    // A word that nothing has, as when it is misspelled: near spellings show at once, under the same heading.
+    [Fact]
+    [Trait("Req", "SRCH-02")]
+    public async Task A_misspelled_word_shows_near_spellings_as_close_matches()
+    {
+        var page = await web.OpenAsync(375, identity: $"slip-{Guid.NewGuid():N}");
+        await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+        await page.GotoAsync("/");
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Search for a code or a service" }).FillAsync("walkr");
+        var list = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" });
+        await Expect(list.Locator(".group")).ToHaveTextAsync(["Close matches"]);
+        await Expect(list.GetByRole(AriaRole.Option).First).ToContainTextAsync("walker", new() { IgnoreCase = true });
+        await page.LookAsync("close-slip");
+    }
+
     // The arrow keys keep the code Enter would add in view, in the list and in the window, both ways round.
     [Theory]
     [InlineData(1280, 800)]

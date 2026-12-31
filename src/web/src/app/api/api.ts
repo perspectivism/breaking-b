@@ -154,6 +154,20 @@ export class Api {
       .pipe(this.patience.patient());
   }
 
+  /**
+   * The search box's list as it fills (SRCH-02): first what matches by words; then, where that says meaningLater, all of
+   * it, those same codes first.
+   */
+  searchCodesInSteps(
+    q: string,
+    date: string,
+    step: 'first' | 'all',
+  ): Observable<Schemas['SearchResponse']> {
+    return this.http
+      .post<Schemas['SearchResponse']>('/api/v1/codes/search', { q, date, step })
+      .pipe(this.patience.patient());
+  }
+
   /** With byCode, the text is looked up as a code only, never by meaning (WS-05). */
   searchCodes(q: string, date: string, byCode = false): Observable<Schemas['SearchResponse']> {
     return this.http

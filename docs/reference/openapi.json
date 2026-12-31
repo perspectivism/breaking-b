@@ -15836,6 +15836,13 @@
               "boolean"
             ],
             "description": "Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code typed into a line or read from a file (WS-05). Code search only."
+          },
+          "step": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a list that shows as it fills: \u0022first\u0022 for the matches by words, at once, then, where the answer says meaningLater, \u0022all\u0022 for those same codes in the same order with the close matches after them. Omit it for the 20 best matches in one answer. Code search only."
           }
         }
       },
@@ -15935,6 +15942,10 @@
           "stillLoading": {
             "type": "boolean",
             "description": "True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14)."
+          },
+          "meaningLater": {
+            "type": "boolean",
+            "description": "True for step \u0022first\u0022 when matches by meaning are still to come: ask again with step \u0022all\u0022. False otherwise."
           }
         }
       },

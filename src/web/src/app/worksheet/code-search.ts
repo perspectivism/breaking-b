@@ -12,7 +12,16 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
+import {
+  type Observable,
+  Subject,
+  catchError,
+  concat,
+  debounceTime,
+  map,
+  of,
+  switchMap,
+} from 'rxjs';
 import { Api, type Schemas } from '../api/api';
 import { Patience } from '../api/patience';
 import { DescriptionPreference } from '../core/descriptions';
@@ -23,6 +32,10 @@ function noMatch(early: boolean): string {
   return early
     ? 'Not found yet: Medicare’s code lists are still loading. Try again in a few minutes, or enter the code in a line.'
     : 'No codes match. Check the spelling, or enter the code in a line.';
+}
+
+function codes(count: number): string {
+  return `${String(count)} ${count === 1 ? 'code' : 'codes'}`;
 }
 
 /** How long a search takes before the ring shows, and before words say that it goes on, in milliseconds. */
@@ -41,8 +54,26 @@ type Found =
       readonly more: boolean;
       /** Files that list codes are still loading, so one not found may only not be in yet (ENG-14). */
       readonly early: boolean;
+      /** Matches by meaning are still to come, after these. */
+      readonly coming: boolean;
     }
   | { readonly kind: 'failed' };
+
+function done(r: Schemas['SearchResponse']): Found {
+  return {
+    kind: 'done',
+    items: r.items,
+    load: r.load ?? [],
+    more: r.more,
+    early: r.stillLoading === true,
+    coming: r.meaningLater === true,
+  };
+}
+
+/** A code close in meaning or in spelling, which does not have the words typed. */
+function isClose(item: Schemas['SearchItem'] | undefined): boolean {
+  return item?.matched === 'meaning' || item?.matched === 'similar';
+}
 
 /**
  * Search by code or words as the user types (DSN-03, SRCH-02), as a combobox with a list of results: each
@@ -55,8 +86,8 @@ type Found =
   template: `
     <label for="code-search" class="visually-hidden">Search for a code or a service</label>
     <div class="combo">
-      <svg viewBox="0 0 24 24" aria-hidden="true" [class.turning]="wait() !== 'none'">
-        @if (wait() === 'none') {
+      <svg viewBox="0 0 24 24" aria-hidden="true" [class.turning]="turns()">
+        @if (!turns()) {
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-4-4" />
         } @else {
@@ -95,6 +126,16 @@ type Found =
             <!-- Each option says its group too, since a listbox's options are all that is read out. -->
             <li role="presentation" class="group">Medicare group: {{ group }}</li>
           }
+          @if (i === firstClose()) {
+            <li role="presentation" class="group close">
+              Close matches
+              @if (waitsBelow()) {
+                <span class="waiting long">
+                  <span class="spinner" aria-hidden="true"></span><span>Still searching…</span>
+                </span>
+              }
+            </li>
+          }
           <!-- Options take no focus: the box keeps it, and arrow keys and Enter choose (WAI-ARIA combobox pattern). -->
           <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
           <li
@@ -109,12 +150,23 @@ type Found =
             @if (item.medicareGroup; as group) {
               <span class="visually-hidden">Medicare group: {{ group }}</span>
             }
+            @if (i >= firstClose()) {
+              <span class="visually-hidden">Close match</span>
+            }
             @if (item.matchedDescription; as matched) {
               <span class="matched">matched: “{{ matched }}”</span>
             }
             @if (item.notPricedByMedicare) {
               <span class="not-priced">Not priced by Medicare</span>
             }
+          </li>
+        }
+        @if (waitsBelow() && firstClose() === items().length) {
+          <li role="presentation" class="group close">
+            Close matches
+            <span class="waiting long">
+              <span class="spinner" aria-hidden="true"></span><span>Still searching…</span>
+            </span>
           </li>
         }
         @if (more()) {
@@ -187,9 +239,18 @@ export class CodeSearch {
 
   protected readonly query = signal('');
   protected readonly found = signal<Found>({ kind: 'idle' });
-  private readonly searching = computed(() => this.found().kind === 'loading');
+  private readonly coming = computed(() => {
+    const found = this.found();
+    return found.kind === 'done' && found.coming;
+  });
+  private readonly searching = computed(() => this.found().kind === 'loading' || this.coming());
   /** What the wait shows: nothing for a quick answer, which would only flash; then the ring; then words too. */
   protected readonly wait = signal<'none' | 'slow' | 'long'>('none');
+  /** The ring is in the box while nothing is listed, then beside Close matches, which are what is still to come. */
+  protected readonly turns = computed(() => this.wait() !== 'none' && this.items().length === 0);
+  protected readonly waitsBelow = computed(
+    () => this.wait() !== 'none' && this.coming() && this.items().length > 0,
+  );
   protected readonly open = signal(false);
   private lookingUp = false;
   protected readonly active = signal(-1);
@@ -202,6 +263,12 @@ export class CodeSearch {
     const group = this.items()[index].medicareGroup ?? null;
     return index > 0 && group === this.items()[index - 1].medicareGroup ? null : group;
   }
+
+  /** Where the close matches start, which come last; the list's length when it has none. */
+  protected readonly firstClose = computed(() => {
+    const at = this.items().findIndex(isClose);
+    return at < 0 ? this.items().length : at;
+  });
 
   protected readonly more = computed(() => {
     const found = this.found();
@@ -219,7 +286,12 @@ export class CodeSearch {
   /** Find the code with AI, after the local matches, once a search has finished (AI-04). */
   protected readonly offersLookup = computed(() => {
     const kind = this.found().kind;
-    return this.webLookup() && this.query().trim() !== '' && (kind === 'done' || kind === 'failed');
+    return (
+      this.webLookup() &&
+      this.query().trim() !== '' &&
+      !this.coming() &&
+      (kind === 'done' || kind === 'failed')
+    );
   });
   protected readonly loadIndex = computed(() => this.items().length);
   protected readonly lookupIndex = computed(
@@ -241,7 +313,7 @@ export class CodeSearch {
     if (found.kind === 'failed') {
       return 'Search is unavailable. Enter the code in a line instead.';
     }
-    if (found.kind === 'loading') {
+    if (found.kind === 'loading' || (this.coming() && this.items().length === 0)) {
       return this.wait() !== 'long'
         ? null
         : this.patience.starting()
@@ -259,6 +331,11 @@ export class CodeSearch {
       case 'failed':
         return 'Search is unavailable. Enter the code in a line instead.';
       case 'done':
+        if (found.coming) {
+          return found.items.length === 0
+            ? 'Searching…'
+            : `${codes(found.items.length)} so far. Still searching for close matches.`;
+        }
         if (found.items.length === 0 && found.load.length > 0) {
           return `No codes are loaded for ${this.date()}. Load data for ${this.date()} is in the list.`;
         }
@@ -266,7 +343,7 @@ export class CodeSearch {
           ? noMatch(found.early)
           : found.more
             ? this.moreText()
-            : `${String(found.items.length)} ${found.items.length === 1 ? 'code' : 'codes'} found.`;
+            : `${codes(found.items.length)} found.`;
       default:
         return '';
     }
@@ -294,26 +371,50 @@ export class CodeSearch {
       .pipe(
         debounceTime(150),
         switchMap((q) =>
-          q.trim() === ''
-            ? of<Found>({ kind: 'idle' })
-            : this.api.searchCodes(q.trim(), this.date()).pipe(
-                map((r): Found => ({
-                  kind: 'done',
-                  items: r.items,
-                  load: r.load ?? [],
-                  more: r.more,
-                  early: r.stillLoading === true,
-                })),
-                catchError(() => of<Found>({ kind: 'failed' })),
-              ),
+          (q.trim() === '' ? of<Found>({ kind: 'idle' }) : this.search(q.trim())).pipe(
+            map((found) => ({ q, found })),
+          ),
         ),
         takeUntilDestroyed(),
       )
-      .subscribe((found) => {
+      .subscribe(({ q, found }) => {
+        // Typed on, or a code chosen, before the answer: it is to something no longer in the box.
+        if (q !== this.query()) {
+          return;
+        }
+        // The rest of a list that shows: what was reached or closed in it stays so.
+        const rest = this.coming() && this.items().length > 0;
         this.found.set(found);
-        this.active.set(-1);
-        this.open.set(this.focused() && found.kind === 'done' && this.count() > 0);
+        if (!rest) {
+          this.active.set(-1);
+          this.open.set(this.focused() && found.kind === 'done' && this.count() > 0);
+        }
       });
+  }
+
+  /** What matches by words at once, then all of it when matches by meaning are to come: words alone when those fail. */
+  private search(q: string): Observable<Found> {
+    const date = this.date();
+    return this.api.searchCodesInSteps(q, date, 'first').pipe(
+      switchMap((first) =>
+        first.meaningLater !== true
+          ? of(done(first))
+          : concat(
+              of(done(first)),
+              this.api.searchCodesInSteps(q, date, 'all').pipe(
+                map(done),
+                catchError(() =>
+                  of<Found>(
+                    first.items.length > 0
+                      ? done({ ...first, meaningLater: false })
+                      : { kind: 'failed' },
+                  ),
+                ),
+              ),
+            ),
+      ),
+      catchError(() => of<Found>({ kind: 'failed' })),
+    );
   }
 
   focus(): void {

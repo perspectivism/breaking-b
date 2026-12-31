@@ -90,6 +90,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0082: Explanations read web pages where the description is clipped](0082-explanations-read-the-web.md) | Accepted | AI-14, AI-04, AI-07, AI-01 |
 | [0083: Questions answered from amounts and rules, not from what happens to be near](0083-questions-answered-from-amounts-and-rules.md) | Accepted | AI-01, AI-04, AI-07, RES-03 |
 | [0084: The AI cost estimate uses Microsoft's prices for the models in use](0084-what-ai-costs.md) | Accepted | OBS-03, AI-10, AI-11 |
+| [0085: The search box lists matches by words at once, then close matches](0085-search-in-two-steps.md) | Accepted | SRCH-02, SRCH-03, SRCH-05, AI-02 |
 
 ## Related
 

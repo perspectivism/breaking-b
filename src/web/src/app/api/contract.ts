@@ -10232,6 +10232,8 @@ export interface components {
       date?: null | string;
       /** @description A code, part of one, words from its description, or all of it; at most 12,000 characters. */
       q?: string;
+      /** @description For a list that shows as it fills: "first" for the matches by words, at once, then, where the answer says meaningLater, "all" for those same codes in the same order with the close matches after them. Omit it for the 20 best matches in one answer. Code search only. */
+      step?: null | string;
     };
     SearchItem: {
       code: string;
@@ -10254,6 +10256,8 @@ export interface components {
       items: components['schemas']['SearchItem'][];
       /** @description For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. */
       load?: null | string[];
+      /** @description True for step "first" when matches by meaning are still to come: ask again with step "all". False otherwise. */
+      meaningLater?: boolean;
       /** @description Whether more matched than the items listed: another word narrows the search. */
       more: boolean;
       /** @description Always null in this version: more says whether anything was left out. */

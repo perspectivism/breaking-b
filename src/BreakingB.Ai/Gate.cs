@@ -547,6 +547,13 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         return !settings.Enabled ? Unavailable.Off : foundry.Problem() ?? (settings.LookupOn ? null : Unavailable.LookupOff);
     }
 
+    /// <summary>Why a text cannot be embedded now, as <see cref="EmbedAsync"/> would say before it sends anything.</summary>
+    public async Task<Unavailable?> EmbedAvailableAsync(bool levelOne, CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenConnectionAsync(cancellationToken);
+        return await RefusalAsync(connection, new Call(string.Empty, ModelRoles.Embeddings, EmbedRequest.PromptVersion, false, levelOne, Destinations.Foundry, null));
+    }
+
     /// <summary>Why the call may not be sent, checked before anything else.</summary>
     private async Task<Unavailable?> RefusalAsync(NpgsqlConnection connection, Call call)
     {

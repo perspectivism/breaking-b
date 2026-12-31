@@ -134,7 +134,8 @@ Response `200`:
   "next": null,
   "more": false,
   "load": null,
-  "stillLoading": false
+  "stillLoading": false,
+  "meaningLater": false
 }
 ```
 
@@ -182,7 +183,8 @@ Response `200`:
   "next": null,
   "more": false,
   "load": null,
-  "stillLoading": false
+  "stillLoading": false,
+  "meaningLater": false
 }
 ```
 
@@ -8633,6 +8635,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `q` | string |  | A code, part of one, words from its description, or all of it; at most 12,000 characters. |
 | `date` | string (date) |  | The date of service; today when omitted. |
 | `byCode` | boolean |  | Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code typed into a line or read from a file (WS-05). Code search only. |
+| `step` | string |  | For a list that shows as it fills: "first" for the matches by words, at once, then, where the answer says meaningLater, "all" for those same codes in the same order with the close matches after them. Omit it for the 20 best matches in one answer. Code search only. |
 
 ### SearchItem
 
@@ -8656,6 +8659,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `more` | boolean | yes | Whether more matched than the items listed: another word narrows the search. |
 | `load` | string (uuid)[] |  | For code search, when no code set is loaded for the date and this caller may load one that covers it: the releases to send to POST /api/v1/catalog/loads (ING-23, SRCH-02). Null otherwise. |
 | `stillLoading` | boolean |  | True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14). |
+| `meaningLater` | boolean |  | True for step "first" when matches by meaning are still to come: ask again with step "all". False otherwise. |
 
 ### SettingsBody
 

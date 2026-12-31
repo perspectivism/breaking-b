@@ -229,6 +229,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     [InlineData("/api/v1/explanations", "{\"lines\":[{\"modifiers\":[null]}]}", "lines[0].modifiers[0]")]
     [InlineData("/api/v1/questions", "{\"question\":\"Why?\",\"request\":{\"lines\":[null]}}", "request.lines[0]")]
     [InlineData("/api/v1/codes/search", "{\"q\":null}", "q")]
+    [InlineData("/api/v1/codes/search", "{\"q\":\"cane\",\"step\":\"later\"}", "step")]
     [InlineData("/api/v1/codes/search", "{\"q\":\"\\u0000\"}", "q")]
     [InlineData("/api/v1/modifiers/search", "{\"q\":\"a\\u0000\"}", "q")]
     [InlineData("/api/v1/codes/explain", "{\"code\":null}", "code")]

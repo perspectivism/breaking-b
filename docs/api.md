@@ -213,7 +213,8 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | A line's Medicare rate, before pricing | `POST /api/v1/price?preview=true`, `amounts.feeSchedule` | `price` |
 | **Denied** on a line | The same, `amounts.allowed` of 0 with its reason in `facts.defaults` | `price`, the same fields |
 | **Price claim**, **Reprice claim** | `POST /api/v1/price` | `price` |
-| Search for a code or a service | `POST /api/v1/codes/search` | `search_codes` |
+| Search for a code or a service | `POST /api/v1/codes/search`; `step` and `meaningLater` for a list that shows as it fills | `search_codes` |
+| **Close matches** | The same, `items[].matched` of `meaning` or `similar` | `search_codes`, the same field |
 | Modifiers | `POST /api/v1/modifiers/search` | `search_modifiers` |
 | Why am I being asked this? | `POST /api/v1/required-inputs`, `reason`, `rule`, `indicator` | `get_required_inputs`, `reason`, `rule`, `indicator` |
 | Available pricing dates | `availablePricingDates` | `availablePricingDates` |

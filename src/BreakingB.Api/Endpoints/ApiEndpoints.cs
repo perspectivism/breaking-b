@@ -212,8 +212,17 @@ public static class ApiEndpoints
         SearchBody body, BreakingB.Ai.SemanticSearch search, PricingService pricing, Snapshots snapshots, InstanceGates gates, TimeProvider clock, HttpContext context)
     {
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        if (body.Step is not (null or SearchSteps.First or SearchSteps.All))
+        {
+            return (ProblemHttpResult)Problems.Invalid([new FieldError("step", "Enter first or all, or leave it out.")]);
+        }
+
         var levelOne = await gates.ServesLevelOneAsync(Caller.From(context.User), context.RequestAborted);
-        var found = await SearchAsync(body, clock, async (q, date) => pricing.MarkNotPriced(await search.CodesAsync(q, date, levelOne, context.RequestAborted, body.ByCode == true), date));
+        var found = await SearchAsync(body, clock, async (q, date) => pricing.MarkNotPriced(
+            body.Step is { } step && body.ByCode != true
+                ? await search.StepAsync(q, date, levelOne, step == SearchSteps.All, context.RequestAborted)
+                : await search.CodesAsync(q, date, levelOne, context.RequestAborted, body.ByCode == true),
+            date));
         if (found.Result is not Ok<SearchResponse> { Value: { } response } || snapshots.Catalog is not { } catalog)
         {
             return found;

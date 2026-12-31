@@ -15,6 +15,16 @@ public sealed record SearchBody
 
     [Description("Look the text up as a code only, never by meaning, so it is never sent to an AI model: for a code typed into a line or read from a file (WS-05). Code search only.")]
     public bool? ByCode { get; init; }
+
+    [Description("For a list that shows as it fills: \"first\" for the matches by words, at once, then, where the answer says meaningLater, \"all\" for those same codes in the same order with the close matches after them. Omit it for the 20 best matches in one answer. Code search only.")]
+    public string? Step { get; init; }
+}
+
+/// <summary>The steps of <see cref="SearchBody.Step"/>.</summary>
+public static class SearchSteps
+{
+    public const string First = "first";
+    public const string All = "all";
 }
 
 public sealed record SearchResponse(
@@ -29,6 +39,9 @@ public sealed record SearchResponse(
 
     [Description("True while files that list codes are still loading, so a code missing from the items may only not be loaded yet (ENG-14).")]
     public bool StillLoading { get; init; }
+
+    [Description("True for step \"first\" when matches by meaning are still to come: ask again with step \"all\". False otherwise.")]
+    public bool MeaningLater { get; init; }
 }
 
 public sealed record SearchItem(
@@ -220,6 +233,19 @@ public sealed partial class SearchService(NpgsqlDataSource database)
                 .OrderBy(r => Array.IndexOf(tiers, r.Matched)).ThenByDescending(r => r.Score).ThenBy(r => r.Item.MedicareGroup, StringComparer.Ordinal)
                 .ThenBy(r => r.Item.Code, StringComparer.Ordinal)
                 .Select(r => r.Item).DistinctBy(i => i.Code));
+    }
+
+    /// <summary>
+    /// Those of the codes whose descriptions have the words of the search. Asked of a few codes found by meaning, when more
+    /// had the words than were read: one that has them is not only a close match.
+    /// </summary>
+    public static async Task<IReadOnlySet<string>> HavingWordsAsync(NpgsqlConnection connection, string q, DateOnly date, IReadOnlyCollection<SearchItem> items)
+    {
+        var parameters = new DynamicParameters(Parameters(XRay().Replace(q.Trim(), "x-ray"), date));
+        parameters.Add("codes", items.Select(i => i.Code).ToArray());
+        parameters.Add("texts", items.Select(i => string.Join(' ', i.Descriptions.Select(d => d.Text))).ToArray());
+        return (await connection.QueryAsync<string>(
+            $"SELECT t.code FROM unnest(@codes, @texts) t(code, body) WHERE to_tsvector('english', t.body) @@ {Asked}", parameters)).ToHashSet(StringComparer.Ordinal);
     }
 
     private static bool IsLevelOne(SearchItem item) => char.IsAsciiDigit(item.Code[0]);
@@ -529,7 +555,7 @@ public sealed partial class SearchService(NpgsqlDataSource database)
     /// hash and its distance; the closest first.
     /// </summary>
     public static async Task<IReadOnlyList<(SearchItem Item, double Distance)>> LevelOneNearAsync(
-        NpgsqlConnection connection, DateOnly date, IReadOnlyList<(string Code, string Hash, double Distance)> near)
+        NpgsqlConnection connection, DateOnly date, IReadOnlyList<(string Code, string Hash, double Distance)> near, int most)
     {
         var rows = await connection.QueryAsync<LevelOne>(
             LevelOneNearSql,
@@ -540,7 +566,7 @@ public sealed partial class SearchService(NpgsqlDataSource database)
                 codes = near.Select(n => n.Code).ToArray(),
                 hashes = near.Select(n => n.Hash).ToArray(),
                 distances = near.Select(n => n.Distance).ToArray(),
-                most = Most,
+                most,
             });
         return [.. rows.Select(r => (Item(r), r.Score))];
     }
