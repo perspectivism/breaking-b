@@ -54,7 +54,6 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         ["job-summary.png"] = t => t.JobSummaryAsync(),
         ["results.png"] = t => t.ResultsAsync(1280),
         ["results-phone.png"] = t => t.ResultsAsync(375),
-        ["results-phone-top.png"] = t => t.ResultsAsync(375, toAttention: true),
         ["search.png"] = t => t.SearchAsync(),
         ["setup-licenses.png"] = t => t.SetupLicensesAsync(),
         ["web-lookup-finding.png"] = t => t.WebLookupAsync(),
@@ -96,30 +95,28 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
 
     /// <summary>
     /// The primary image (RESP-05): the cane with NU in state XX with an $80.00 charge, priced, with the amounts, the
-    /// breakdown and the math open on its first two parts, or only as far as the Attention note, so that the phone and
-    /// desktop images stand side by side at one height. A margin keeps the content off the edges, except below the last step,
-    /// where it would cut into the next one.
+    /// breakdown and the math open on its first two parts. A margin keeps the content off the edges, except below the last
+    /// step, where it would cut into the next one.
     /// </summary>
-    private async Task<byte[]> ResultsAsync(int width, bool toAttention = false)
+    private async Task<byte[]> ResultsAsync(int width)
     {
         var page = await PricedAsync(width, "80.00");
         await page.GetByRole(AriaRole.Button, new() { Name = "Show the math" }).ClickAsync();
         await Expect(page.Locator("app-math .equations").First).ToBeVisibleAsync();
         var area = await page.EvaluateAsync<double[]>(
             """
-            toAttention => {
+            () => {
               const top = document.querySelector('app-results').getBoundingClientRect();
-              const last = toAttention ? document.querySelector('app-results .attention') : document.querySelectorAll('app-math .part')[1];
+              const last = document.querySelectorAll('app-math .part')[1];
               return [top.left + scrollX, top.top + scrollY, top.width, last.getBoundingClientRect().bottom - top.top];
             }
-            """,
-            toAttention);
+            """);
         // The page's content security policy refuses a stylesheet added here, so what floats over the result is hidden one by one.
         await page.EvaluateAsync("() => document.querySelectorAll('app-to-top, app-price-panel').forEach(e => { e.style.visibility = 'hidden'; e.style.setProperty('opacity', '0'); })");
         return await page.ScreenshotAsync(new()
         {
             FullPage = true,
-            Clip = new() { X = (float)area[0] - 16, Y = (float)area[1] - 16, Width = (float)area[2] + 32, Height = (float)area[3] + (toAttention ? 32 : 16) },
+            Clip = new() { X = (float)area[0] - 16, Y = (float)area[1] - 16, Width = (float)area[2] + 32, Height = (float)area[3] + 16 },
             Animations = ScreenshotAnimations.Disabled,
         });
     }

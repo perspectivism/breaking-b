@@ -120,7 +120,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   );
   const wrong = faults(manifest, files, docs);
   for (const text of wrong) console.error(`docs/screenshots/manifest.yaml: ${text}`);
-  // Both images of a pair end at the same line of the page (RESP-05).
+  // Images side by side show at one height (RESP-05).
   for (const [doc, text] of Object.entries(docs)) {
     const sizeOf = (src) => size(readFileSync(root + posix.join(posix.dirname(doc), src)));
     for (const fault of uneven(text, sizeOf)) {

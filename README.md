@@ -23,16 +23,16 @@ Price one service, a visit or a whole claim file. See which lines Medicare's cod
 
 <table>
   <tr>
-    <th>Desktop</th>
-    <th>Mobile</th>
+    <th>Price a claim</th>
+    <th>Check what Medicare paid</th>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with the estimated total and who pays it, a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay." width="560"></td>
-    <td><img src="docs/screenshots/results-phone-top.png" alt="The top of the same estimate at phone width in one column, with the estimated total, the deductible note, the allowed amount, who pays in each deductible case and the Attention note." width="175"></td>
+    <td><img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with the estimated total and who pays it, a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay." width="405"></td>
+    <td><img src="docs/screenshots/job-reconciliation.png" alt="A complete 837P job's payment reconciliation: a bar and five boxes with the share of lines that match, the amounts paid less and more than estimated, a denied line and a line not compared; two codes to check, each with its amounts; the lines, most money to check first, each with its estimated payment, what Medicare paid, the difference, the result with its reason in words, and the adjustments as reported; the downloads; and the 835 file and the comparison with an earlier day, folded." width="385"></td>
   </tr>
 </table>
 
-_One service priced: what Medicare allows, what Medicare and the patient each pay, what to check before billing, and the math behind each number. Screenshots use synthetic test data, not CMS amounts._
+_Left: one service priced, with what Medicare allows, what Medicare and the patient each pay, what to check before billing, and the math behind each number. Right: what Medicare paid on a claim file compared with the estimates, most money to check first. Select a picture to enlarge it. Screenshots use synthetic test data, not CMS amounts._
 
 Breaking B is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by the Centers for Medicare & Medicaid Services (CMS).
 
