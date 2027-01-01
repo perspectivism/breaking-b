@@ -230,7 +230,7 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
     [InlineData("end date")]
     public async Task New_license_text_or_a_passed_end_date_withdraws_the_permission(string cause)
     {
-        await AcceptDownloadAsync(endsOn: cause == "end date" ? new DateOnly(2026, 12, 31) : null);
+        await AcceptDownloadAsync(endsOn: cause == "end date" ? DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1) : null);
         await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
         if (cause == "text")
         {

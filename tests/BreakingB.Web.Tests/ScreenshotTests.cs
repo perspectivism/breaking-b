@@ -665,9 +665,21 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
             builder.UseSetting("Foundry:Endpoint", RecordedFoundry.Endpoint.ToString());
             builder.ConfigureTestServices(services =>
             {
+                services.AddSingleton<TimeProvider>(new In2026());
                 services.AddSingleton(Foundry.Connect());
                 services.AddSingleton(_ => new BreakingB.Ai.PageFetcher(new HttpClient(Web), new Pinned()));
             });
+        }
+
+        /// <summary>
+        /// The server's clock, running from a day of 2026: which prices count as this year's depends on it, and the synthetic
+        /// ones are of 2026.
+        /// </summary>
+        private sealed class In2026 : TimeProvider
+        {
+            private readonly TimeSpan _back = DateTimeOffset.UtcNow - new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+
+            public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow - _back;
         }
 
         /// <summary>The time a page is fetched, pinned like the browser's clock, so the screenshot shows the same retrieval date.</summary>
