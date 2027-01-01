@@ -8,6 +8,11 @@ li {
   max-width: var(--width-text);
 }
 
+// Each link is alone on its line: a little more than the 24 px between targets (WCAG 2.5.8).
+.links li + li {
+  margin-block-start: var(--space-1);
+}
+
 h2 {
   margin-block: var(--space-5) var(--space-2);
   font-size: var(--font-size-large);

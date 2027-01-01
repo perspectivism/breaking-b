@@ -204,7 +204,7 @@ function labelOf(setting: Setting): string {
     <section class="terms" [attr.aria-labelledby]="prefix() + '-terms'">
       <h3 [id]="prefix() + '-terms'">Web lookup terms: {{ terms().backend }}</h3>
       <p>{{ terms().text }}</p>
-      <ul>
+      <ul class="links">
         @for (link of terms().links; track link) {
           <li>
             <a [href]="link" target="_blank" rel="noopener noreferrer">{{ link }}</a>
