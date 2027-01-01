@@ -15,7 +15,7 @@
 [![CodeQL](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml)
 <!-- prettier-ignore-end -->
 
-**Breaking B estimates what Medicare Part B pays for a service or a whole claim, and what the patient owes, and shows the math.** Type a code or a description, a date of service and a ZIP code. It finds every Medicare price list that applies, applies Medicare's payment rules, and gives each number with the file and row it came from at the Centers for Medicare & Medicaid Services (CMS). It is free and open source, and runs on your own computer or in your own Azure subscription.
+**Breaking B breaks down what Medicare Part B pays, step by step: an estimate for one service or a whole claim, what the patient owes, and the math and official source behind every number.** Type a code or a description, a date of service and a ZIP code. It finds every Medicare price list that applies, applies Medicare's payment rules, and gives each number with the file and row it came from at the Centers for Medicare & Medicaid Services (CMS). It is free and open source, and runs on your own computer or in your own Azure subscription.
 
 Price one service, a visit or a whole claim file. See which lines Medicare's coding edits would deny before you bill. When Medicare's payment arrives, compare it with the estimates to list the lines paid less or more than estimated, or denied. Programs and artificial intelligence (AI) assistants get the same estimates. Optional AI answers questions about an estimate and cites the calculation and CMS documents; it never calculates a price.
 
