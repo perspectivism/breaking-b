@@ -21,16 +21,71 @@
   },
   "links": [
     {
-      "type": "dashboards",
-      "title": "Breaking B",
-      "tags": ["breakingb"],
-      "asDropdown": true,
+      "type": "link",
+      "title": "Application",
+      "tooltip": "Open the Application dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-application",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Kubernetes",
+      "tooltip": "Open the Kubernetes dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-kubernetes",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "✓ Data integrity",
+      "tooltip": "This dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-data-integrity",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "AI",
+      "tooltip": "Open the AI dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-ai",
+      "tags": [],
+      "asDropdown": false,
       "keepTime": true,
       "includeVars": false,
       "targetBlank": false
     }
   ],
   "panels": [
+    {
+      "id": 100,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "# Data integrity\n\nHow current each dataset is, its checks and holds, and the data each pod prices with."
+      }
+    },
     {
       "id": 1,
       "type": "row",
@@ -40,7 +95,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 3
       },
       "panels": []
     },
@@ -57,7 +112,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 1
+        "y": 4
       },
       "fieldConfig": {
         "defaults": {
@@ -75,7 +130,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (dataset) (breakingb_dataset_age_seconds)",
+          "expr": "max by (dataset) (last_over_time(breakingb_dataset_age_seconds[$__range]) and max_over_time(timestamp(breakingb_dataset_age_seconds)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -106,7 +161,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 1
+        "y": 4
       },
       "fieldConfig": {
         "defaults": {
@@ -124,7 +179,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (dataset) (breakingb_ingest_failed_runs) > 0",
+          "expr": "max by (dataset) (last_over_time(breakingb_ingest_failed_runs[$__range]) and max_over_time(timestamp(breakingb_ingest_failed_runs)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300) > 0",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -155,7 +210,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 9
+        "y": 12
       },
       "fieldConfig": {
         "defaults": {
@@ -173,7 +228,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (dataset, state) (breakingb_release_state)",
+          "expr": "max by (dataset, state) (last_over_time(breakingb_release_state[$__range]) and max_over_time(timestamp(breakingb_release_state)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -204,7 +259,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 9
+        "y": 12
       },
       "fieldConfig": {
         "defaults": {
@@ -222,7 +277,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (dataset, reason, stage) (breakingb_release_held)",
+          "expr": "max by (dataset, reason, stage) (last_over_time(breakingb_release_held[$__range]) and max_over_time(timestamp(breakingb_release_held)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -249,7 +304,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 17
+        "y": 20
       },
       "panels": []
     },
@@ -265,7 +320,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 21
       },
       "fieldConfig": {
         "defaults": {
@@ -313,7 +368,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 21
       },
       "fieldConfig": {
         "defaults": {
@@ -358,7 +413,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 26
+        "y": 29
       },
       "panels": []
     },
@@ -374,7 +429,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 27
+        "y": 30
       },
       "fieldConfig": {
         "defaults": {
@@ -416,7 +471,7 @@
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 27
+        "y": 30
       },
       "fieldConfig": {
         "defaults": {
@@ -434,7 +489,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (service_instance_id) (breakingb_snapshot_bundle)",
+          "expr": "max by (service_instance_id) (last_over_time(breakingb_snapshot_bundle[$__range]) and max_over_time(timestamp(breakingb_snapshot_bundle)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -465,7 +520,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 27
+        "y": 30
       },
       "fieldConfig": {
         "defaults": {
@@ -483,7 +538,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (table) (breakingb_ref_rows)",
+          "expr": "max by (table) (last_over_time(breakingb_ref_rows[$__range]) and max_over_time(timestamp(breakingb_ref_rows)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,

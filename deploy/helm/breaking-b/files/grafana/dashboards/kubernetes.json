@@ -39,16 +39,71 @@
   },
   "links": [
     {
-      "type": "dashboards",
-      "title": "Breaking B",
-      "tags": ["breakingb"],
-      "asDropdown": true,
+      "type": "link",
+      "title": "Application",
+      "tooltip": "Open the Application dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-application",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "✓ Kubernetes",
+      "tooltip": "This dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-kubernetes",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Data integrity",
+      "tooltip": "Open the Data integrity dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-data-integrity",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "AI",
+      "tooltip": "Open the AI dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-ai",
+      "tags": [],
+      "asDropdown": false,
       "keepTime": true,
       "includeVars": false,
       "targetBlank": false
     }
   ],
   "panels": [
+    {
+      "id": 100,
+      "type": "text",
+      "title": "",
+      "transparent": true,
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "# Kubernetes\n\nPods, restarts, processor and memory, rollouts and job runs."
+      }
+    },
     {
       "id": 1,
       "type": "row",
@@ -58,7 +113,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 3
       },
       "panels": []
     },
@@ -74,7 +129,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 1
+        "y": 4
       },
       "fieldConfig": {
         "defaults": {
@@ -117,7 +172,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 1
+        "y": 4
       },
       "fieldConfig": {
         "defaults": {
@@ -151,7 +206,7 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Restarts per pod (15 minutes)",
+      "title": "Restarts per pod (per hour)",
       "description": "The Crash loop alert fires above 3 restarts in 15 minutes.",
       "datasource": {
         "type": "prometheus",
@@ -161,7 +216,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 9
+        "y": 12
       },
       "fieldConfig": {
         "defaults": {
@@ -187,10 +242,11 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"$namespace\"}[15m]))",
+          "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"$namespace\"}[1h]))",
           "legendFormat": "{{pod}}"
         }
-      ]
+      ],
+      "maxDataPoints": 1500
     },
     {
       "id": 5,
@@ -201,7 +257,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 17
+        "y": 20
       },
       "panels": []
     },
@@ -218,7 +274,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 21
       },
       "fieldConfig": {
         "defaults": {
@@ -244,8 +300,9 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", container!=\"\"}[5m]))",
-          "legendFormat": "{{pod}}"
+          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", container!=\"\"}[$__rate_interval]))",
+          "legendFormat": "{{pod}}",
+          "interval": "1m"
         }
       ]
     },
@@ -261,7 +318,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 21
       },
       "fieldConfig": {
         "defaults": {
@@ -301,7 +358,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 26
+        "y": 29
       },
       "panels": []
     },
@@ -317,7 +374,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 27
+        "y": 30
       },
       "fieldConfig": {
         "defaults": {
@@ -370,7 +427,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 27
+        "y": 30
       },
       "fieldConfig": {
         "defaults": {
@@ -419,7 +476,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 35
+        "y": 38
       },
       "panels": []
     },
@@ -436,7 +493,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 39
       },
       "fieldConfig": {
         "defaults": {

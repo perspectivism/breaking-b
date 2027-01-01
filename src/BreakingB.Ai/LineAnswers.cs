@@ -181,7 +181,7 @@ internal static partial class LineAnswers
 
         return ": " + string.Join("; ", each[0].Select((step, n) =>
         {
-            var inputs = step.Inputs.Select((input, i) => each.TrueForAll(e => e[n].Inputs.Count > i && e[n].Inputs[i].Value == input.Value) ? $"{Small(input.Name)} {Shown(input)}" : Small(input.Name)).ToList();
+            var inputs = step.Inputs.Select((input, i) => each.TrueForAll(e => e[n].Inputs.Count > i && e[n].Inputs[i].Value == input.Value) ? $"{Small(input.Name)} {(n > 0 && input.Value == each[0][n - 1].Result.Value ? Shown(input) : Whole(input))}" : Small(input.Name)).ToList();
             var result = each.TrueForAll(e => e[n].Result.Value == step.Result.Value) ? $" = {Shown(step.Result)}" : "";
             return step.Operation switch
             {
@@ -202,6 +202,13 @@ internal static partial class LineAnswers
         "percent" => Percent(Number(value.Value)),
         _ => value.Value,
     };
+
+    // A drug's price has a tenth of a cent, and the multiplication comes out only with it. An amount with more places was
+    // worked out, not published, and is shown in cents.
+    private static string Whole(ValueBody value) =>
+        value.Format == "dollars" && Number(value.Value) is var amount && amount != decimal.Round(amount, 2) && amount == decimal.Round(amount, 4)
+            ? $"${amount.ToString("#,0.00##", CultureInfo.InvariantCulture)}"
+            : Shown(value);
 
     public static AnswerResponse NeededModifiers(PriceResponse result, RequiredInputsResponse inputs, IReadOnlyList<string> asked)
     {

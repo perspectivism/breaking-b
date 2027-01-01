@@ -61,6 +61,8 @@ Foundry calls also follow the OpenTelemetry generative AI conventions (`gen_ai_c
 | Data integrity | Each dataset's version, age and state; runs; validation failures; record counts; the bundle each pod serves |
 | AI | Requests, latency, tokens, searches against limits, estimated cost by model with the date of each price, proposals, evaluation results |
 
+Each dashboard opens with its name and links all four, with **✓** on the one shown. A time range may end later than the newest measurement, as "this week" does: tables and totals then show the last value measured in the range, and leave out pods that stopped and holds that ended before it. Rates are averaged over at least four minutes, and over more when the range is long, so no measurement falls between two points of a graph.
+
 ## Alerts
 
 Each links a runbook in `docs/runbooks/`.

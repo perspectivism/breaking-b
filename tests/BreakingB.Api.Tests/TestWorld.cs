@@ -503,16 +503,16 @@ public static class TestWorld
 
     /// <summary>
     /// <see cref="Snapshot"/> with every fee schedule that lists Level I codes loaded, none of them listing any, except
-    /// the drug file, which also lists <paramref name="code"/> at $5.00 a unit (synthetic).
+    /// the drug file, which also lists <paramref name="code"/> at <paramref name="limit"/> a unit (synthetic).
     /// </summary>
-    public static Snapshot WithDrugCode(string code) => Snapshot with
+    public static Snapshot WithDrugCode(string code, decimal limit = 5) => Snapshot with
     {
         Physician = Dataset("physician-fee-schedule", new PhysicianRelease([], [], []), Always),
         Lab = Dataset("clinical-lab", new LabRelease(FrozenDictionary<(string, string), LabRate>.Empty), Always),
         BaseUnits = Dataset("anesthesia-base-units", new BaseUnits([]), Always),
         Drugs = Dataset(
             "part-b-drugs",
-            new DrugRelease(new Dictionary<string, DrugLimit> { [Drug] = new(null, 10, 0.2m, Row("rate_drug", 1)), [code] = new(null, 5, 0.2m, Row("rate_drug", 2)) }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty),
+            new DrugRelease(new Dictionary<string, DrugLimit> { [Drug] = new(null, 10, 0.2m, Row("rate_drug", 1)), [code] = new(null, limit, 0.2m, Row("rate_drug", 2)) }.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty),
             Span("2026-01-01", "2026-10-01")),
     };
 

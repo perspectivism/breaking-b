@@ -6,7 +6,9 @@ import {
   counterProblems,
   GRAFANA,
   ini,
+  instantProblems,
   instruments,
+  menuProblems,
   metricsIn,
   promName,
   table,
@@ -126,4 +128,30 @@ test("[OBS-03] counters are read by increase in long-running processes and by ma
     "max_over_time(breakingb_ingest_runs_total) must leave out breakingb-api|breakingb-jobs",
   ]);
   assert.deepEqual(counterProblems("sum(rate(kube_pod_container_status_restarts_total[5m]))"), []);
+});
+
+test("[OBS-03] a dashboard links every dashboard, marks itself and opens with its name", () => {
+  const link = (title, uid) => ({ title, url: `/d/${uid}` });
+  const dashboard = {
+    uid: "b",
+    title: "Breaking B: Jobs",
+    links: [link("AI", "a"), link("✓ Jobs", "b")],
+    panels: [{ options: { content: "# Jobs\n\nWhat runs." } }],
+  };
+  assert.deepEqual(menuProblems(dashboard, ["a", "b"]), []);
+  assert.deepEqual(menuProblems(dashboard, ["a", "b", "c"]), ["no link to c"]);
+  assert.equal(
+    menuProblems({ ...dashboard, links: [link("✓ AI", "a"), link("Jobs", "b")] }, ["a", "b"])
+      .length,
+    2,
+  );
+  assert.equal(menuProblems({ ...dashboard, panels: [] }, ["a", "b"]).length, 1);
+});
+
+test("[OBS-03] a gauge read once is read over the range, which may end later than its last sample", () => {
+  const read = (expr, instant = true) => instantProblems({ expr, instant }).length;
+  assert.equal(read("max(breakingb_ref_rows)"), 1);
+  assert.equal(read("max(breakingb_ref_rows)", false), 0);
+  assert.equal(read("max(last_over_time(breakingb_ref_rows[$__range]))"), 0);
+  assert.equal(read("sum(increase(breakingb_price_total[$__range]))"), 0);
 });

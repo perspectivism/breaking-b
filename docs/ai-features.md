@@ -102,9 +102,9 @@ While AI features are on, **Ask about this price** follows every result, includi
 - asked for the price of a code or a line that is not on the claim, it says so, and gives no amount;
 - where Medicare denies a line whose amount is given, what denies it, such as the unit limit it is over;
 - a question about the amounts of every line gets Breaking B's own sentence for each line and for the claim, with how each amount is calculated when it asks how; any other gets at most four sentences;
-- a question about a change, such as "without the modifier on line 7", gets what each line and the claim come to with it, and "without line 2" the claim priced without that line;
+- a question about a change, such as "without the modifier on line 7", gets what each line and the claim come to with it, always from Breaking B, and "without line 2" the claim priced without that line;
 - a rule read from one Medicare contractor's page says that other contractors can have their own;
-- a question about what Medicare covers, allows or requires, such as how often, is answered only from a source that states that rule ([decision 0083](adr/0083-questions-answered-from-amounts-and-rules.md)).
+- a question about what Medicare covers, allows or requires, such as how often, is answered only from a source that states that rule and that the answer cites; otherwise, with web lookup on, CMS and Medicare contractor websites are searched ([decision 0083](adr/0083-questions-answered-from-amounts-and-rules.md)).
 
 **What changed since last year?** uses no AI: Breaking B prices the claim a year earlier and gives the difference for the claim and each line, and which of Medicare's rates changed. A 2026 physician line is compared with its one 2025 rate for each answer to whether the clinician is a qualifying Alternative Payment Model participant.
 

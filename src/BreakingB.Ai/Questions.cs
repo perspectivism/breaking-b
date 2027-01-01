@@ -144,7 +144,7 @@ public sealed partial class Questions(
     Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, WebAnswers web, CodeFinder finder, NpgsqlDataSource database, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-12";
+    public const string PromptVersion = "question-13";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
@@ -212,7 +212,7 @@ public sealed partial class Questions(
         result. Do so whenever asksForChange is true. Otherwise set priceAgain to null.
         """;
 
-    private const string AgainInstructions = "The claim was priced again with the changes in priceAgain: its steps have IDs starting with W, and records say what each line comes to in both and the difference. Say what differs, line by line, with both amounts and why. Say “with the change”, never “priced again”.";
+    private const string AgainInstructions = "The claim was priced again with the changes in priceAgain: its steps have IDs starting with W, and records say what each line comes to in both and the difference. Breaking B writes what each line comes to, as entered and with the change, above your answer. Say only why they differ, in at most two short sentences without a dollar amount, and leave answer empty when nothing is left to say. Say “with the change”, never “priced again”.";
     private const string ChangeInstructions = "The question is about this claim with a change, and nothing you are given says what the claim comes to with it: the amounts are for the claim as entered. Set priceAgain to the line and the change, with an empty modifiers list to take every modifier off, and leave answer empty. Only when the question names no change of units, modifiers, setting, rental month or date of service, set priceAgain to null and answer it.";
     private const string CodesInstructions = "Breaking B's code search ran for the code the question asks for: what it found has IDs starting with C, and the person sees the list. Name the codes that answer the question, with what each is for, citing their IDs, and answer the rest of the question.";
     private const string WebInstructions = "The question was searched on the web: passages of the pages found have IDs starting with N. Answer from them, but never give a price from them for a code of the claim that has amounts in the result. Give a limit with its number, its period and what it counts, in the page's own terms, such as “2 sessions for each spinal region in any 12 months in a row”. What a society, a study or another insurer recommends is not Medicare's rule.";
@@ -529,10 +529,13 @@ public sealed partial class Questions(
 
         // Where Breaking B priced what is asked, its amounts are the answer whatever the model made of the question, and no
         // web page's take their place. A reply that cannot be read says nothing of the question, so its words do.
-        var asksPrice = reply?.AsksForPrice == true || ((whatIf is not null || reply is null) && AsksPrice().IsMatch(question));
+        // What a change comes to is among it, unless a rule alone is asked for: given both, a model said the amount as entered
+        // was the new one.
+        var changed = whatIf?.Result is not null;
+        var asksPrice = (changed && (reply?.AsksForRule != true || Data.GivesAmounts(kept))) || reply?.AsksForPrice == true || ((whatIf is not null || reply is null) && AsksPrice().IsMatch(question));
         var elsewhere = request is null ? null : NotOnClaim(request, question);
         var prices = request is null || !asksPrice || (elsewhere is not null && named.Count == 0) ? []
-            : whatIf?.Result is not null ? data.Differences(AsksClaim().IsMatch(question), AsksClaim().IsMatch(question) || EveryLine().IsMatch(question))
+            : changed ? data.Differences(AsksClaim().IsMatch(question), AsksClaim().IsMatch(question) || EveryLine().IsMatch(question))
             : data.Prices(named, PayeeIn(question));
         if (data.NotPricedAgain is { } notPriced && (prices.Count > 0 || !asksRule))
         {
@@ -590,12 +593,12 @@ public sealed partial class Questions(
                 : [.. prices, new AnswerSentence(unread ? $"Pages were found for the rest of the question, but they could not be read: {webProblem!.Message}" : "I couldn't find a CMS source for the rest of the question.", "notice", [])];
             supported = true;
         }
-        else if (supported && prices.Count > 0 && !ReferenceEquals(kept, prices) && (data.NoPriceAgain || !Data.GivesAmounts(kept)))
+        else if (supported && prices.Count > 0 && !ReferenceEquals(kept, prices) && (changed || data.NoPriceAgain || !Data.GivesAmounts(kept)))
         {
             // The rest of the question was answered, and the price asked for with it was left out. Of a changed claim, what
-            // the model says from the same records says it again, and its amounts can only be those as entered.
+            // the model says from the same records says it again, and an amount it gives may be the one as entered.
             var said = prices.SelectMany(p => p.Citations).ToHashSet(StringComparer.Ordinal);
-            kept = [.. prices, .. kept.Where(s => whatIf is null || !(s.Citations.Any(said.Contains) || (data.NoPriceAgain && Dollars().IsMatch(s.Text))))];
+            kept = [.. prices, .. kept.Where(s => whatIf is null || !(s.Citations.Any(said.Contains) || ((changed || data.NoPriceAgain) && Dollars().IsMatch(s.Text) && (s.Citations.Count == 0 || Data.GivesAmounts([s])))))];
         }
         else if (supported && data.NotPricedAgain is { } left && !kept.Any(s => s.Citations.Contains(left.Citations[0])))
         {
@@ -765,7 +768,8 @@ public sealed partial class Questions(
     //
     // A CMS passage counts only where it is about the service asked about: found with a real model, how often a nerve
     // procedure is allowed was answered with the rule for a colonoscopy. A limit on the units of a day (M) never says how
-    // often a service is covered.
+    // often a service is covered. And the answer has to cite a rule itself: a model named one as the source, and said of it
+    // that nothing says how often.
     private static bool Stated(Reply? reply, IReadOnlyList<AnswerSentence> kept, Data data, string question, IReadOnlySet<string> service)
     {
         var often = HowOften().IsMatch(question);
@@ -774,8 +778,9 @@ public sealed partial class Questions(
             return true;
         }
 
-        return (reply?.AsksForRule == true ? reply.RuleStatedIn ?? [] : [.. kept.SelectMany(s => s.Citations)]).Where(data.Citations.ContainsKey)
+        bool States(IEnumerable<string> ids) => ids.Where(data.Citations.ContainsKey)
             .Any(id => id[0] switch { 'P' => data.IsAbout(id, service), 'M' => !often, 'A' or 'G' or 'N' => true, _ => false });
+        return States(kept.SelectMany(s => s.Citations)) && (reply?.AsksForRule != true || States(reply.RuleStatedIn ?? []));
     }
 
     /// <summary>

@@ -223,7 +223,7 @@ public sealed class QuestionTests : IAsyncLifetime
         var again = answer.GetProperty("priceAgain");
         Assert.Equal("2", again.GetProperty("changes").GetProperty("units").GetString());
         Assert.Equal(allowed, again.GetProperty("result").GetProperty("lines")[0].GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString());
-        Assert.Equal($"Two canes would be ${allowed}.", answer.GetProperty("answer")[0].GetProperty("text").GetString());
+        Assert.StartsWith($"Line 1: Medicare allows $100.00 as entered and ${allowed} with the change", Assert.Single(Texts(answer)), StringComparison.Ordinal);
         Assert.Contains("W1", Responses.Last(), StringComparison.Ordinal);
         Assert.Equal(2, Responses.Count());
     }
@@ -266,7 +266,7 @@ public sealed class QuestionTests : IAsyncLifetime
 
         var left = await AskAsync(Sentence("11 units come to $0.00 after the edit.", "fact", "W1"));
         Assert.Equal(2, left.Count);
-        Assert.Equal("11 units come to $0.00 after the edit.", left[0].Text);
+        Assert.StartsWith("Line 1: Medicare allows $100.00 as entered and $0.00 with the change", left[0].Text, StringComparison.Ordinal);
         Assert.StartsWith(Why, left[1].Text, StringComparison.Ordinal);
         Assert.Contains("why Medicare denies it", Responses.Last(), StringComparison.Ordinal);
 
@@ -594,6 +594,79 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.StartsWith("The whole claim with the change, adding up line 1: Medicare allows $100.00", said[2], StringComparison.Ordinal);
         Assert.EndsWith("Line 2 is not in it.", said[2], StringComparison.Ordinal);
         Assert.Equal(3, said.Count);
+    }
+
+    // Found with a real model: given both, it said the amount as entered was the one with the change. What the change comes
+    // to is Breaking B's to say, and the model keeps only what it says without an amount.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task What_a_change_comes_to_is_never_the_models_to_say()
+    {
+        const string Why = "A cane that nobody says is new, rented or used has no rate.";
+        Foundry.Answer(Again("2", modifiers: []));
+        Foundry.Answer(Changed("Without modifier NU on line 2, Medicare still allows $100.00 and the patient pays $20.00.", Why));
+        var unpriced = Texts(await SaysAsync("What would this claim pay without the modifier on line 2?", CaneOn("1"), CaneOn("2")));
+        Assert.StartsWith("Line 2, with the change: no price. Enter modifier", unpriced[0], StringComparison.Ordinal);
+        Assert.Contains(unpriced, s => s.StartsWith("The whole claim with the change, adding up line 1: Medicare allows $100.00", StringComparison.Ordinal));
+        Assert.DoesNotContain(unpriced, s => s.Contains("still allows", StringComparison.Ordinal));
+        Assert.Contains(Why, unpriced);
+
+        // The same where the line keeps a price, and where the model does not call it a question about one.
+        foreach (var asksForPrice in (bool[])[true, false])
+        {
+            Foundry.Answer(Again("2", units: "3"));
+            Foundry.Answer(Changed("With 3 units, Medicare allows $100.00 for line 2.", Why, asksForPrice));
+            var priced = Texts(await SaysAsync("What would happen to line 2 with 3 units?", CaneOn("1"), CaneOn("2")));
+            Assert.StartsWith("Line 2: Medicare allows $100.00 as entered and $300.00 with the change", priced[0], StringComparison.Ordinal);
+            Assert.DoesNotContain(priced, s => s.StartsWith("With 3 units", StringComparison.Ordinal));
+            Assert.Contains(Why, priced);
+        }
+
+        static object Changed(string amount, string why, bool asksForPrice = true) =>
+            new { asksForPrice, asksForChange = true, asksForRule = false, ruleStatedIn = Array.Empty<string>(), answer = new[] { Sentence(amount, "fact", "R2"), Sentence(why, "interpretation", "M1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null };
+    }
+
+    // Found with a real model: it named a written answer as the rule's source, cited only the limit of one day, and said that
+    // nothing says how often. A rule counts as found where the answer cites it, and is looked for otherwise.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task A_rule_the_answer_does_not_cite_is_looked_for()
+    {
+        const string Official = "https://www.cms.gov/synthetic/replacement";
+        await WebLookupAsync(true);
+        _api.Web.Page(Official, "Synthetic: a cane is replaced once every five years.");
+        Foundry.Answer(new
+        {
+            asksForPrice = true,
+            asksForRule = true,
+            ruleStatedIn = WrittenAnswer,
+            answer = new[] { Sentence("Medicare allows $100.00 for this cane.", "fact", "R1"), Sentence("Nothing says how often, only that it is limited to 10 units a day.", "fact", "M1") },
+            noSource = false,
+            aboutMedicare = true,
+            priceAgain = (object?)null,
+        });
+        Foundry.Searched([Official]);
+        Foundry.Answer(new { asksForPrice = true, asksForRule = true, ruleStatedIn = FirstPage, answer = new[] { Sentence("It is replaced once every five years.", "fact", "N1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+
+        var answer = await SaysAsync("What does Medicare pay for this cane, and how often can the patient get a new one?", CaneOn("1"));
+
+        Assert.True(answer.GetProperty("webSearched").GetBoolean());
+        var said = Texts(answer);
+        Assert.StartsWith("Line 1: Medicare allows $100.00", said[0], StringComparison.Ordinal);
+        Assert.Contains("It is replaced once every five years.", said);
+        Assert.DoesNotContain(said, s => s.StartsWith("Nothing says", StringComparison.Ordinal));
+    }
+
+    // CMS sets a drug's price to a tenth of a cent: rounded to cents, the multiplication shown did not come out.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_price_of_less_than_a_cent_is_shown_whole()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(TestWorld.WithDrugCode(TestWorld.Drug, 0.788m));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync("Explain how every line was calculated, and what the whole claim comes to.", new { id = "1", code = TestWorld.Drug, dateOfService = "2026-07-15", units = 4, location = new { zip = Zip } }));
+        Assert.EndsWith("It is priced from the Part B drug prices: amount for one unit $0.788 × units 4 = $3.15.", said[0], StringComparison.Ordinal);
     }
 
     // Found with a real model: it said the amounts stay the same and asked for no price. The words name the change.
@@ -1056,6 +1129,7 @@ public sealed class QuestionTests : IAsyncLifetime
     }
 
     private static readonly string[] FirstPassage = ["P1"];
+    private static readonly string[] WrittenAnswer = ["A1"];
 
     // Asked for every line, it explained two of twelve and gave no amounts.
     [Fact]
@@ -1792,7 +1866,7 @@ public sealed class QuestionTests : IAsyncLifetime
     }
 
     // The failure found with a real model: asked how often Medicare covers a service, it cited what the estimate says of the
-    // code and answered no. A rule is answered only from where that rule is stated, and otherwise looked for.
+    // code and answered no. A rule is answered only from where that rule is stated and the answer cites it.
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -1801,7 +1875,7 @@ public sealed class QuestionTests : IAsyncLifetime
     public async Task What_Medicare_requires_is_answered_only_from_where_it_is_stated(bool stated, bool noSource)
     {
         string[] ruleStatedIn = stated ? ["M1", "P1"] : ["R1", "X9"];
-        Foundry.Answer(new { asksForRule = true, ruleStatedIn, answer = new[] { Sentence("It is covered once a year.", "fact", "R1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+        Foundry.Answer(new { asksForRule = true, ruleStatedIn, answer = new[] { Sentence("It is covered once a year.", "fact", stated ? "M1" : "R1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
 
         var answer = await (await _client.Post(Path, new { question = "What does Medicare require before it pays for rented equipment?", request = new { lines = new[] { CaneLine } } })).JsonAsync();
 

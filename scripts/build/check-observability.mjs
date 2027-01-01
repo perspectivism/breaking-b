@@ -109,6 +109,7 @@ export function metricsIn(expr) {
     .replace(/"[^"]*"/g, "")
     .replace(/\{[^}]*\}/g, "")
     .replace(/\b(by|without|on|ignoring|group_left|group_right)\s*\([^)]*\)/g, "")
+    .replace(/\bgroup_(left|right)\b/g, "")
     .replace(/\$\w+/g, "");
   const words = bare.match(/[A-Za-z_:][A-Za-z0-9_:]*(?=\s*[[{),\s]|$)/g) ?? [];
   return [...new Set(words.filter((w) => w.includes("_") && !FUNCTIONS.has(w)))];
@@ -118,6 +119,7 @@ const FUNCTIONS = new Set([
   "count_over_time",
   "histogram_quantile",
   "label_values",
+  "last_over_time",
   "max_over_time",
   "min_over_time",
 ]);
@@ -244,6 +246,7 @@ export function dashboardQueries(dashboard) {
       queries.push({
         where: `${dashboard.title}: ${panel.title}`,
         expr: target.expr,
+        instant: target.instant,
         uid: target.datasource?.uid ?? panel.datasource?.uid,
       });
   }
@@ -256,6 +259,35 @@ export function dashboardQueries(dashboard) {
       });
   }
   return queries;
+}
+
+/** Problems with a dashboard's menu and heading: it links every dashboard, marks itself and names itself on the page. */
+export function menuProblems(dashboard, uids) {
+  const problems = [];
+  const links = new Map((dashboard.links ?? []).map((l) => [l.url, l]));
+  for (const uid of uids) {
+    const link = links.get(`/d/${uid}`);
+    if (!link) problems.push(`no link to ${uid}`);
+    else if (link.title.startsWith("✓ ") !== (uid === dashboard.uid))
+      problems.push("its menu must mark this dashboard, and only it, with ✓");
+  }
+  const name = dashboard.title.replace("Breaking B: ", "");
+  const heading = dashboard.panels?.[0]?.options?.content ?? "";
+  if (!heading.startsWith(`# ${name}\n`)) problems.push(`does not open with the heading ${name}`);
+  return problems;
+}
+
+/**
+ * Problems with a query read once, at the range's end: a gauge read there is missing when the range ends later than
+ * its last sample, so it reads the last value in the range.
+ */
+export function instantProblems(target) {
+  if (!target.instant) return [];
+  return metricsIn(target.expr)
+    .filter((m) => !m.endsWith("_total"))
+    .filter((m) => !target.expr.includes(`last_over_time(${m}[$__range])`))
+    .filter((m) => !target.expr.includes(`timestamp(${m}))[$__range:`))
+    .map((m) => `${m} must be read with last_over_time over the range`);
 }
 
 function sources(dir) {
@@ -290,21 +322,24 @@ function main() {
   );
   const titles = new Set();
   const uids = new Set();
-  for (const file of boards) {
-    const dashboard = JSON.parse(read(`${FILES}/grafana/dashboards/${file}`));
+  const dashboards = boards.map((file) => JSON.parse(read(`${FILES}/grafana/dashboards/${file}`)));
+  for (const [index, file] of boards.entries()) {
+    const dashboard = dashboards[index];
     if (uids.has(dashboard.uid)) problems.push(`${file}: duplicate uid ${dashboard.uid}`);
     uids.add(dashboard.uid);
     titles.add(dashboard.title);
-    const menu = (dashboard.links ?? []).some(
-      (l) => l.type === "dashboards" && l.asDropdown && l.tags?.includes("breakingb"),
-    );
-    if (!dashboard.tags?.includes("breakingb") || !menu)
-      problems.push(`${file}: needs the breakingb tag and the Breaking B dashboards menu`);
+    if (!dashboard.tags?.includes("breakingb")) problems.push(`${file}: needs the breakingb tag`);
+    const all = dashboards.map((d) => d.uid);
+    problems.push(...menuProblems(dashboard, all).map((p) => `${file}: ${p}`));
     for (const query of dashboardQueries(dashboard)) {
       if (query.uid !== datasource)
         problems.push(`${query.where}: not on the ${datasource} data source`);
       unknown(query.where, query.expr);
-      problems.push(...counterProblems(query.expr).map((p) => `${query.where}: ${p}`));
+      problems.push(
+        ...[...counterProblems(query.expr), ...instantProblems(query)].map(
+          (p) => `${query.where}: ${p}`,
+        ),
+      );
     }
   }
   for (const [name] of table(operations, "Dashboards")) {
