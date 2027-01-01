@@ -15,9 +15,11 @@
 [![CodeQL](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml/badge.svg)](https://github.com/perspectivism/breaking-b/actions/workflows/codeql.yml)
 <!-- prettier-ignore-end -->
 
-**Breaking B is an open-source calculator for Medicare Part B.** Search a code or description, enter a date of service and location, and it finds every Medicare payment system that applies, applies the Centers for Medicare & Medicaid Services (CMS) payment rules, and shows the estimated Medicare payment and patient responsibility, with every step of the calculation and the CMS source of each value.
+**Breaking B estimates what Medicare Part B pays for a service or a whole claim, and what the patient owes, and shows the math.** Type a code or a description, a date of service and a ZIP code. It finds every Medicare price list that applies, applies Medicare's payment rules, and gives each number with the file and row it came from at the Centers for Medicare & Medicaid Services (CMS). It is free and open source, and runs on your own computer or in your own Azure subscription.
 
-Price a service, an encounter or a whole claim file uploaded as comma-separated values (CSV) or electronic data interchange (EDI), in the web app or through the Representational State Transfer (REST) application programming interface (API). Artificial intelligence (AI) agents can price services and encounters through the Model Context Protocol (MCP) server. Optional AI improves everyday-language search and answers questions about the estimates you enter, citing the calculation and CMS documents. AI explains; it never calculates.
+Price one service, a visit or a whole claim file. See which lines Medicare's coding edits would deny before you bill. When Medicare's payment arrives, compare it with the estimates to list the lines paid less or more than estimated, or denied. Programs and artificial intelligence (AI) assistants get the same estimates. Optional AI answers questions about an estimate and cites the calculation and CMS documents; it never calculates a price.
+
+**Try it:** [run it on your computer](#run-locally) with two commands, or [deploy it for your organization](#deploy-to-azure). There is no hosted version: you, or someone in your organization, runs it.
 
 <table>
   <tr>
@@ -30,7 +32,7 @@ Price a service, an encounter or a whole claim file uploaded as comma-separated 
   </tr>
 </table>
 
-_Screenshots use synthetic test data, not CMS amounts._
+_One service priced: what Medicare allows, what Medicare and the patient each pay, what to check before billing, and the math behind each number. Screenshots use synthetic test data, not CMS amounts._
 
 Breaking B is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by the Centers for Medicare & Medicaid Services (CMS).
 
@@ -51,13 +53,25 @@ Breaking B is an independent open-source project. It is not affiliated with, end
 
 ## Why Breaking B
 
+**The problem.** Medicare Part B has no single price list. An office visit, a brace, a drug, an ambulance trip and a hospital outpatient procedure are each paid from a different one, with its own files, rules and updates through the year. What Medicare pays also depends on where and when the service was given, who gave it and what else is on the claim. Working out one price by hand means finding the right file, the right row and every rule that applies.
+
 **Free and open source.** No Medicare fee schedule expertise required: search a code or description and Breaking B works out which payment systems apply.
 
-- **One place for Part B pricing.** Physician fee schedule, hospital outpatient (Outpatient Prospective Payment System, OPPS), ambulatory surgical center (ASC), anesthesia, ambulance, durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), clinical lab, Part B drugs, vaccine administration and the clinicians a critical access hospital bills for, priced side by side instead of across separate files and tools. Results are Original Medicare Part B estimates, not adjudicated payments: Breaking B prices contractor-priced services from Medicare contractor fee schedules where it has them, flags the rest, and says which checks it could not complete. Current Procedural Terminology (CPT) content requires a license: [Code set licensing](#code-set-licensing).
-- **Every number explained.** Each result shows the formula with the real values substituted, every adjustment in the order CMS applies it, the dataset version, the source file and row each value came from, and a link to the CMS source. The [accuracy report](docs/accuracy.md) compares prices with amounts CMS publishes.
+**Who it is for.**
+
+- **Billers and coders.** Price a claim before it goes out: what Medicare allows for each line, what Medicare and the patient each pay, which lines Medicare's coding edits would deny, and what could not be checked.
+- **Practice and billing managers.** Upload a claim file and get every claim priced. When Medicare pays, add its remittance file and get the lines paid less or more than estimated, or denied, for a person to check, the most money first. An uploaded file is never stored: only the fields pricing needs are kept, for 24 hours by default, and nothing from it goes to AI.
+- **Developers and AI agents.** The same estimates over a Representational State Transfer (REST) application programming interface (API) and a Model Context Protocol (MCP) server, each number with its source, and the same result every time for the same inputs and data.
+
+**What makes it different.**
+
+- **One place for Part B pricing.** Physician fee schedule, hospital outpatient (Outpatient Prospective Payment System, OPPS), ambulatory surgical center (ASC), anesthesia, ambulance, durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), clinical lab, Part B drugs, vaccine administration and the clinicians a critical access hospital bills for, priced side by side. Results are Original Medicare Part B estimates, not adjudicated payments: Breaking B prices contractor-priced services from Medicare contractor fee schedules where it has them, flags the rest, and says which checks it could not complete.
+- **Office visits and surgeries too.** Services billed with Current Procedural Terminology (CPT) codes are priced once an Admin accepts, during setup, the license CMS shows for its files. Your organization needs the right to use CPT: [Code set licensing](#code-set-licensing).
+- **Every number explained.** Each result shows the formula with the real values substituted, every adjustment in the order CMS applies it, the dataset version, the source file and row each value came from, and a link to the CMS source.
+- **Checked against CMS.** The [accuracy report](docs/accuracy.md) compares prices with amounts CMS publishes, to the cent, on every change, and says what each comparison can and cannot prove.
 - **Past and upcoming dates.** Prices are calculated against the data and rules in effect on the date of service, so past claims price correctly after CMS publishes new rates. The 2027 physician, hospital outpatient and surgical center payment rules are built in; hospital outpatient and surgical center estimates use CMS's final-rule rates, labeled, until it posts the January 2027 files.
-- **Built for people and systems.** A web app for billing teams, a REST API and bulk CSV and EDI (837P, 837I outpatient) pricing for systems, and an MCP server for AI agents.
-- **Kept current automatically.** Breaking B checks CMS for new and corrected releases, validates them, and keeps serving the last good version if anything looks wrong. When a publisher moves a source, optional AI can help an Admin find its new location.
+- **Kept current automatically.** Breaking B checks CMS every day for new and corrected files, checks each one, and holds a file that fails a check while the last good one keeps pricing. A file that changed far more than usual is flagged for an Admin, who can roll it back. When a publisher moves a source, optional AI can help an Admin find its new location.
+- **Yours to run.** One computer with Docker, or your own Azure subscription with Microsoft Entra sign-in, a private database and no stored secrets ([estimated cost](docs/specification/costs.md)).
 
 **Why not just ask an AI?** Large language models can explain Medicare payment concepts, but they cannot reliably price a claim: they may not have current fee schedule data, they produce confident but invented dollar amounts, they can answer the same question differently twice, and they leave no audit trail. Breaking B is deterministic: the same inputs and data version always produce the same result, with every step shown.
 
@@ -95,12 +109,13 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 | Payment rules, such as National Correct Coding Initiative (NCCI) edits and multiple procedure, bilateral and assistant at surgery reductions | Available | [docs/reference/rule-coverage.md](docs/reference/rule-coverage.md) |
 | Step-by-step math with CMS sources | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Medicare payment and patient responsibility breakdown | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
+| Check what Medicare paid: compare an 835 remittance file with the estimates (payment reconciliation) | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md#payment-reconciliation) |
 | Unified search: codes, descriptions, everyday terms | Available | [docs/search.md](docs/search.md) |
 | Historical pricing by date of service | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Compare dates: a price on two dates, or across a date range with a chart | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md#other-dates) |
-| Bulk CSV pricing | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
-| EDI pricing (837P, 837I outpatient) | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
-| Payment reconciliation from 835 remittances | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| Bulk pricing from comma-separated values (CSV) files | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| Bulk pricing from electronic data interchange (EDI) claim files (837P, 837I outpatient) | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
+| Uploads read in memory and never stored; kept fields deleted after 24 hours by default | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md#privacy) |
 | Charge review: submitted charges compared with fee schedule amounts | Available | [docs/bulk-and-edi.md](docs/bulk-and-edi.md) |
 | REST API (OpenAPI) and MCP server | Available | [docs/api.md](docs/api.md) · [docs/mcp.md](docs/mcp.md) |
 | Automatic CMS updates with validation and versioning | Available | [docs/data-pipeline.md](docs/data-pipeline.md) |
@@ -110,7 +125,8 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 | Reference amounts and published prices for services Medicare doesn't pay | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Worksheet with pasted rows and repricing | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Optional AI on your own Microsoft Foundry resource: plain-language explanations, everyday-language search, and help adapting to CMS file changes | Available | [docs/ai-features.md](docs/ai-features.md) |
-| _Ask about this price_, grounded in the calculation | Available | [docs/ai-features.md](docs/ai-features.md) |
+| Claim questions answered without AI: what is wrong with this claim, what the patient owes for each line, which modifiers each line needs | Available | [docs/ai-features.md](docs/ai-features.md#ask-about-this-price) |
+| _Ask about this price_, grounded in the calculation | Available | [docs/ai-features.md](docs/ai-features.md#ask-about-this-price) |
 | Web lookup for missing codes, descriptions and rates, with sources | Available | [docs/ai-features.md](docs/ai-features.md) |
 | Glossary popovers for every acronym | Available | [docs/glossary.md](docs/glossary.md) |
 | Entra ID sign-in with Admin and User roles | Available | [docs/security/access-control.md](docs/security/access-control.md) |
@@ -119,6 +135,8 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 | Accessibility: built to Web Content Accessibility Guidelines (WCAG) 2.2 AA | Planned | [docs/accessibility.md](docs/accessibility.md) |
 
 ## Quick start
+
+To try Breaking B, run it locally. For your organization, deploy it to Azure.
 
 ### Deploy to Azure
 
@@ -138,7 +156,7 @@ curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/
 
 <!-- x-release-please-end -->
 
-Accept the defaults and confirm the cost estimate. The script prints your web addresses; `deploy.sh --show-endpoints` prints them again from any signed-in machine. Sign in to the web app, where you are an Admin, and finish [first-run setup](docs/deployment/first-run.md).
+Accept the defaults and confirm the cost estimate. The script prints your web addresses; to print them again, download `deploy.sh` from the release and run `bash deploy.sh --show-endpoints` on any signed-in machine. Sign in to the web app, where you are an Admin, and finish [first-run setup](docs/deployment/first-run.md).
 
 The command installs the latest release. To read the script before running it, download `deploy.sh` from that release.
 
@@ -152,6 +170,8 @@ The command installs the latest release. To read the script before running it, d
 git clone https://github.com/perspectivism/breaking-b && cd breaking-b
 docker compose up --build
 ```
+
+The first start builds the app and downloads Medicare's public files, which takes several minutes; each kind of service can be priced as soon as its files arrive.
 
 Open the app at <http://127.0.0.1:8080/>, where you are signed in as an Admin, and finish [first-run setup](docs/deployment/first-run.md). The other addresses:
 
@@ -200,6 +220,8 @@ codex mcp add breaking-b --url https://<your-host>/mcp --oauth-client-id <client
 codex mcp login breaking-b
 ```
 
+A local instance needs no client ID and no sign-in: leave `--client-id` or `--oauth-client-id` out and skip the login command.
+
 The web app's **AI assistants** page has these commands filled in for your instance. More: [Connecting](docs/mcp.md#connecting).
 
 <!-- End of generated section. -->
@@ -208,7 +230,7 @@ See [docs/mcp.md](docs/mcp.md).
 
 ## Scaling
 
-Priced 10,000 claim lines in 29 seconds, measured on one machine with everything running on it ([details](docs/architecture/scaling.md#load-test-results)). With 25 users, the server answered one-line prices in 6.2 ms and searches in 126.5 ms at the 95th percentile. Not yet measured on Azure.
+Priced 10,000 claim lines of equipment, ambulance and drug services in 29 seconds, measured in December 2026 on one machine with everything running on it ([details](docs/architecture/scaling.md#load-test-results)). With 25 users, the server answered one-line prices in 6.2 ms and searches in 126.5 ms at the 95th percentile. Not yet measured on Azure.
 
 Breaking B scales horizontally: more API pods for requests, more workers for bulk jobs. The size presets and known limits are in [docs/architecture/scaling.md](docs/architecture/scaling.md).
 

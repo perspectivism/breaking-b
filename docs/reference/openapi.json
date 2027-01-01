@@ -8457,7 +8457,7 @@
               "integer",
               "string"
             ],
-            "description": "AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to five. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.",
+            "description": "AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to six. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.",
             "format": "int32"
           },
           "batchRequests": {
@@ -17474,6 +17474,16 @@
             ],
             "description": "Another date of service, such as a year earlier, for this line and every line with the same date.",
             "format": "date"
+          },
+          "otherModifiers": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "How many of the line\u0027s modifiers that are not Level II were kept beside modifiers; their names stay out of AI answers.",
+            "format": "int32"
           }
         }
       },

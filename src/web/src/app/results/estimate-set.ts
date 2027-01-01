@@ -488,7 +488,7 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
                   Federal cut: the across-the-board cut (sequestration) to what Medicare pays.
                   {{
                     unassigned(group)
-                      ? 'On a line that is not assigned, the patient pays the provider that much more; on any other line, the provider receives that much less.'
+                      ? 'On a line that is not assigned, Medicare pays the patient that much less, so the patient bears it; on any other line, the provider receives that much less.'
                       : 'The patient does not pay it; the provider receives that much less.'
                   }}
                 </p>

@@ -37,12 +37,12 @@ Every pod meets the Restricted Pod Security Standard: no root, no privilege esca
 - Kubernetes 1.30 or later, Helm 3.8 or later (for Open Container Initiative (OCI) charts), and a StorageClass for the archive and Prometheus.
 - A namespace that enforces Restricted Pod Security.
 - **PostgreSQL 18 with pgvector**, reachable from the cluster. In Production the chart signs in to it only with Microsoft Entra ID tokens through workload identity, so the server must be Azure Database for PostgreSQL flexible server with Entra authentication, and the cluster must have a public OpenID Connect (OIDC) issuer for workload identity federation. Password files are refused in Production (LOC-03) and are for test clusters only.
-- **Microsoft Entra ID**: an app registration for sign-in with the Admin, User and client app roles, and a managed identity or app registration per unit (api, worker, ingest, migrate) with a federated credential for its service account. The [Bicep templates](../../deploy/bicep/) create all of this; read `modules/directory.bicep` and `modules/identity.bicep` to do it by hand.
+- **Microsoft Entra ID**: an app registration for sign-in with the Admin, User and client app roles, and a managed identity or app registration per unit (api, worker, ingest, migrate) with a federated credential for its service account; and, unless `grafana.enabled` is false, an app registration for Grafana ([Grafana](#grafana)). The [Bicep templates](../../deploy/bicep/) create all of this; read `modules/directory.bicep` and `modules/identity.bicep` to do it by hand.
 - Optional: KEDA, a Gateway API implementation, and a Microsoft Foundry resource for AI features.
 
 ## Steps
 
-1. Write a values file with at least your address, sign-in, database and identities:
+1. Write a values file with at least your address, sign-in, database, identities and [Grafana's address](#grafana):
 
    ```yaml
    publicUrl: https://breaking-b.example.com
@@ -72,10 +72,15 @@ Every pod meets the Restricted Pod Security Standard: no root, no privilege esca
        worker: 00000000-0000-0000-0000-000000000000
        ingest: 00000000-0000-0000-0000-000000000000
        migrate: 00000000-0000-0000-0000-000000000000
+   grafana:
+     # Grafana's own address and app registration; or enabled: false to leave it out.
+     hostname: breaking-b-grafana.example.com
+     clientId: 00000000-0000-0000-0000-000000000000
    networkPolicy:
      databaseCidrs: [10.1.0.0/24]
      # With an ingress controller of your own (gateway.enabled false):
-     # its namespace, the only one that may reach api and Grafana.
+     # its namespace, the only one that may reach api and Grafana. api
+     # may reach every pod and port in it, so give the controller its own.
      gatewayNamespace: ingress-nginx
    ```
 
@@ -88,7 +93,7 @@ Every pod meets the Restricted Pod Security Standard: no root, no privilege esca
 
    To use a preset, take `values-small.yaml`, `values-standard.yaml` or `values-large.yaml` from the chart (`helm pull --untar`), and pass the same preset to every later `helm upgrade`: without it, an upgrade falls back to the chart's defaults. The chart refuses at render time a combination it cannot run safely, such as development sign-in in Production.
 
-   The network policies let traffic reach `api` and Grafana only from the Gateway's namespace, or from `networkPolicy.gatewayNamespace`; with `gateway.enabled: false` and no `gatewayNamespace`, nothing reaches them. The archive claim is `ReadWriteOnce`, so `api` and `ingest` share one node; on several nodes, set `archive.storageClass` to a class that offers `ReadWriteMany` and `archive.accessMode: ReadWriteMany`.
+   The network policies let traffic reach `api` and Grafana only from the Gateway's namespace, or from `networkPolicy.gatewayNamespace`; with `gateway.enabled: false` and no `gatewayNamespace`, nothing reaches them. With `networkPolicy.gatewayNamespace`, `api` may also connect to every pod in that namespace on any port, to check the certificate at its own public address: give the ingress controller a namespace of its own. The archive claim is `ReadWriteOnce`, so `api` and `ingest` share one node; on several nodes, set `archive.storageClass` to a class that offers `ReadWriteMany` and `archive.accessMode: ReadWriteMany`.
 
 3. Finish [first-run setup](first-run.md).
 

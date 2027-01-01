@@ -8173,7 +8173,7 @@ export interface components {
       codeFindingDays?: number | string;
       /**
        * Format: int32
-       * @description AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to five. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.
+       * @description AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to six. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.
        */
       dailyAnswers?: number | string;
       /**
@@ -10696,6 +10696,11 @@ export interface components {
        */
       dateOfService?: null | string;
       modifiers: null | string[];
+      /**
+       * Format: int32
+       * @description How many of the line's modifiers that are not Level II were kept beside modifiers; their names stay out of AI answers.
+       */
+      otherModifiers?: null | number | string;
       /** Format: int32 */
       rentalMonth: null | number | string;
       setting: null | string;

@@ -30,7 +30,7 @@ Roles are app roles in Entra (IAM-02), assigned in the Entra admin center; Break
 | API client | `ApiClient` | A program | Search, price, explain, read the catalog; load if an Admin allows it |
 | Batch client | `BatchClient` | A program | [Batch jobs](../bulk-and-edi.md), its own only; no search or pricing |
 
-The app registration defines these four values; the deployment creates them with it (B12). Access is denied by default (IAM-03): the deployment turns on **Assignment required** on the enterprise application (B12), so Entra issues no token to anyone without a role, and the API refuses a token that carries none of these roles.
+The app registration defines these four values; the deployment creates them with it. Access is denied by default (IAM-03): the deployment turns on **Assignment required** on the enterprise application, so Entra issues no token to anyone without a role, and the API refuses a token that carries none of these roles.
 
 The full matrix, with batch jobs and paid lookups: [Security architecture](../specification/security.md#who-can-do-what). The Roles screen lists who holds each role, read from Microsoft Graph with the pod's workload identity and kept for 5 minutes (ADM-07). When no one holds the Admin role, every signed-in person sees a warning (IAM-06).
 
@@ -46,11 +46,11 @@ A role alone is not enough: an agent's token may carry an Admin's role, so each 
 
 ## Administration
 
-The web app's administration screens are Status, Releases, Sources, Current Procedural Terminology (CPT) content, Settings, Webhooks, Roles and Audit log. The web app shows them only to Admins; the API refuses every administration path to any other role or client. Each change is checked by the server, and a refused change returns why and changes nothing. Endpoints: [REST API](../api.md#administration).
+The web app's administration screens are Status, Releases, Sources, Licenses, Current Procedural Terminology (CPT) content, Documents, Settings, Webhooks, Roles and Audit log. The web app shows them only to Admins; the API refuses every administration path to any other role or client. Each change is checked by the server, and a refused change returns why and changes nothing. Endpoints: [REST API](../api.md#administration).
 
 ## First-run setup
 
-Until an Admin finishes first-run setup (ADM-10), every path under `/api/v1` but the account and administration, and every MCP call, answers `503`. The build details at `/api/about` stay open, and the API description at `/openapi` to anyone signed in. People who are not Admins see a waiting page. Setup: [First-run setup](../deployment/first-run.md).
+Until an Admin finishes first-run setup (ADM-10), every path under `/api/v1` but the account and administration, and every MCP call, answers `503`. The build details at `/api/about` and the API description at `/openapi` still answer anyone signed in. People who are not Admins see a waiting page. Setup: [First-run setup](../deployment/first-run.md).
 
 ## Current Procedural Terminology content
 

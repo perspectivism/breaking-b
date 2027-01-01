@@ -45,7 +45,7 @@ import {
   recommendedModifiers,
 } from './modifier-choices';
 import { ModifierPicker } from './modifier-picker';
-import { type LineRate, LineRates, type Rates } from './line-rates';
+import { denialsOf, type LineRate, LineRates, type Rates } from './line-rates';
 import { PasteRows } from './paste-rows';
 import { PlaceSearch } from './place-search';
 import { PricePanel, todoText } from './price-panel';
@@ -199,6 +199,7 @@ export class WorksheetPage {
   protected readonly patience = inject(Patience);
   protected readonly store = inject(WorksheetStore);
   protected readonly rates = inject(LineRates);
+  protected readonly denialsOf = denialsOf;
   protected readonly dollars = dollars;
   /** Why Price did nothing, beside its button, until the person changes something. */
   protected readonly notice = signal('');

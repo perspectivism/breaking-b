@@ -15,7 +15,7 @@ The time measured is the pricing engine's own work for the request, from its inp
 
 ## Fix
 
-- Processors busy and at the autoscaler's maximum: raise it. On Azure, run `deploy.sh` with the next larger `--size` ([size presets](../specification/deployment.md#size-presets)); with your own Helm installation, raise `api.autoscaling.maxReplicas`.
+- Processors busy and at the autoscaler's maximum: raise it. On Azure, from `standard`, run `deploy.sh --size large` ([size presets](../specification/deployment.md#size-presets)). A `small` deployment cannot change size: deploy a second one with a new `--name` and hostname, then tear down the first ([why](../deployment/azure.md#run-it-again-or-change-settings)). With your own Helm installation, raise `api.autoscaling.maxReplicas`.
 - Database slow: check Azure Database for PostgreSQL's processor, storage and connections.
 - Started with a deployment: roll it back ([deploy and roll back](deploy-and-rollback.md)).
 

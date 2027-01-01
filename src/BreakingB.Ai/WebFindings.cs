@@ -49,6 +49,10 @@ public sealed record Wanted(string Field, string? Code, string? Phrase, DateOnly
     [JsonIgnore]
     public IReadOnlyList<string> Names { get; init; } = [];
 
+    /// <summary>The words that tell the phrase's parts of a page, where its own are not the ones to look for; never sent.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string>? Words { get; init; }
+
     /// <summary>The key identical lookups share (AI-04 merging): everything but the line.</summary>
     public string Key => string.Join('|', Field, Code, Phrase, DateOfService.ToString("O", CultureInfo.InvariantCulture), State, Contractor, Locality, Setting, string.Join(',', Modifiers.Order(StringComparer.Ordinal)), Provider);
 
@@ -247,14 +251,23 @@ public static partial class WebFindings
         else if (wanted.Phrase is { } phrase)
         {
             // A page rarely has the person's own words: "rfa" is written out, and is no part of "surface".
-            var words = Words(string.Join(' ', wanted.Names.Prepend(phrase)));
-            passages.AddRange(Enumerable.Range(0, (text.Length + (2 * PassageReach) - 1) / (2 * PassageReach))
-                .Select(i => text.Substring(i * 2 * PassageReach, Math.Min(2 * PassageReach, text.Length - (i * 2 * PassageReach))))
-                .Select(part => (Part: part, Score: words.Count(w => Regex.IsMatch(part, $@"(?<![A-Za-z]){w}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))))
+            var words = Words(string.Join(' ', wanted.Words ?? wanted.Names.Prepend(phrase)));
+            var chosen = new List<(int At, string Part)>();
+
+            // The parts overlap, so that no sentence is cut in every one it stands in; those chosen do not.
+            foreach (var (at, part, _) in Enumerable.Range(0, (text.Length + PassageReach - 1) / PassageReach)
+                .Select(i => (At: i * PassageReach, Part: text.Substring(i * PassageReach, Math.Min(2 * PassageReach, text.Length - (i * PassageReach)))))
+                .Select(p => (p.At, p.Part, Score: words.Count(w => Regex.IsMatch(p.Part, $@"(?<![A-Za-z]){w}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))))
                 .Where(p => p.Score > 0)
-                .OrderByDescending(p => p.Score).ThenByDescending(p => Codes(p.Part).Any())
-                .Take(3)
-                .Select(p => p.Part));
+                .OrderByDescending(p => p.Score).ThenByDescending(p => Codes(p.Part).Any()))
+            {
+                if (chosen.Count < 3 && chosen.TrueForAll(c => Math.Abs(c.At - at) >= 2 * PassageReach))
+                {
+                    chosen.Add((at, part));
+                }
+            }
+
+            passages.AddRange(chosen.Select(c => c.Part));
         }
 
         return [.. passages.Where(p => (levelOneAllowed || !MayHoldLevelOne(p)) && (dentalAllowed || !CodeShape.MayQuoteDental(p))).Take(MostPassages)];

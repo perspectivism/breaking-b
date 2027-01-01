@@ -35,7 +35,7 @@ Azure Database for PostgreSQL keeps backups for 7 days, the retention period the
 
 ## After the restore
 
-- An Admin accepts the license text again on **CPT content**, and uploads again any licensed file they had supplied.
+- An Admin accepts the license text again on **Licenses**, and uploads again any licensed file they had supplied.
 - The `ingest` run in step 7 reloads CMS files published since the backup.
 - Tell users that their bulk jobs are gone and must be submitted again.
 - Delete the old server once the new one is confirmed.

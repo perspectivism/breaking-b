@@ -15,7 +15,7 @@ Breaking B uses Microsoft Foundry to explain results, search by meaning, propose
 
 `scripts/ai-setup.sh` connects a local instance (the [Docker Compose stack](deployment/docker-compose.md)) to your own Foundry resource ([ADR 0029](adr/0029-local-foundry-sign-in.md)). Azure deployments get Foundry from `deploy.sh` instead. Nothing it writes holds a key or token, and it turns off the access keys of a resource it creates; for one you already had, it says when keys are still on and how to turn them off.
 
-**Needs:** a pay-as-you-go or other paid Azure subscription, the Azure command-line interface (CLI), `curl`, `jq`, Docker Compose, running, and two accounts:
+**Needs:** a pay-as-you-go or other paid Azure subscription, the Azure command-line interface (CLI), `curl`, `jq`, Docker, running, with Docker Compose, and two accounts:
 
 | Account | Is for | Sign in with it |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 
 **Document attack detection.** Prompt Shields checks user prompts by default. Turn on document attack detection in the Foundry portal: **Guardrails → Create guardrail → Document attack**, action **Block**, then assign the guardrail to the three deployments. The script prints this step; it does not set it (see [open items](open-items.md)).
 
-**When it stops working.** `Sign in to Foundry again` means the sign-in expired or was revoked: run `scripts/ai-setup.sh --sign-in`. `Foundry refused this instance's account` means the account has no Foundry User role on the resource, or got it minutes ago. `Foundry has no model deployed under the name` means a deployment was renamed or deleted: run `ai check` to see which, then `scripts/ai-setup.sh` again. `The answer was cut off at the output token limit` means the model used the whole limit, its reasoning included: raise it in **Settings → AI features**. `Foundry refused the web search` is about web lookup alone; `ai check` does not try a search, so it can still say `AI: available`. Pricing works without AI.
+**When it stops working.** `Sign in to Foundry again` means the sign-in expired or was revoked: run `scripts/ai-setup.sh --sign-in`. `Foundry refused this instance's account` means the account has no Foundry User role on the resource, or got it minutes ago. `Foundry has no model deployed under the name` means a deployment was renamed or deleted: run `docker compose exec app dotnet BreakingB.Worker.dll ai check` to see which, then `scripts/ai-setup.sh` again. `The answer was cut off at the output token limit` means the model used the whole limit, its reasoning included: raise it in **Settings → AI features**. `Foundry refused the web search` is about web lookup alone; `ai check` does not try a search, so it can still say `AI: available`. Pricing works without AI.
 
 ## Plain-language explanations
 
@@ -99,7 +99,9 @@ While AI features are on, **Ask about this price** follows every result, includi
 - when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI;
 - where the estimate has the price asked about, that price is the answer, even when the model finds none; a web page's amount is never given for a code the estimate prices;
 - where Medicare denies a line whose amount is given, what denies it, such as the unit limit it is over;
-- a question about every line gets a sentence for each line, and any other at most four;
+- a question about the amounts of every line gets Breaking B's own sentence for each line and for the claim, with how each amount is calculated when it asks how; any other gets at most four sentences;
+- a question about a change, such as "without the modifier on line 7", gets what each line and the claim come to with it;
+- a rule read from one Medicare contractor's page says that other contractors can have their own;
 - a question about what Medicare covers, allows or requires, such as how often, is answered only from a source that states that rule ([decision 0083](adr/0083-questions-answered-from-amounts-and-rules.md)).
 
 **What changed since last year?** uses no AI: Breaking B prices the claim a year earlier and gives the difference for the claim and each line, and which of Medicare's rates changed. A 2026 physician line is compared with its one 2025 rate for each answer to whether the clinician is a qualifying Alternative Payment Model participant.
@@ -110,7 +112,7 @@ Three more questions use no AI, because Breaking B's own checks and amounts answ
 - **What does the patient owe for each line?** gives the patient's part of each line and of the claim, for each answer still open and each deductible case, then why: a denial, no deductible or coinsurance, the coinsurance rate and a limit that holds it down, or, on a claim that is not assigned, the limiting charge. Where the hospital and the clinician each bill for a line, each part says whose claim it is.
 - **Which modifiers does each line need?** gives the modifiers each line has, those its rate depends on, and the coding edits one of them lets through or would. It cannot see the medical record, and says so.
 
-These answer for the claim as it is. A question with anything more in it, such as another date or "if it were a rental", goes to the AI, and so does every question on an estimate with [earlier rates](pricing-explanations.md).
+These answer for the claim as it is, and only when they are the whole question. One with anything more in it, such as another date, another payer or "if it were a rental", goes to the AI, and so does every question on an estimate with [earlier rates](pricing-explanations.md).
 
 What else a question can bring up ([decision 0080](adr/0080-what-the-ask-box-may-look-up.md)):
 

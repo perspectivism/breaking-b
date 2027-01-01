@@ -63,10 +63,12 @@ Until an Admin finishes first-run setup, everything under `/api/v1` but `/api/v1
 - `bundleId` from a result, sent back with the same body, replays it with the same data; `POST /api/v1/explanations` does the same and returns the step-by-step math, with `supplied` holding the steps of the scenario using supplied rates when the body has any.
 
 ```bash
-curl -s https://<your-host>/api/v1/price -H 'Content-Type: application/json' -d '{
+curl -s http://127.0.0.1:8080/api/v1/price -H 'Content-Type: application/json' -d '{
   "lines": [{ "id": "1", "code": "E0100", "modifiers": ["NU"], "dateOfService": "2026-05-01", "location": { "zip": "<zip>" } }]
 }'
 ```
+
+This asks a local instance. On a deployment, use its own address and add `-H "Authorization: Bearer $TOKEN"` ([Get a token](#get-a-token)).
 
 ## Results
 
@@ -213,7 +215,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | A line's Medicare rate, before pricing | `POST /api/v1/price?preview=true`, `amounts.feeSchedule` | `price` |
 | **Denied** on a line | The same, `amounts.allowed` of 0 with its reason in `facts.defaults` | `price`, the same fields |
 | **Price claim**, **Reprice claim** | `POST /api/v1/price` | `price` |
-| Search for a code or a service | `POST /api/v1/codes/search`; `step` and `meaningLater` for a list that shows as it fills | `search_codes` |
+| Search for a code or a service | `POST /api/v1/codes/search`; `byCode`, `load`; `step` and `meaningLater` for a list that shows as it fills | `search_codes`, `byCode`, `load`; always the whole list, so there is no `step` |
 | **Close matches** | The same, `items[].matched` of `meaning` or `similar` | `search_codes`, the same field |
 | Modifiers | `POST /api/v1/modifiers/search` | `search_modifiers` |
 | Why am I being asked this? | `POST /api/v1/required-inputs`, `reason`, `rule`, `indicator` | `get_required_inputs`, `reason`, `rule`, `indicator` |
@@ -259,7 +261,7 @@ Each web app label maps to one field or endpoint here and one tool in the Model 
 | Bulk job: Estimate unavailable, Priced with earlier rates, Lines included | `status` `unavailable`, `provisional`; `totals[].included`, `excluded`, `referenceDate`, `geography` | none |
 | Bulk job: Downloads, Include each line's steps | `results.csv`, `summary.csv`, `results.json`, `results.ndjson`, `trace` | none |
 | Administration: Status, Needs attention, Available pricing dates, Bulk jobs | `GET /api/v1/admin/status`, `warnings`, `availablePricingDates`, `jobs`; `GET /api/v1/admin/jobs` | none: administration is not offered to agents |
-| Releases, Sources, Waiting for a decision, Settings, Webhooks, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/cpt` | none |
+| Releases, Sources, Waiting for a decision, Settings, Webhooks, Licenses, CPT content | `GET /api/v1/admin/releases`, `GET /api/v1/admin/sources`, `GET /api/v1/admin/mappings`, `GET /api/v1/admin/settings`, `GET /api/v1/admin/webhooks`, `GET /api/v1/admin/licenses`, `GET /api/v1/admin/cpt` | none |
 | Setup: **I accept**, **Accept all and start pricing**, **Accept all**, **Finish setup** | `GET /api/v1/admin/setup`, `GET /api/v1/admin/licenses`, `POST /api/v1/admin/setup` with the CPT license, `POST /api/v1/admin/licenses/acceptances` for the others, `POST /api/v1/catalog/loads` with `year` | none |
 | Settings: **Save changes**, once for each section changed | `PUT /api/v1/admin/settings/{section}`, `section`: `ingestion`, `retention`, `ai` | none |
 | Settings: **Export settings**, Import a settings file | `GET /api/v1/admin/settings/export`, `POST /api/v1/admin/settings/import` | none |

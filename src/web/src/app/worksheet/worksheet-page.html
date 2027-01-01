@@ -387,7 +387,12 @@
                         {{ rate?.asking ? "Finding the rate…" : "Rate before your change" }}
                       } @else {
                         {{ shown.national ? "National Medicare rate" : "Medicare rate"
-                        }}{{ forUnits(line) }}
+                        }}{{ forUnits(line)
+                        }}{{
+                          shown.rates.length === 1 && shown.rates[0].label
+                            ? ", " + shown.rates[0].label
+                            : ""
+                        }}
                       }
                     </p>
                     <div [class.before]="rate?.kind === 'loading'">
@@ -397,7 +402,7 @@
                           [class.several]="shown.rates.length > 1"
                           [class.range]="r.to"
                         >
-                          @if (r.label) {
+                          @if (r.label && shown.rates.length > 1) {
                             <span class="hint">{{ r.label }}</span>
                           }
                           <span class="value">{{ dollars(r.value) }}</span>
@@ -619,9 +624,14 @@
               <div class="details">
                 <div>
                   <!-- Why it is denied comes first, and apart from the links about the code. -->
-                  @if (rate?.kind === "none" && rate?.denied && rate.text) {
-                    <p class="denial" [class.before]="rate?.asking">
-                      <app-status kind="critical" class="reason">{{ rate.text }}</app-status>
+                  @for (why of denialsOf(rate); track why) {
+                    <p
+                      class="denial"
+                      [class.before]="
+                        rate?.kind === 'loading' || (rate?.kind === 'none' && rate?.asking)
+                      "
+                    >
+                      <app-status kind="critical" class="reason">{{ why }}</app-status>
                     </p>
                   }
                   @if (item(line); as item) {

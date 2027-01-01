@@ -259,6 +259,8 @@ codex mcp add breaking-b --url https://<your-host>/mcp --oauth-client-id <client
 codex mcp login breaking-b
 \`\`\`
 
+A local instance needs no client ID and no sign-in: leave \`--client-id\` or \`--oauth-client-id\` out and skip the login command.
+
 The web app's **AI assistants** page has these commands filled in for your instance. More: [Connecting](docs/mcp.md#connecting).
 
 ${END}`;

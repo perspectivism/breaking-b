@@ -20,7 +20,7 @@ The release is waiting for a person, or for something to change. Nothing from it
 | `error` | If the detail says the file could not be saved, make room on the volume for downloaded files. **Retry**; if it fails again, see [Ingestion failing](ingestion-failing.md) |
 | `file` | **Retry**, or supply the file on **Releases** |
 | `layout` | Apply a mapping pack, edit the definition on **Sources**, or ask Foundry for a proposal ([when CMS changes something](../data-pipeline.md#when-cms-changes-something)) |
-| `license` | An Admin reads and accepts the license text on **CPT content** |
+| `license` | An Admin accepts the license the release names on **Licenses** |
 | `link`, `terms` | Edit the definition, or verify the terms again on **Sources** |
 | `validation` | See [Validation failure](validation-failure.md) |
 

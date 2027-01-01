@@ -31,7 +31,8 @@ internal static partial class LineAnswers
     /// <summary>Whether the question asks which modifiers the claim's lines need, and nothing else.</summary>
     public static bool AsksModifiers(string question) => Modifiers().IsMatch(question);
 
-    public static AnswerResponse PatientOwes(PriceResponse result, ExplanationResponse explained)
+    /// <param name="notAssigned">Whether the request says the claim is not assigned, though not every line can be priced so.</param>
+    public static AnswerResponse PatientOwes(PriceResponse result, ExplanationResponse explained, bool notAssigned)
     {
         var each = new List<(string Line, string Text)>();
         foreach (var line in result.Lines)
@@ -51,35 +52,42 @@ internal static partial class LineAnswers
 
         List<string> says = [.. Each(each)];
         says.AddRange(ClaimAmounts.PatientOfClaim(result.Lines).Select(c => c.Text));
-
-        var estimates = result.Lines.SelectMany(l => l.Estimates.Select(e => (l.Id, Estimate: e))).ToList();
         says.AddRange(Each(result.Lines.SelectMany(l => Denied(l).Select(d => (l.Id, d)))));
+        says.AddRange(WhoPays(result, explained, notAssigned, shares: false));
+        return Written(says);
+    }
+
+    // What sets the patient's share and Medicare's, each thing said once for the lines it is true of.
+    private static List<string> WhoPays(PriceResponse result, ExplanationResponse explained, bool notAssigned, bool shares)
+    {
+        var says = new List<string>();
+        var estimates = result.Lines.SelectMany(l => l.Estimates.Select(e => (l.Id, Estimate: e))).ToList();
 
         // A line without an amount has no share to explain.
         estimates.RemoveAll(e => Denials.Of(e.Estimate) is not null || e.Estimate.Amounts.GetValueOrDefault("allowed")?.Value is null);
-        says.AddRange(Each(estimates.SelectMany(e => e.Estimate.Facts.Defaults.Where(d => OfPatients.Contains(d.Reason)).Select(d => (e.Id, d.Text)))));
+        says.AddRange(Each(estimates.SelectMany(e => e.Estimate.Facts.Defaults.Where(d => OfPatients.Contains(d.Reason) || (notAssigned && d.Reason == ReasonCodes.DefaultAssignment)).Select(d => (e.Id, d.Text)))));
 
         // Each rate with the lines it is taken on, read from the steps that take it. The limiting charge sets what the patient
         // owes on a line that is not assigned, so its rate explains nothing.
-        var shares = new List<Share>();
+        var rates = new List<Share>();
         foreach (var (id, estimate) in estimates.Where(e => !IsUnassigned(e.Estimate)))
         {
             var steps = explained.Lines.Where(l => l.Line == id).SelectMany(l => l.Estimates)
                 .FirstOrDefault(e => (e.PaymentSystem, e.Setting, e.QpStatus) == (estimate.PaymentSystem, estimate.Setting, estimate.QpStatus))?.Trace ?? [];
             var limit = steps.FirstOrDefault(s => s.Result.Name == CommonRules.LimitedCoinsurance && Number(s.Result.Value) < Number(s.Inputs[0].Value));
-            shares.AddRange(Rates(steps, CommonRules.Coinsurance).Where(r => r > 0)
-                .Select(r => new Share(id, Payee(result, id, estimate), r, steps.Any(s => s.Rule == CommonRules.Deductible), limit is null ? null : Number(limit.Inputs[1].Value))));
+            rates.AddRange(Rates(steps, CommonRules.Coinsurance).Where(r => r > 0)
+                .Select(r => new Share(id, Payee(result, id, estimate), r, steps.Any(s => s.Rule == CommonRules.Deductible), limit is null ? null : Number(limit.Inputs[1].Value), limit?.Inputs[1].Name == CommonRules.LimitLeft)));
         }
 
-        if (shares.Select(r => r.Rate).Distinct().ToList() is [var standard])
+        if (rates.Select(r => r.Rate).Distinct().ToList() is [var standard])
         {
             // A line whose deductible waits on an earlier line's answer has no such step, but its amounts show the rate.
-            shares.AddRange(estimates.Where(e => shares.TrueForAll(r => r.Line != e.Id) && !IsUnassigned(e.Estimate) && TakesOnly(e.Estimate, standard))
-                .Select(e => new Share(e.Id, Payee(result, e.Id, e.Estimate), standard, true, null)).ToList());
+            rates.AddRange(estimates.Where(e => rates.TrueForAll(r => r.Line != e.Id) && !IsUnassigned(e.Estimate) && TakesOnly(e.Estimate, standard))
+                .Select(e => new Share(e.Id, Payee(result, e.Id, e.Estimate), standard, true, null, false)).ToList());
         }
 
         var order = result.Lines.Select(l => l.Id).ToList();
-        says.AddRange(Each(shares.OrderByDescending(s => s.Rate).ThenBy(s => order.IndexOf(s.Line)).Select(s => (s.Line, To(s.Payee, s.Text)))));
+        says.AddRange(Each(rates.OrderByDescending(s => s.Rate).ThenBy(s => order.IndexOf(s.Line)).Select(s => (s.Line, To(s.Payee, s.Text)))));
 
         var traced = explained.Lines.Where(l => estimates.Exists(e => e.Id == l.Line)).SelectMany(l => l.Estimates).SelectMany(e => e.Trace).ToList();
         if (traced.Exists(s => s.Rule == CommonRules.Deductible))
@@ -92,13 +100,96 @@ internal static partial class LineAnswers
             // Not assigned, the patient owes up to the limiting charge less what Medicare pays after the cut (ADJ-08).
             var bears = estimates.Where(e => IsUnassigned(e.Estimate)).Select(e => e.Id).Distinct().ToList();
             says.Add($"Medicare's own payment is cut by {Percent(cut)} (sequestration). "
-                + (bears.Count == 0 ? "The patient does not owe that cut."
+                + (bears.Count == 0 ? $"The patient does not owe that cut{(shares ? ", so the two shares add up to less than what Medicare allows" : "")}."
                     : estimates.TrueForAll(e => bears.Contains(e.Id)) ? "The patient's amount includes that cut, because the claim is not assigned."
-                    : $"The patient's amount includes that cut for {ClaimAmounts.Lines(bears)}, not assigned, and for no other line."));
+                    : $"The patient's amount includes that cut for {ClaimAmounts.Lines(bears)}, priced as not assigned."));
         }
 
-        return Written(says);
+        return says;
     }
+
+    /// <summary>How each line's allowed amount comes about, by line, and what sets who pays it, for a question that asks how.</summary>
+    public static (IReadOnlyDictionary<string, string> Lines, IReadOnlyList<string> All) How(PriceResponse result, ExplanationResponse explained) =>
+        (result.Lines.Select(l => (l.Id, Says: Steps(l, explained))).Where(l => l.Says.Length > 0).ToDictionary(l => l.Id, l => l.Says, StringComparer.Ordinal),
+            WhoPays(result, explained, notAssigned: false, shares: true));
+
+    // What each payment system's prices are called.
+    private static readonly Dictionary<string, string> Lists = new(StringComparer.Ordinal)
+    {
+        ["ambulance"] = "the ambulance fee schedule",
+        ["anesthesia"] = "Medicare's anesthesia rates",
+        ["asc"] = "the ambulatory surgical center rates",
+        ["clinical-lab"] = "the clinical laboratory fee schedule",
+        ["dmepos"] = "the DMEPOS fee schedule",
+        ["opps"] = "the hospital outpatient rates",
+        ["part-b-drugs"] = "the Part B drug prices",
+        ["physician-fee-schedule"] = "the physician fee schedule",
+        ["vaccine-administration"] = "the vaccine administration rates",
+    };
+
+    private static string Steps(LineBodyResult line, ExplanationResponse explained)
+    {
+        var steps = explained.Lines.Where(l => l.Line == line.Id).SelectMany(l => l.Estimates).GroupBy(e => e.PaymentSystem).ToDictionary(g => g.Key, g => g.Select(e => Adjusts(e.Trace)).ToList(), StringComparer.Ordinal);
+        var several = line.Estimates.Select(e => e.Payee).Distinct().Count() > 1;
+        return string.Join(" ",
+            from e in line.Estimates.DistinctBy(e => (e.PaymentSystem, Payee: several ? e.Payee : null))
+            where e.Amounts.GetValueOrDefault("allowed")?.Value is not null && Lists.ContainsKey(e.PaymentSystem)
+            let of = steps.GetValueOrDefault(e.PaymentSystem) ?? []
+            select $"It is priced from {Lists[e.PaymentSystem]}{(several && e.Payee is { } payee ? $" for the {payee}" : "")}{Calculation(of)}.");
+    }
+
+    // The steps that change an amount of money before anyone pays it: a number of units, a share for both sides, a limit.
+    // Those that only work out the published rate are under "Show the math".
+    private static List<StepBody> Adjusts(IReadOnlyList<StepBody> trace)
+    {
+        var steps = trace.TakeWhile(s => s.Rule is not (CommonRules.Coinsurance or CommonRules.Deductible or CommonRules.Sequestration))
+            .Where(s => s.Operation is "multiply" or "divide" or "lesserOf" or "greaterOf" && s.Inputs.Count > 1 && s.Inputs[0].Format == "dollars" && s.Result.Format == "dollars"
+                && !(s.Operation == "multiply" && s.Inputs.Skip(1).All(i => i.Format != "dollars" && Number(i.Value) == 1))).ToList();
+
+        // Units multiplied in and divided out again, for an amount paid by side, cancel out.
+        for (var i = 0; i + 1 < steps.Count; i++)
+        {
+            if (steps[i] is { Operation: "multiply" } times && steps[i + 1] is { Operation: "divide" } by && by.Inputs[0].Value == times.Result.Value && by.Result.Value == times.Inputs[0].Value)
+            {
+                steps.RemoveRange(i, 2);
+                i--;
+            }
+        }
+
+        return steps;
+    }
+
+    // With numbers where every estimate of the line has the same; an amount that depends on an open answer is only named.
+    private static string Calculation(List<List<StepBody>> each)
+    {
+        if (each.Count == 0 || each[0].Count == 0 || each.Exists(e => !e.Select(s => s.Formula.Length == 0 ? "" : s.Rule + s.Operation).SequenceEqual(each[0].Select(s => s.Rule + s.Operation))))
+        {
+            return "";
+        }
+
+        return ": " + string.Join("; ", each[0].Select((step, n) =>
+        {
+            var inputs = step.Inputs.Select((input, i) => each.TrueForAll(e => e[n].Inputs.Count > i && e[n].Inputs[i].Value == input.Value) ? $"{Small(input.Name)} {Shown(input)}" : Small(input.Name)).ToList();
+            var result = each.TrueForAll(e => e[n].Result.Value == step.Result.Value) ? $" = {Shown(step.Result)}" : "";
+            return step.Operation switch
+            {
+                "multiply" => string.Join(" × ", inputs) + result,
+                "divide" => string.Join(" ÷ ", inputs) + result,
+                "lesserOf" => $"the lesser of {And(inputs)}{result}",
+                _ => $"the greater of {And(inputs)}{result}",
+            };
+        }));
+    }
+
+    // A name that starts a step's input starts no sentence here; an acronym keeps its capitals.
+    private static string Small(string name) => name.Length > 1 && char.IsUpper(name[0]) && !char.IsUpper(name[1]) ? char.ToLowerInvariant(name[0]) + name[1..] : name;
+
+    private static string Shown(ValueBody value) => value.Format switch
+    {
+        "dollars" => ClaimAmounts.Dollars(Number(value.Value)),
+        "percent" => Percent(Number(value.Value)),
+        _ => value.Value,
+    };
 
     public static AnswerResponse NeededModifiers(PriceResponse result, RequiredInputsResponse inputs, IReadOnlyList<string> asked)
     {
@@ -172,11 +263,11 @@ internal static partial class LineAnswers
         select line.Estimates.Select(o => o.Payee).Distinct().Count() > 1 && e.Payee is { } payee ? $"On the {payee}'s claim: {denied.Text}" : denied.Text;
 
     /// <summary>What sets the patient's share of a line, in words.</summary>
-    private sealed record Share(string Line, string? Payee, decimal Rate, bool Deductible, decimal? Limit)
+    private sealed record Share(string Line, string? Payee, decimal Rate, bool Deductible, decimal? Limit, bool Left)
     {
         public string Text =>
             (Deductible ? $"The patient pays any of the yearly deductible still open, then a coinsurance of {Percent(Rate)} of the rest of what Medicare allows" : $"The patient pays a coinsurance of {Percent(Rate)} of what Medicare allows")
-            + (Limit is { } most ? $", held to Medicare's limit of {ClaimAmounts.Dollars(most)} for the line." : ".");
+            + (Limit is { } most ? Left ? $", held to the {ClaimAmounts.Dollars(most)} left of Medicare's limit for the month." : $", held to Medicare's limit of {ClaimAmounts.Dollars(most)} for the line." : ".");
     }
 
     // Whose claim an estimate is of, where a line has more than one.
@@ -224,7 +315,7 @@ internal static partial class LineAnswers
 
     private static bool Names(string text) => text.Contains("modifier", StringComparison.OrdinalIgnoreCase);
 
-    private static string And(IReadOnlyList<string> of) => of.Count == 1 ? of[0] : $"{string.Join(", ", of.Take(of.Count - 1))} and {of[^1]}";
+    private static string And(List<string> of) => of.Count == 1 ? of[0] : $"{string.Join(", ", of.Take(of.Count - 1))} and {of[^1]}";
 
     // A choice of two entered together is one choice.
     private static string Or(IReadOnlyList<string> choices)

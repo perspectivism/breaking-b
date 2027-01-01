@@ -15,9 +15,9 @@ Embeddings from different models cannot be compared, so semantic matching stops 
 
 ## Fix
 
-- The change was intended, or the old model was retired: a new index is built within the hour, or at once with `dotnet BreakingB.Worker.dll ai embed`; **Status** shows how far it is. Searches keep using the old index until the new one is complete; the old one is kept 7 days.
+- The change was intended, or the old model was retired: a new index is built within the hour, or at once with the command `ai embed` ([how to run it](../data-pipeline.md#run-a-command-yourself)); **Status** shows how far it is. Searches keep using the old index until the new one is complete; the old one is kept 7 days.
 - The change was not intended: put the previous model version back in Foundry, and pin it against automatic upgrades where the deployment type allows.
-- The new index is worse: `dotnet BreakingB.Worker.dll ai embed rollback` returns to the previous index within its 7 days, with the previous model deployed.
+- The new index is worse: the command `ai embed rollback` ([how to run it](../data-pipeline.md#run-a-command-yourself)) returns to the previous index within its 7 days, with the previous model deployed.
 
 ## Related
 

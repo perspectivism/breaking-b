@@ -113,15 +113,16 @@ dns() {
   bb_az_read network dns record-set "${@:2}" --subscription "$sub" -g "$group" -z "$(lower "${1##*/}")"
 }
 # zone_ips ZONE_ID: the addresses in this deployment's A records there now, as
-# [{zone, host, record, ip}]; empty when they or the zone are gone. Fails when
-# the zone could not be read.
+# [{zone, host, record, ip, marked}], marked when deploy.sh wrote the record;
+# empty when they or the zone are gone. Fails when the zone could not be read.
 zone_ips() {
   local sets
   sets=$(dns "$1" a list) || return 1
   jq -c --arg zone "$1" --arg name "$(lower "${1##*/}")" --arg id "$ID" --argjson names "$NAMES" '[.[] | .name as $record
+    | (.metadata.breakingbdeployment? == $id) as $marked
     | (if $record == "@" then $name else $record + "." + $name end) as $host
-    | select(.metadata.breakingbdeployment? == $id or ($names | index($host)))
-    | (.aRecords // .ARecords // [])[] | {zone: $zone, host: $host, record: $record, ip: .ipv4Address}]' <<<"${sets:-[]}"
+    | select($marked or ($names | index($host)))
+    | (.aRecords // .ARecords // [])[] | {zone: $zone, host: $host, record: $record, ip: .ipv4Address, marked: $marked}]' <<<"${sets:-[]}"
 }
 # as_text: such entries read from standard input, for people.
 as_text() { jq -r 'map("\(.ip) (\(.host))") | join(", ")'; }
@@ -152,13 +153,13 @@ if [[ $GROUP_EXISTS == true ]]; then
 fi
 # The budget on the subscription, when it counts the cluster's nodes too.
 # Someone who may not read the subscription's budgets could not have made one,
-# so that matters only when the record says it was made, or nothing does.
+# so that matters only when the record says a run made one, or nothing does.
 SUB_SCOPE=${SCOPE%/resourceGroups/*}
 if SUB_BUDGETS=$(bb_budgets "$SUB_SCOPE" "$ID" "$GROUP" 2>/dev/null); then
   SUB_BUDGETS=$(jq -c 'map(select(.ours) | .id)' <<<"$SUB_BUDGETS")
 else
   SUB_BUDGETS='[]'
-  [[ $(jq -r '.budgetCoversNodes.value | tostring' <<<"$PARAMS") == false ]] || FAILED+=("the budget alert on the subscription (could not be read)")
+  [[ $(jq -r '"\(.budgetCoversNodes.value) \(.subscriptionBudgetMade.value // false)"' <<<"$PARAMS") == "false false" ]] || FAILED+=("the budget alert on the subscription (could not be read)")
 fi
 OWNED=$( (out owned | jq '.resources // []'; echo "$TAGGED") | jq -sc 'add | map(ascii_downcase) | unique' |
   jq -c --argjson listed "$LISTED" --arg id "$ID" --argjson budgets "$BUDGETS" 'map(. as $r | ($listed | map(select(.id == $r)) | first) as $live
@@ -308,6 +309,10 @@ fi
 ELSEWHERE=$(jq -r --arg zones "$ZONES" '($zones | split("\n") | map(select(. != "") | split("/") | last | ascii_downcase)) as $zones
   | map(select(. as $n | all($zones[]; . as $z | $n != $z and ($n | endswith("." + $z) | not)))) | join(" and ")' <<<"$NAMES")
 OUR_IPS=$(jq -c --argjson g "$GATEWAY_IPS" 'map(select(.ip | IN($g[])))' <<<"$RECORD_IPS")
+# Records deploy.sh wrote whose address is not the gateway's now: someone may
+# have pointed them elsewhere, or the gateway got another address since.
+STALE_IPS='[]'
+[[ $NODES_EXIST == false ]] || STALE_IPS=$(jq -c --argjson g "$GATEWAY_IPS" 'map(select(.marked and (.ip | IN($g[]) | not)))' <<<"$RECORD_IPS")
 # A recorded role assignment that is already gone needs nothing.
 PRESENT_ASSIGNMENTS='[]'
 while IFS= read -r assignment; do
@@ -328,6 +333,8 @@ report() {
   local left
   [[ -z $ELSEWHERE ]] ||
     bb_warn "teardown.sh cannot reach address records at another DNS provider. If you made any for $ELSEWHERE, delete them now: Azure may give the address to someone else, who could then answer under your name."
+  [[ $STALE_IPS == '[]' ]] ||
+    bb_warn "These address records were written by deploy.sh and do not hold this deployment's address, so they were kept: $(as_text <<<"$STALE_IPS"). If nothing else uses them, delete them now: Azure may give the address to someone else, who could then answer under your name."
   left=$(printf '%s\n' ${FAILED[@]+"${FAILED[@]}"} | sed '/^$/d' | awk '!seen[$0]++')
   if [[ -z $left ]]; then
     bb_done "Nothing left: no resource or app registration of deployment $ID remains."

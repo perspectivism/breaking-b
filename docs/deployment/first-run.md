@@ -16,7 +16,7 @@ Abbreviations: architecture decision record (ADR).
 
 ## Prerequisites
 
-- A running instance, and an account that holds the Admin role, assigned in the Microsoft Entra admin center ([Access control](../security/access-control.md#roles)).
+- A running instance, and an account that holds the Admin role, assigned in the Microsoft Entra admin center ([Access control](../security/access-control.md#roles)). A local instance signs you in as an Admin by itself.
 - To use Current Procedural Terminology (CPT) content: the authority to accept the license that the Centers for Medicare & Medicaid Services (CMS) shows for its files. Breaking B never accepts a license for you.
 
 Until setup is finished, the application programming interface (API) and Model Context Protocol (MCP) server answer `503`, and people who are not Admins see **Breaking B is being set up**.
@@ -50,7 +50,7 @@ The list holds the CPT license that CMS shows for its files, the American Dental
 
 ## What you get
 
-The Status page, under **Administration** in the header, starts with what needs attention. Below it is a row for each other question, with its answer; open one for the details (ADM-06): **What you can price** lists the dates of service each payment system can price, **Medicare files** each dataset's releases and next check, **Tools and addresses** how to connect your own program or an AI assistant and open Grafana, and **Bulk jobs and Admin role** the job queue and who holds the role. **AI** shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity. Grafana is at its own host name on Azure and with Helm ([who can open it](azure.md#who-can-open-grafana)), and at `http://127.0.0.1:3000/grafana/` with [Docker Compose](docker-compose.md).
+The Status page, under **Administration** in the header, starts with what needs attention. Below it is a row for each other question, with its answer; open one for the details (ADM-06): **What you can price** lists the dates of service each payment system can price, **Medicare files** each dataset's releases and next check, **Tools and addresses** how to connect your own program or an AI assistant and open Grafana, and **Bulk jobs and Admin role** the job queue and who holds the role. **AI features** shows each model role's deployment, model, status and latest evaluation, and whether the instance signs in to Foundry as its runtime identity. Grafana is at its own host name on Azure and with Helm ([who can open it](azure.md#who-can-open-grafana)), and at `http://127.0.0.1:3000/grafana/` with [Docker Compose](docker-compose.md).
 
 ![The Status page: what needs attention, including a release in use that changed far more than usual, when Medicare was last checked for new files with the Check for new files now button, then a row each for what you can price, open with the dates of service each payment system can price, Medicare files, AI, tools and addresses, and bulk jobs and the Admin role, closed with their answers.](../screenshots/admin-status.png)
 

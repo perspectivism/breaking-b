@@ -1,5 +1,5 @@
 import type { Line } from '../results/view';
-import { ratesOf, waitText } from './line-rates';
+import { denialsOf, ratesOf, type Rates, waitText } from './line-rates';
 
 /** A synthetic line result: only what a rate reads of it. */
 function line(
@@ -145,6 +145,31 @@ describe('ratesOf [WS-08]', () => {
     expect(ratesOf(over)).toMatchObject({ kind: 'rates' });
     deny(over.estimates[1]);
     expect(ratesOf(over)).toEqual({ kind: 'none', text: 'Too many units.', denied: true });
+  });
+
+  it('says which part of a line is denied, and keeps the rate of the part that is paid [WS-08, PS-04]', () => {
+    const visit = line([{ value: '100.00' }, { value: '200.00' }]);
+    const [hospital, clinician] = visit.estimates;
+    hospital.payee = 'facility';
+    clinician.payee = 'clinician';
+    const deny = (e: Line['estimates'][number], text: string) => {
+      e.facts.defaults = [{ reason: 'mue_line_denied', text }];
+      e.amounts['allowed'] = { status: 'available', value: '0.00', beforeEdits: [] };
+    };
+    deny(clinician, 'Over 1 unit.');
+    const part = ratesOf(visit);
+    expect(part).toMatchObject({
+      kind: 'rates',
+      rates: [{ label: 'paid to the hospital', value: '100.00' }],
+      denials: ['Medicare pays the clinician nothing for this line. Over 1 unit.'],
+    });
+    expect(denialsOf({ kind: 'loading', before: part as Rates, asking: true })).toEqual(
+      denialsOf(part),
+    );
+    deny(hospital, 'Over 2 units.');
+    expect(denialsOf(ratesOf(visit))).toEqual([
+      'Medicare pays the hospital nothing for this line. Over 2 units. Medicare pays the clinician nothing for this line. Over 1 unit.',
+    ]);
   });
 
   it('says beside the rate what a claim needs for Medicare to pay it [WS-08]', () => {

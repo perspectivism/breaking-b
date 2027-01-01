@@ -18,7 +18,6 @@ How Breaking B finds files from the Centers for Medicare & Medicaid Services (CM
 - [Loading on demand](#loading-on-demand)
 - [Recovery](#recovery)
 - [Settings](#settings)
-- [Not built yet](#not-built-yet)
 - [Related](#related)
 
 ## One run
@@ -76,6 +75,23 @@ The application image runs these as `BreakingB.Worker <command>`. Each needs `Co
 | `ai limits <json>` | Saves first-install AI usage limits, such as `{"dailyRequests": 50}`, unless an Admin has saved AI settings; never turns AI on |
 | `ai sign-in`, `ai sign-out` | Signs a local instance in to Foundry, with a device code or, as `ai sign-in browser`, on Microsoft's page; or removes that sign-in. `scripts/ai-setup.sh --sign-in` runs it ([ADR 0029](adr/0029-local-foundry-sign-in.md)) |
 | `restore prepare` | On a restored database, before anything else starts and with the `api` identity: deletes every job, turns CPT content off, withdraws its acceptance, and asks for all CPT content to be removed, which the next `ingest` run does first ([restore](runbooks/restore.md)) |
+
+### Run a command yourself
+
+With [Docker Compose](deployment/docker-compose.md), use the `app` service for `ai check` and `ingest` for the `ingest` and `ai embed` commands:
+
+```bash
+docker compose exec app dotnet BreakingB.Worker.dll ai check
+docker compose exec ingest dotnet BreakingB.Worker.dll ai embed
+```
+
+On Kubernetes, run `ai check` in the API's pod. An `ingest` or `ai embed` command needs the ingest identity, so start a job like the scheduled one with the command in its place; `kubectl get cronjob -n breaking-b` lists the names:
+
+```bash
+kubectl exec deployment/breaking-b-api -n breaking-b -- dotnet BreakingB.Worker.dll ai check
+kubectl create job ai-embed --from=cronjob/breaking-b-ingest -n breaking-b --dry-run=client -o json |
+  jq '.spec.template.spec.containers[0].args = ["ai", "embed"]' | kubectl apply -f -
+```
 
 One process works on a dataset at a time, under a database lock that ends with its connection. Running any command again does nothing twice, and a check resumes a release left half done.
 
@@ -366,10 +382,6 @@ The Settings page shows what an Admin is likely to change. The applications that
 | Limits for rows and amounts          | As in [Checks](#checks) |
 
 Publication, earlier years and limits can differ by dataset, and a dataset can be paused. Who may load data takes effect with the API that asks.
-
-## Not built yet
-
-Loading of equipment prices; the Kubernetes schedule and cloud archive. The [roadmap](specification/roadmap.md) says when.
 
 ## Related
 

@@ -86,6 +86,8 @@ param budgetAmount int
 param budgetEmails array
 @description('Whether the budget also counts the cluster\'s nodes, which are in a resource group of their own: that takes a budget on the subscription, which the deployer must be allowed to create.')
 param budgetCoversNodes bool = false
+@description('Whether any run of deploy.sh made a budget on the subscription; teardown.sh then says when it cannot look for it.')
+param subscriptionBudgetMade bool = false
 @description('The first day of the month the budget starts in; deploy.sh gives an existing budget\'s own.')
 param budgetStartDate string = utcNow('yyyy-MM-01')
 
@@ -405,6 +407,7 @@ output attention array = attention
 @description('Where deploy.sh wrote the address records; teardown.sh looks there.')
 output dnsZoneResourceId string = dnsZoneResourceId
 output earlierDnsZones array = earlierDnsZones
+output subscriptionBudgetMade bool = subscriptionBudgetMade
 output owned object = {
   resources: concat(
     [

@@ -35,7 +35,12 @@ describe('SignIn', () => {
       const signIn = TestBed.runInInjectionContext(() => new WatchedSignIn());
       leave(signIn);
       void signIn.token();
-      await settled();
+      // A redirect that is to come is waited for; that none comes shows only after a while.
+      await (redirects > 0
+        ? vi.waitFor(() => {
+            expect(signIn.redirects).toBe(redirects);
+          })
+        : settled());
       expect(signIn.redirects).toBe(redirects);
     }
   });

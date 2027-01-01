@@ -487,7 +487,8 @@ export class AskBox {
     return [
       c.dateOfService &&
         `date of service ${c.dateOfService.replace(/^(\d+)-(\d+)-(\d+)$/, '$2/$3/$1')}`,
-      c.modifiers && `modifiers ${c.modifiers.join(' ') || 'none'}`,
+      c.modifiers &&
+        `modifiers ${[...c.modifiers, c.otherModifiers ? `${String(c.otherModifiers)} other` : ''].filter(Boolean).join(' and ') || 'none'}`,
       c.units && `units ${c.units}`,
       c.setting && `setting ${c.setting}`,
       c.rentalMonth != null && `rental month ${String(c.rentalMonth)}`,

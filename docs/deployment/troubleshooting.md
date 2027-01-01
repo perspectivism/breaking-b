@@ -29,7 +29,7 @@ Logs never contain uploaded claims or their contents (BULK-05); never share an u
 
 | Symptom | Cause and fix |
 | --- | --- |
-| "Need admin approval" at sign-in | Consent was not granted for the organization. An administrator grants it in the Entra admin center (the app registration, **API permissions**, **Grant admin consent**); people cannot consent themselves, since the application requires assignment. |
+| "Need admin approval" at sign-in | Consent was not granted for the organization. An administrator grants it in the Entra admin center (**Enterprise applications**, the application named in the deployment's summary, **Permissions**, **Grant admin consent**); people cannot consent themselves, since the application requires assignment. |
 | Signed in, but refused | The person holds neither Admin nor User. Assign a role on the app registration's **Users and groups** page; group assignment needs Entra ID P1 or P2. |
 | Grafana refuses someone | Grafana has a list of people of its own, which Breaking B's Admins are not on: [Who can open Grafana](azure.md#who-can-open-grafana). |
 | The Roles page lists nobody | [Let Breaking B list its role holders](azure.md#let-breaking-b-list-its-role-holders). |

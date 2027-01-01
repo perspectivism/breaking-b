@@ -106,7 +106,7 @@ Spec 2 A0, checked on 2026-12-08 in the coding agent's shell. Integrated termina
 
 Only the host runs Docker. The dev container has no Docker socket and no Docker CLI: access to the host's Docker is equivalent to root on the host, which would undo the container's isolation and the Claude Code sandbox inside it. Commands that need Docker therefore run on the host, where you see and approve them.
 
-Local Uniform Resource Locators (URLs): `docker compose up` will print the app, application programming interface (API) docs, Grafana and PostgreSQL addresses when it starts. Every port is published on `127.0.0.1` only; `scripts/guards/check-host-config.sh` rejects a port published on all interfaces. `compose.yaml` so far holds only the app, at `http://127.0.0.1:8080`.
+Local Uniform Resource Locators (URLs): `docker compose up` prints the app, application programming interface (API) docs, Grafana and PostgreSQL addresses when it starts ([Docker Compose](deployment/docker-compose.md)). Every port is published on `127.0.0.1` only; `scripts/guards/check-host-config.sh` rejects a port published on all interfaces.
 
 ## Build, test and lint
 

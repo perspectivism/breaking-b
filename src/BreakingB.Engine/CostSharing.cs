@@ -293,8 +293,8 @@ internal static class CostSharing
             };
             if (earlier is not null)
             {
-                most = trace.Add(cap.Rule, "Most left for the line", Operation.Subtract, [most, earlier], when: when);
-                most = most.Value >= 0 ? most : trace.Add(cap.Rule, "Most left for the line", Operation.GreaterOf, [most, new TraceValue("None", 0, new StatedByRule(cap.Rule))], when: when);
+                most = trace.Add(cap.Rule, CommonRules.LimitLeft, Operation.Subtract, [most, earlier], when: when);
+                most = most.Value >= 0 ? most : trace.Add(cap.Rule, CommonRules.LimitLeft, Operation.GreaterOf, [most, new TraceValue("None", 0, new StatedByRule(cap.Rule))], when: when);
             }
 
             coinsurance = trace.Add(cap.Rule, CommonRules.LimitedCoinsurance, Operation.LesserOf, [coinsurance, most], when: when);

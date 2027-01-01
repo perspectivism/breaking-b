@@ -15,7 +15,7 @@ public sealed record RetentionSettings
 }
 
 /// <summary>What CPT content this instance uses, and the channels that serve it (CPT-01 to CPT-03, CPT-10).</summary>
-[Description("What Current Procedural Terminology (CPT) content this instance uses, and where it is served (CPT-01 to CPT-03, CPT-10). Only the CPT content page changes it, and an import never does.")]
+[Description("What Current Procedural Terminology (CPT) content this instance uses, and where it is served (CPT-01 to CPT-03, CPT-10). Setup, the Licenses page and the CPT content page change it, and an import never does.")]
 public sealed record CptSettings
 {
     public const string Key = "cpt";
@@ -24,7 +24,7 @@ public sealed record CptSettings
     public const string Download = "download";
     public const string Upload = "upload";
 
-    [Description("none, download (codes from CMS files) or upload (also an Admin's own descriptions). Changed on the CPT content page, under an accepted license.")]
+    [Description("none, download (codes from CMS files) or upload (also an Admin's own descriptions). Set by accepting the CPT license, in setup or on the Licenses or CPT content page.")]
     public string Mode { get; init; } = None;
 
     [Description("Where Level I content is served.")]
@@ -77,7 +77,7 @@ public sealed record AiSettings
     [Description("The most output tokens one AI request may use, a model's reasoning included, from 100 to 100,000 (ADM-11).")]
     public int MaxOutputTokens { get; init; } = 16000;
 
-    [Description("AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to five. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.")]
+    [Description("AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to six. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it.")]
     public int DailyAnswers { get; init; } = 1000;
 
     [Description("Web lookup requests one batch may send, from 1 to 500.")]

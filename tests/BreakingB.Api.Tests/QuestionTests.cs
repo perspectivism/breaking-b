@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BreakingB.Admin;
 using BreakingB.Ai;
 using BreakingB.Api.Hosting;
@@ -315,8 +316,8 @@ public sealed class QuestionTests : IAsyncLifetime
     private static object Again(string line, string? units = null, string[]? modifiers = null, string? setting = null) =>
         new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line, units, modifiers, setting, rentalMonth = (int?)null } };
 
-    private static object NoAnswer(bool price, bool rule = false) =>
-        new { asksForPrice = price, asksForRule = rule, ruleStatedIn = Array.Empty<string>(), answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null };
+    private static object NoAnswer(bool price, bool rule = false, bool? change = null) =>
+        new { asksForPrice = price, asksForChange = change, asksForRule = rule, ruleStatedIn = Array.Empty<string>(), answer = Array.Empty<object>(), noSource = true, aboutMedicare = true, priceAgain = (object?)null };
 
     private static object CaneOn(string id, object? units = null, string? modifier = "NU") =>
         new { id, code = Cane, modifiers = modifier is null ? [] : new[] { modifier }, dateOfService = "2026-05-01", location = new { zip = Zip }, units = units ?? 1 };
@@ -393,7 +394,10 @@ public sealed class QuestionTests : IAsyncLifetime
 
         Assert.Contains(said, s => s.StartsWith("Line 1: Not assigned: the patient can owe up to the limiting charge of $", StringComparison.Ordinal));
         Assert.DoesNotContain(said, s => s.StartsWith("Line 1", StringComparison.Ordinal) && s.Contains("coinsurance", StringComparison.Ordinal));
-        Assert.Contains("Medicare's own payment is cut by 2% (sequestration). The patient's amount includes that cut for line 1, not assigned, and for no other line.", said);
+        Assert.Contains("Medicare's own payment is cut by 2% (sequestration). The patient's amount includes that cut for line 1, priced as not assigned.", said);
+
+        // A supplier's line is priced as assigned all the same, and says that this is assumed.
+        Assert.Contains("Line 2: Assumes the supplier or provider accepts assignment.", said);
         Assert.Empty(Responses);
     }
 
@@ -514,9 +518,10 @@ public sealed class QuestionTests : IAsyncLifetime
     [Trait("Req", "AI-01")]
     public async Task What_is_wrong_never_ends_on_a_heading()
     {
-        var said = Texts(await SaysAsync("What is wrong with this claim?", [.. Enumerable.Range(1, 13).Select(i => CaneOn($"{i}", 10 + i)), CaneOn("14", modifier: "RR")]));
+        var said = Texts(await SaysAsync("What is wrong with this claim?", [.. Enumerable.Range(1, 13).Select(i => CaneOn($"{i}", 10 + i))]));
         var rest = said.IndexOf("The estimate shows the rest on each line.");
-        Assert.True(rest < 0 || !said[rest - 1].EndsWith(':'), string.Join('\n', said));
+        Assert.Equal(13, rest);
+        Assert.StartsWith("Line 13:", said[rest - 1], StringComparison.Ordinal);
     }
 
     // With two modifiers that set the rate together, both are named.
@@ -582,8 +587,13 @@ public sealed class QuestionTests : IAsyncLifetime
         Foundry.Answer(NoAnswer(price: true));
         var said = Texts(await SaysAsync("What would the claim pay without the modifier on line 2?", CaneOn("1"), CaneOn("2")));
         Assert.Contains(said, s => s.StartsWith("Line 2, with the change: no price. Enter modifier", StringComparison.Ordinal));
-        Assert.DoesNotContain(said, s => s.Contains("the same", StringComparison.Ordinal));
         Assert.Contains("why it has no price", Responses.Last(), StringComparison.Ordinal);
+
+        // Asked of the claim, the rest of it is the answer as well: what stays, and the new total without the line.
+        Assert.Equal("The other line stays the same.", said[1]);
+        Assert.StartsWith("The whole claim with the change, adding up line 1: Medicare allows $100.00", said[2], StringComparison.Ordinal);
+        Assert.EndsWith("Line 2 is not in it.", said[2], StringComparison.Ordinal);
+        Assert.Equal(3, said.Count);
     }
 
     // Found with a real model: it said the amounts stay the same and asked for no price. The words name the change.
@@ -619,10 +629,11 @@ public sealed class QuestionTests : IAsyncLifetime
         Foundry.Answer(NoAnswer(price: true));
         Foundry.Answer(NoAnswer(price: true));
         var said = Assert.Single(Texts(await SaysAsync("What would the claim pay without the modifier?", CaneOn("1"), CaneOn("2"))));
-        Assert.StartsWith("Breaking B could not tell which line to change.", said, StringComparison.Ordinal);
+        Assert.StartsWith("Breaking B could not tell which line or modifier to change.", said, StringComparison.Ordinal);
         Assert.Contains("nothing you are given says what the claim comes to with it", Responses.Last(), StringComparison.Ordinal);
 
-        Foundry.Answer(NoAnswer(price: true));
+        // The model says itself that the question is about a change, and did not name it.
+        Foundry.Answer(NoAnswer(price: true, change: true));
         Foundry.Answer(Again("1", modifiers: NewEquipment));
         Foundry.Answer(NoAnswer(price: true));
         Assert.StartsWith("Line 1, with the change: Medicare allows $100.00", Texts(await SaysAsync("What would it pay as a new item instead, with a modifier?", CaneOn("1", modifier: null)))[0], StringComparison.Ordinal);
@@ -642,7 +653,14 @@ public sealed class QuestionTests : IAsyncLifetime
     [Theory]
     [InlineData("All 2 lines are priced from the physician fee schedule.", false)]
     [InlineData("Line 1 is paid under the clinical laboratory fee schedule.", false)]
+    [InlineData("Both lines are priced from the physician fee schedule.", false)]
     [InlineData("Line 1 is paid under the DMEPOS fee schedule.", true)]
+    [InlineData("Line 1 has no physician fee schedule amount.", true)]
+    [InlineData("Line 1 is outside the physician fee schedule.", true)]
+    [InlineData("Line 1 is a cane, and no drug price applies to it.", true)]
+    [InlineData("Line 1 is a cane under the DMEPOS fee schedule; all the physician lines are paid under the physician fee schedule.", true)]
+    [InlineData("Line 1 is priced from the DMEPOS fee schedule, while line 2 is under the physician fee schedule.", true)]
+    [InlineData("Line 1 is the training and line 2 is the cane, priced from the physician fee schedule.", true)]
     [InlineData("Line 1 is not paid under the physician fee schedule.", true)]
     [Trait("Req", "AI-01")]
     public async Task A_line_is_put_under_no_fee_schedule_it_is_not_priced_from(string sentence, bool kept)
@@ -711,7 +729,7 @@ public sealed class QuestionTests : IAsyncLifetime
         const string question = "Explain how much every line pays and the claim total.";
         Foundry.Answer(NoAnswer(price: true));
         await SaysAsync(question, CaneOn("1"), CaneOn("2"), CaneOn("3"));
-        var claim = System.Text.RegularExpressions.Regex.Match(Responses.Last(), @"(R\d+)[^R]{1,40}line[^R]{1,40}the whole claim, amounts").Groups[1].Value;
+        var claim = Regex.Match(Responses.Last(), @"(R\d+)[^R]{1,40}line[^R]{1,40}the whole claim, amounts").Groups[1].Value;
 
         Foundry.Answer(new
         {
@@ -722,9 +740,165 @@ public sealed class QuestionTests : IAsyncLifetime
             priceAgain = (object?)null,
         });
         var said = Texts(await SaysAsync(question, CaneOn("1"), CaneOn("2"), CaneOn("3")));
-        Assert.StartsWith("Line 1 is the fee schedule amount", said[0], StringComparison.Ordinal);
-        Assert.Contains(said, s => s.StartsWith("Line 2: Medicare allows", StringComparison.Ordinal));
-        Assert.True(said.FindLastIndex(s => s.StartsWith("Line 3: Medicare allows", StringComparison.Ordinal)) is > 0 and var last && said.IndexOf("Together the claim comes to $300.00.") > last);
+
+        // The estimate's own sentence for each line and for the claim, whatever the model made of them.
+        Assert.All([1, 2, 3], n => Assert.StartsWith($"Line {n}: Medicare allows $100.00", said[n - 1], StringComparison.Ordinal));
+        Assert.StartsWith("The whole claim, adding up all 3 lines: Medicare allows $300.00", said[3], StringComparison.Ordinal);
+        Assert.DoesNotContain(said, s => s.StartsWith("Together", StringComparison.Ordinal));
+    }
+
+    // Found with a real model: its one sentence cited line 1's record and the claim's, took line 1's place, and the total was
+    // told inside it. How a line is calculated is written from the engine's steps.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "RES-03")]
+    public async Task How_every_line_is_calculated_is_told_from_the_steps()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(Sided("1"));
+        object service = new { id = "1", code = PhysicianService, units = 2, dateOfService = "2026-05-01", setting = "nonFacility", qpStatus = "notQp", location = new { zip = Zip } };
+        object second = new { id = "2", code = PhysicianService, dateOfService = "2026-05-02", setting = "nonFacility", qpStatus = "notQp", location = new { zip = Zip } };
+        Foundry.Answer(new { asksForPrice = true, asksForRule = false, answer = new[] { Sentence("Line 1 comes to $90.00 and the whole claim to $150.00.", "fact", "R1", "S1") }, noSource = false, priceAgain = (object?)null });
+
+        const string question = "Explain how every line was calculated, and what the whole claim comes to.";
+        var said = Texts(await SaysAsync(question, service, second));
+
+        Assert.StartsWith("Line 1: Medicare allows $90.00", said[0], StringComparison.Ordinal);
+        Assert.EndsWith("It is priced from the physician fee schedule: amount for one side $60.00 × bilateral share 150% = $90.00.", said[0], StringComparison.Ordinal);
+        Assert.EndsWith("It is priced from the physician fee schedule.", said[1], StringComparison.Ordinal);
+        Assert.StartsWith("The whole claim, adding up both lines: Medicare allows $150.00", said[2], StringComparison.Ordinal);
+        Assert.Contains(said, s => s.StartsWith("Medicare's own payment is cut by 2% (sequestration).", StringComparison.Ordinal) && s.EndsWith("so the two shares add up to less than what Medicare allows.", StringComparison.Ordinal));
+        Assert.Contains("Show the math, under each line, has every step.", said);
+        Assert.StartsWith("Line 1: Medicare pays the 2 units as both sides of the body:", said[^1], StringComparison.Ordinal);
+        Assert.DoesNotContain(said, s => s.StartsWith("Line 1 comes to", StringComparison.Ordinal));
+
+        _api.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        object canes = new { id = "1", code = Cane, modifiers = NewEquipment, units = 3, charge = "250.00", dateOfService = "2026-05-01", location = new { zip = Zip } };
+        Foundry.Answer(NoAnswer(price: true));
+        Assert.EndsWith(
+            "It is priced from the DMEPOS fee schedule: amount for one unit $100.00 × units 3 = $300.00; the lesser of fee schedule amount $300.00 and charge $250.00 = $250.00.",
+            Texts(await SaysAsync(question, canes))[0], StringComparison.Ordinal);
+    }
+
+    // With the clinician's status open, the two rates share their steps and not their amounts.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_step_with_an_open_answer_names_no_amount_it_cannot_know()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus);
+        object service = new { id = "1", code = PhysicianService, units = 2, dateOfService = "2026-05-01", setting = "nonFacility", location = new { zip = Zip } };
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync("Explain how every line was calculated.", service));
+        Assert.EndsWith("It is priced from the physician fee schedule: amount for one unit × units 2.", said[0], StringComparison.Ordinal);
+    }
+
+    // A question about a code that is not on the claim, a limit, the price of one unit, or another line than the one asked
+    // for changes nothing: the claim was priced with its words' number.
+    [Theory]
+    [InlineData("How much would Medicare pay for 2 units of A4253?", null)]
+    [InlineData("What would Medicare pay for A4253 without the NU modifier?", null)]
+    [InlineData("Why would line 1 pay only $100 when the limit is 2 units?", null)]
+    [InlineData("What is the price per 1 unit?", null)]
+    [InlineData("Is this amount for 1 unit or for all 3?", null)]
+    [InlineData("Would Medicare pay per 15 units?", null)]
+    [InlineData("What would line 2 pay with 2 units?", "1")]
+    [Trait("Req", "AI-01")]
+    public async Task Words_that_ask_for_no_change_of_this_claim_change_nothing(string question, string? line)
+    {
+        Foundry.Answer(NoAnswer(price: true, change: false));
+        var answer = await (await _client.Post(Path, new { question, line, request = new { lines = new[] { CaneOn("1", units: 3) } } })).JsonAsync();
+        Assert.Equal(JsonValueKind.Null, answer.GetProperty("priceAgain").ValueKind);
+        Assert.Single(Responses);
+    }
+
+    // Of two modifiers, "the modifier" is either: the model is asked, and nobody guesses that both go.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task The_modifier_of_a_line_with_two_is_asked_for()
+    {
+        object two = new { id = "1", code = Cane, modifiers = new[] { "NU", "GA" }, dateOfService = "2026-05-01", location = new { zip = Zip } };
+        _api.Services.GetRequiredService<Snapshots>().Use(ForDenialNotices);
+        Foundry.Answer(NoAnswer(price: true));
+        Foundry.Answer(NoAnswer(price: true));
+        Assert.StartsWith("Breaking B could not tell which line or modifier to change.", Assert.Single(Texts(await SaysAsync("What would line 1 pay without the modifier?", two))), StringComparison.Ordinal);
+
+        Foundry.Answer(NoAnswer(price: true));
+        Foundry.Answer(NoAnswer(price: true));
+        var answer = await SaysAsync("WHAT WOULD LINE 1 PAY WITHOUT THE GA MODIFIER ON IT?", two);
+        Assert.Equal("NU", Assert.Single(answer.GetProperty("priceAgain").GetProperty("changes").GetProperty("modifiers").EnumerateArray()).GetString());
+    }
+
+    // The change was priced: that the claim's only line has no price with it is the answer, and the amounts as entered are not.
+    [Theory]
+    [InlineData("Can line 1 be billed without a modifier?")]
+    [InlineData("What would line 1 pay without the modifier?")]
+    [Trait("Req", "AI-01")]
+    public async Task A_change_that_leaves_the_only_line_without_a_price_is_the_answer(string question)
+    {
+        Foundry.Answer(NoAnswer(price: true));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Assert.Single(Texts(await SaysAsync(question, CaneOn("1", units: 3))));
+        Assert.StartsWith("Line 1, with the change: no price. Enter modifier NU (new)", said, StringComparison.Ordinal);
+    }
+
+    // The units of another line are no sign that none are changed, and amounts as entered never pass for the changed claim's.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_change_that_was_not_priced_says_the_amounts_are_as_entered()
+    {
+        Foundry.Answer(NoAnswer(price: true));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync("What would the claim pay if the first line had 1 unit?", CaneOn("1", units: 3), CaneOn("2")));
+        Assert.Equal(2, Responses.Count());
+        Assert.Equal("These amounts are for the claim as entered.", said[0]);
+
+        Foundry.Answer(NoAnswer(price: true, change: true));
+        Foundry.Answer(NoAnswer(price: true, change: true));
+        said = Texts(await SaysAsync("What would the claim pay with two units on the first line?", CaneOn("1"), CaneOn("2")));
+        Assert.Equal("These amounts are for the claim as entered.", said[0]);
+    }
+
+    // The first reply was paid for and answers: it stands where the second cannot be had.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_second_request_that_fails_loses_no_first_answer()
+    {
+        Foundry.Answer(new { asksForPrice = false, asksForRule = false, asksForChange = true, answer = new[] { Sentence("Line 1 is a cane.", "fact", "L1") }, noSource = false, priceAgain = (object?)null });
+        Foundry.Throttled();
+        Assert.Equal("Line 1 is a cane.", Assert.Single(Texts(await SaysAsync("What would this be as another item?", CaneOn("1")))));
+    }
+
+    // A rule from one contractor's page says whose it is, and a page's evidence is no rule.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task A_local_rule_says_it_is_one_contractors()
+    {
+        const string Local = "https://www.cms.gov/medicare-coverage-database/view/lcd.aspx?LCDId=1";
+        await WebLookupAsync(true);
+        _api.Web.Page(Local, $"Summary of Evidence Synthetic menu. Frequency limitation: a cane is covered once per rolling 12 months. {new string('x', 4100)} Summary of Evidence Synthetic: a society recommends a cane often, at a frequency of twice a year.");
+        Foundry.Answer(NoAnswer(price: false, rule: true));
+        Foundry.Searched([Local]);
+        Foundry.Answer(new { asksForPrice = false, asksForRule = true, ruleStatedIn = FirstPage, answer = new[] { Sentence("A cane is covered once in any 12 months in a row.", "fact", "N1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+        var said = Texts(await SaysAsync("How often is this covered?", CaneOn("1")));
+        Assert.Equal("A cane is covered once in any 12 months in a row.", said[0]);
+        Assert.StartsWith("This rule is one Medicare contractor's, for the states it serves.", said[1], StringComparison.Ordinal);
+        Assert.Contains("rolling 12 months", Responses.Last(), StringComparison.Ordinal);
+        Assert.DoesNotContain("a society recommends", Responses.Last(), StringComparison.Ordinal);
+    }
+
+    // "Nothing to fix" would be false for a question with more in it.
+    [Theory]
+    [InlineData("Is this claim ready to submit to a secondary payer?")]
+    [InlineData("What is wrong with this claim? The patient has a Medicare Advantage plan.")]
+    [InlineData("Which lines do I need to correct the date of service on?")]
+    [InlineData("What is wrong with line 1 and which modifier fixes it?")]
+    [InlineData("Is there a problem with this claim, or is the deductible just not met?")]
+    [Trait("Req", "AI-01")]
+    public async Task What_is_wrong_with_more_in_the_question_goes_to_the_model(string question)
+    {
+        Foundry.Answer(NoAnswer(price: false));
+        Assert.DoesNotContain(Texts(await SaysAsync(question, CaneOn("1"))), s => s.Contains("nothing to fix", StringComparison.Ordinal));
+        Assert.Single(Responses);
     }
 
     // The reason a line has no price is said once, and what is no fault of the claim is not among what to fix.
@@ -859,10 +1033,12 @@ public sealed class QuestionTests : IAsyncLifetime
     {
         Foundry.Answer(new { asksForPrice = false, asksForRule = false, answer = new[] { Sentence("This asks for how the lines were calculated, but the steps shown cover only line 2.", "interpretation", "R1"), Sentence("Line 2 is the fee schedule amount for a new cane.", "fact", "S1") }, noSource = false, priceAgain = (object?)null });
         var said = Texts(await SaysAsync("Explain how every line on this claim was calculated.", CaneOn("1"), CaneOn("2"), CaneOn("3", modifier: null)));
-        Assert.Equal(4, said.Count);
-        Assert.Contains(said, s => s.StartsWith("Line 2: Medicare allows $100.00", StringComparison.Ordinal));
+        Assert.StartsWith("Line 1: Medicare allows $100.00", said[0], StringComparison.Ordinal);
+        Assert.EndsWith("It is priced from the DMEPOS fee schedule.", said[0], StringComparison.Ordinal);
+        Assert.StartsWith("Line 2: Medicare allows $100.00", said[1], StringComparison.Ordinal);
         Assert.StartsWith("Line 3: no price.", said[2], StringComparison.Ordinal);
-        Assert.Equal("Show the math, under each line, has every step.", said[3]);
+        Assert.StartsWith("The whole claim, adding up lines 1 and 2:", said[3], StringComparison.Ordinal);
+        Assert.Equal("Show the math, under each line, has every step.", said[^1]);
     }
 
     // A change to one line that makes a coding edit deny another says so of that other line.
@@ -975,7 +1151,8 @@ public sealed class QuestionTests : IAsyncLifetime
         Foundry.Answer(NoAnswer(price: true));
         var said = Texts(await SaysAsync("What would it cost with 0 units?", CaneLine));
         Assert.StartsWith("That change could not be priced:", said[0], StringComparison.Ordinal);
-        Assert.StartsWith("Line 1: Medicare allows $100.00", said[1], StringComparison.Ordinal);
+        Assert.Equal("These amounts are for the claim as entered.", said[1]);
+        Assert.StartsWith("Line 1: Medicare allows $100.00", said[2], StringComparison.Ordinal);
     }
 
     [Fact]

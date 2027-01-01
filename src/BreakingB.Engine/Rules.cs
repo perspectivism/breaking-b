@@ -60,4 +60,7 @@ public static class CommonRules
 
     /// <summary>The step that holds a coinsurance to its limit, by its name: the limits are rules of the payment systems.</summary>
     public const string LimitedCoinsurance = "Coinsurance after its limit";
+
+    /// <summary>What earlier lines of the month left of a coinsurance limit, by its step's name.</summary>
+    public const string LimitLeft = "Most left for the line";
 }

@@ -108,6 +108,12 @@ case "$*" in
     "keyvault list-deleted "*"--query "* | "cognitiveservices "*" list-deleted --query "* | "cognitiveservices model list "* | "cognitiveservices usage list "*)
     [[ ! -f $FAKE/sub-denied ]] || denied ;;
   "ad user "* | "ad group "* | *"memberOf/microsoft.graph.directoryRole"*) [[ ! -f $FAKE/directory-denied ]] || denied ;;
+  "ad sp show "*) [[ ! -f $FAKE/principal-denied ]] || { echo "ERROR: Insufficient privileges to complete the operation." >&2; exit 1; } ;;
+esac
+# An action, which the Reader role does not include.
+case "$*" in
+  *"/Microsoft.DBforPostgreSQL/checkNameAvailability"*) [[ ! -f $FAKE/actions-denied ]] || denied ;;
+  "ad user "* | "ad group "*) [[ ! -f $FAKE/signed-out ]] || { echo "ERROR: AADSTS700082: The refresh token has expired. (synthetic)" >&2; exit 1; } ;;
 esac
 case "$*" in
   "version -o json") jq -n --arg v "$(cat "$FAKE/az-version")" '{"azure-cli": $v}' ;;
@@ -181,14 +187,14 @@ case "$*" in
   "rest --method delete "*"/microsoft.consumption/budgets/"*) id=${args#*https://management.azure.com}; id=${id%%\?*}; echo "$id" >>"$FAKE/deleted"
     jq --arg id "$id" '.value |= map(select((.id | ascii_downcase) != $id))' "$FAKE/budgets.json" >"$FAKE/b" && mv "$FAKE/b" "$FAKE/budgets.json" ;;
   "rest --method delete "*) echo "$*" >>"$FAKE/purged" ;;
-  "keyvault list-deleted "*"--query "*) ;;
+  "keyvault list-deleted "*"--query "*) echo '[]' ;;
   "keyvault list-deleted "*) cat "$FAKE/deleted-vaults" 2>/dev/null || echo '[]' ;;
   "keyvault certificate show "*) exit 3 ;;
   "keyvault certificate import "*)
     if [[ -f $FAKE/vault-forbidden-once ]]; then rm "$FAKE/vault-forbidden-once"; echo "ERROR: (Forbidden) Caller is not authorized to perform action on resource. (synthetic)" >&2; exit 1; fi
     if [[ -f $FAKE/import-error ]]; then cat "$FAKE/import-error" >&2; exit 1; fi ;;
   "keyvault purge "* | "cognitiveservices account purge "*) ;;
-  "cognitiveservices account list-deleted --query "*) ;;
+  "cognitiveservices account list-deleted --query "*) echo '[]' ;;
   "cognitiveservices account list-deleted "*) cat "$FAKE/deleted-accounts" 2>/dev/null || echo '[]' ;;
   "cognitiveservices model list "*) cat "$FAKE/models.json" ;;
   "cognitiveservices usage list "*) cat "$FAKE/ai-usage.json" ;;
@@ -435,8 +441,17 @@ check "a hostname on an unverified domain deploys, with a warning that MCP clien
 
 world
 rm "$FAKE/domains.json"
-t1f() { deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == false ]] && grep -q "Could not read this tenant's verified domains" "$FAKE/out"; }
-check "when the verified domains cannot be read, the hostname is treated as unverified and the deploy goes on (ADR 0011)" t1f
+t1f() {
+  deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == false ]] && grep -q "Could not read this tenant's verified domains, so whether bb.example.com is on one is not known" "$FAKE/out" &&
+    ! grep -q "is not on a domain verified" "$FAKE/out" || return 1
+  # An update takes the sign-in from nobody for a read that failed, unless the hostname is another.
+  echo '["example.com"]' >"$FAKE/domains.json"
+  deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == true ]] || return 1
+  rm "$FAKE/domains.json"
+  deploy --yes --name breakingbsyn && [[ $(param hostnameVerified) == true ]] && grep -q "MCP clients keep their sign-in" "$FAKE/out" || return 1
+  deploy --yes --name breakingbsyn --hostname new.example.com && [[ $(param hostnameVerified) == false ]]
+}
+check "when the verified domains cannot be read, a new hostname is treated as unverified and an update keeps its sign-in (ADR 0011)" t1f
 
 world
 t2() {
@@ -625,8 +640,17 @@ t10r() {
   touch "$FAKE/directory-denied"
   ! deploy --yes --name breakingbsyn --users "Synthetic team" && [[ $(created) == 0 ]] && grep -q "You may not look up Synthetic team in this tenant (in the User list). .*Directory Readers role" "$FAKE/out" || return 1
   ! deploy --yes --name breakingbsyn --users "alice@example.com" && ! grep -q "No user or group" "$FAKE/out" && grep -q "You may not look up alice@example.com" "$FAKE/out" || return 1
+  rm "$FAKE/directory-denied"
+  touch "$FAKE/signed-out"
+  ! deploy --yes --name breakingbsyn --users "alice@example.com" && ! grep -q "No user or group" "$FAKE/out" &&
+    grep -q "AADSTS700082" "$FAKE/out" && grep -q "Could not look up alice@example.com in this tenant (in the User list); nothing was changed" "$FAKE/out" || return 1
+  ! deploy --yes --name breakingbsyn --users "Alice Synthetic" && grep -q "AADSTS700082" "$FAKE/out" || return 1
+  rm "$FAKE/signed-out"
+  touch "$FAKE/directory-denied"
   echo servicePrincipal >"$FAKE/user-type"
-  ! deploy --yes --name breakingbsyn --admins "$TEAM" && [[ $(created) == 0 ]] && grep -q "Could not read which directory roles you hold.*Directory Readers role" "$FAKE/out"
+  ! deploy --yes --name breakingbsyn --admins "$TEAM" && [[ $(created) == 0 ]] && grep -q "Could not read which directory roles you hold.*Directory Readers role" "$FAKE/out" || return 1
+  touch "$FAKE/principal-denied"
+  ! deploy --yes --name breakingbsyn --admins "$TEAM" && [[ $(created) == 0 ]] && grep -q "Could not read the service principal you are signed in with.*Directory Readers role" "$FAKE/out"
 }
 check "a directory that refuses to be read is said to be that, with the role it takes, not a person who is missing (IAM-05)" t10r
 world
@@ -975,8 +999,12 @@ check "run again without --name, deploy.sh goes on with the deployment that made
 
 world
 t13r() {
-  ! deploy --yes --name breakingbsyn --app-memory 6 && [[ $(created) == 0 ]] && grep -q "The small size's nodes have 8 GiB of memory, of which a pod can have 5: .* Give an --app-memory of 5 or less, or deploy with --size standard" "$FAKE/out" || return 1
+  ! deploy --yes --name breakingbsyn --app-memory 6 && [[ $(created) == 0 ]] && grep -q "A pod can have 5 GiB of memory on the small size's nodes: .* Give an --app-memory of 5 or less, or deploy with --size standard" "$FAKE/out" || return 1
   ! deploy --yes --name breakingbsyn --size standard --app-memory 12 && grep -q "The app's memory is 2 to 11" "$FAKE/out" || return 1
+  # The same where Azure does not say how large the nodes are.
+  touch "$FAKE/sub-denied"
+  ! deploy --yes --name breakingbsyn --app-memory 6 && grep -q "A pod can have 5 GiB of memory on the small size's nodes" "$FAKE/out" || return 1
+  rm "$FAKE/sub-denied"
   deploy --yes --name breakingbsyn --size standard || return 1
   : >"$FAKE/az.log"
   ! deploy --yes --name breakingbsyn --zone-redundant on && [[ $(created) == 0 ]] && grep -q "The cluster's nodes are not spread over zones" "$FAKE/out" || return 1
@@ -990,6 +1018,7 @@ t13s() {
   deploy --yes --name breakingbsyn --size standard --zone-redundant on || return 1
   : >"$FAKE/az.log"
   ! deploy --yes --name breakingbsyn --zone-redundant off && [[ $(created) == 0 ]] && grep -q "The cluster's nodes are spread over zones.*Leave --zone-redundant on" "$FAKE/out" || return 1
+  ! deploy --yes --name breakingbsyn --size small && grep -q "and the small size needs" "$FAKE/out" && ! grep -q "Leave --zone-redundant on" "$FAKE/out" || return 1
   touch "$FAKE/cluster-denied"
   ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Could not read the cluster aks-breakingbsyn; nothing was changed" "$FAKE/out"
 }
@@ -1000,8 +1029,15 @@ t13t() {
   # Azure refuses what is read on the subscription to someone whose roles are on the resource group alone.
   touch "$FAKE/sub-denied"
   deploy --yes --name breakingbsyn &&
-    grep -q "Could not check the resource providers and what eastus2 offers; the node sizes and your vCPU quota in eastus2; whether the names built from breakingbsyn are free. Checking takes the Reader role on the subscription" "$FAKE/out" &&
-    ! grep -qE "is taken|not registered|not offered|has only" "$FAKE/out" || return 1
+    grep -q "Could not check the resource providers and what eastus2 offers; the node sizes and your vCPU quota in eastus2. Checking takes the Reader role on the subscription" "$FAKE/out" &&
+    grep -q "Could not check whether the names built from breakingbsyn are free. The check takes Contributor on the subscription" "$FAKE/out" &&
+    ! grep -qE "A name built from|not registered|not offered|has only" "$FAKE/out" || return 1
+  # With the roles the guide asks for, Reader among them, only the check that is an action is refused.
+  world
+  deploy --yes --name breakingbsyn && ! grep -q "Could not check" "$FAKE/out" || return 1
+  world
+  touch "$FAKE/actions-denied"
+  deploy --yes --name breakingbsyn && grep -q "Could not check whether the names built from breakingbsyn are free" "$FAKE/out" && ! grep -q "Checking takes the Reader role" "$FAKE/out" || return 1
   world
   touch "$FAKE/sub-denied"
   ! deploy --yes --name breakingbsyn --ai on && [[ $(created) == 0 ]] && grep -q "Could not read the AI models and quota your subscription has in eastus2. That takes the Reader role on the subscription" "$FAKE/out"
@@ -1312,7 +1348,8 @@ t29i() {
     bash -s -- --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn) >"$FAKE/out" 2>&1 || return 1
   # The same release from a checkout keeps the chart it was deployed with; the same tag of another repository does not.
   deploy --yes --name breakingbsyn --release v9.8.7 && [[ $(param chartDigest) == "\"$CHART_DIGEST\"" ]] &&
-    deploy --yes --name breakingbsyn --release v9.8.7 --repository another/breaking-b && [[ $(param chartDigest) == '""' ]]
+    [[ $(param releaseCommit) == "\"$RELEASE_COMMIT\"" ]] &&
+    deploy --yes --name breakingbsyn --release v9.8.7 --repository another/breaking-b && [[ $(param chartDigest) == '""' && $(param releaseCommit) == '""' ]]
 }
 check "an update to the release already installed keeps its chart's digest, for the repository it came from only (SEC-13)" t29i
 
@@ -1464,6 +1501,13 @@ t20r() {
   echo breakingbsyn >"$FAKE/created-by"
   deploy --yes --name breakingbsyn --dns-zone "$zone" && deploy --yes --name breakingbsyn --hostname new.example.com --grafana-hostname none || return 1
   teardown --yes && grep -q "Nothing left" "$FAKE/out" && [[ $(jq length "$FAKE/records.json") == 0 ]] || return 1
+  # A record deploy.sh wrote that holds another address by now is kept, and named at the end.
+  owned_world
+  echo breakingbsyn >"$FAKE/created-by"
+  deploy --yes --name breakingbsyn --dns-zone "$zone" || return 1
+  jq 'map(.ips = ["198.51.100.7"])' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json"
+  teardown --yes && [[ $(jq length "$FAKE/records.json") == 2 ]] &&
+    grep -q "These address records were written by deploy.sh and do not hold this deployment's address, so they were kept: 198.51.100.7 (bb.example.com)" "$FAKE/out" || return 1
   # A zone given up that cannot be read any more does not hold the teardown up, and is reported.
   owned_world
   echo breakingbsyn >"$FAKE/created-by"
@@ -1631,7 +1675,7 @@ t20u() {
   deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == false ]] || return 1
   rm "$FAKE/scoped-permissions.json"
   budgets actual80_breakingbsyn
-  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true ]] && [[ $(jq '.value | length' "$FAKE/budgets.json") == 0 ]] || return 1
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true && $(param subscriptionBudgetMade) == true ]] && [[ $(jq '.value | length' "$FAKE/budgets.json") == 0 ]] || return 1
   no_subscription_rights
   deploy --yes --name breakingbsyn && [[ $(param attention) == *"The budget an earlier run made on the subscription counts the nodes and stays"* ]]
 }
@@ -1654,8 +1698,14 @@ t20p() {
   owned_world
   touch "$FAKE/budgets-denied"
   echo breakingbsyn >"$FAKE/created-by"
-  jq '.parameters.budgetCoversNodes.value = false' "$FAKE/params.json" >"$FAKE/p" && mv "$FAKE/p" "$FAKE/params.json"
-  teardown --yes && grep -q "Nothing left" "$FAKE/out"
+  jq '.parameters.budgetCoversNodes.value = false | .parameters.subscriptionBudgetMade.value = false' "$FAKE/params.json" >"$FAKE/p" && mv "$FAKE/p" "$FAKE/params.json"
+  teardown --yes && grep -q "Nothing left" "$FAKE/out" || return 1
+  # Another run made one, though the last could not.
+  owned_world
+  touch "$FAKE/budgets-denied"
+  echo breakingbsyn >"$FAKE/created-by"
+  jq '.parameters.budgetCoversNodes.value = false | .parameters.subscriptionBudgetMade.value = true' "$FAKE/params.json" >"$FAKE/p" && mv "$FAKE/p" "$FAKE/params.json"
+  ! teardown --yes && grep -q "the budget alert on the subscription (could not be read)" "$FAKE/out"
 }
 check "teardown deletes the subscription's budget for this deployment and group, keeps another group's, and reports one it cannot read (INF-02, TDN-03)" t20p
 

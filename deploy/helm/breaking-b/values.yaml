@@ -226,7 +226,9 @@ networkPolicy:
   cilium: false
   # The gateway's proxies run beside the Gateway; a gateway elsewhere, or
   # an ingress controller of your own with gateway.enabled false, names
-  # its namespace here: api and Grafana then take traffic from it alone.
+  # its namespace here: api and Grafana then take traffic from it alone,
+  # and api may reach every pod and port in it, to check the certificate
+  # at its own public address. Give the controller its own namespace.
   # Empty with gateway.enabled false: nothing reaches them.
   gatewayNamespace: ""
 

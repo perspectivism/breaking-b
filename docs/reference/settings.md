@@ -63,7 +63,7 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 | `webLookup` | true or false | `false` | Whether AI may look up missing codes, descriptions and published rates on the web (AI-04). Needs webLookupTerms. |
 | `webLookupTerms` | text, optional | empty | The web lookup terms the Admin was shown when turning web lookup on: send the id from webLookupTerms in the settings. Web lookup stays off when the search backend's terms change until an Admin confirms the new ones. |
 | `maxOutputTokens` | whole number | `16000` | The most output tokens one AI request may use, a model's reasoning included, from 100 to 100,000 (ADM-11). |
-| `dailyAnswers` | whole number | `1000` | AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to five. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it. |
+| `dailyAnswers` | whole number | `1000` | AI requests a day for everything except web searches and search by meaning, across every user and client, from 1 to 100,000. Reading the pages a search found counts. An explanation takes one or two, a question up to six. The day starts at 00:00 Coordinated Universal Time (UTC). Soft: requests in flight can pass it. |
 | `batchRequests` | whole number | `20` | Web lookup requests one batch may send, from 1 to 500. |
 | `dailyRequests` | whole number | `300` | Web lookup requests a day, across every user and client, from 1 to 100,000. The day starts at 00:00 Coordinated Universal Time (UTC). |
 | `batchSearches` | whole number | `60` | Billable searches after which a batch starts no more requests, when the search backend reports them, from 1 to 1,500. Soft: requests already sent can pass it. |
@@ -76,11 +76,11 @@ Whether artificial intelligence (AI) features and web lookup are on (ADM-10).
 
 ## cpt
 
-What Current Procedural Terminology (CPT) content this instance uses, and where it is served (CPT-01 to CPT-03, CPT-10). Only the CPT content page changes it, and an import never does.
+What Current Procedural Terminology (CPT) content this instance uses, and where it is served (CPT-01 to CPT-03, CPT-10). Setup, the Licenses page and the CPT content page change it, and an import never does.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `mode` | text | `"none"` | none, download (codes from CMS files) or upload (also an Admin's own descriptions). Changed on the CPT content page, under an accepted license. |
+| `mode` | text | `"none"` | none, download (codes from CMS files) or upload (also an Admin's own descriptions). Set by accepting the CPT license, in setup or on the Licenses or CPT content page. |
 | `channels` | fields | see below | Where Level I content is served. |
 | `channels.web` | true or false | `false` | In the web app. |
 | `channels.rest` | true or false | `false` | To other REST clients. |

@@ -1255,7 +1255,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await page.Locator("#price").ClickAsync();
             await Expect(total.Locator("dl > div")).ToHaveTextAsync([new Regex(@"Medicare pays\s*\$123\.09"), new Regex(@"Federal cut\s*\$1\.60"), new Regex(@"Patient pays\s*\$40\.86")]);
             await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("The patient does not pay it; the provider receives that much less.");
-            await Expect(page.Locator("app-estimate-set")).Not.ToContainTextAsync("the patient pays the provider that much more");
+            await Expect(page.Locator("app-estimate-set")).Not.ToContainTextAsync("so the patient bears it");
         }
         finally
         {
@@ -1283,6 +1283,22 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await page.GetByLabel("Line 1 units").FillAsync("2");
             await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
             await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+
+            // The line says so before the claim is priced, beside the rate of the part that is paid.
+            var line = page.Locator(".line").First;
+            await Expect(line.Locator(".denial")).ToContainTextAsync("Medicare pays the clinician nothing for this line. Medically unlikely edit: 2 units");
+            await Expect(line.GetByText("paid to the hospital").First).ToBeVisibleAsync();
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } before)
+            {
+                foreach (var scheme in new[] { ColorScheme.Dark, ColorScheme.Light })
+                {
+                    await page.EmulateMediaAsync(new() { ColorScheme = scheme });
+                    await page.WaitForTimeoutAsync(500);
+                    await line.ScreenshotAsync(new() { Path = Path.Combine(before, $"line-part-denied-{width}-{scheme}.png") });
+                }
+            }
+
             await page.Locator("#price").ClickAsync();
 
             var claims = page.Locator("app-estimate-set .on-claim");

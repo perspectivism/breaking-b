@@ -50,6 +50,7 @@ The Key Vault and the Foundry resource stay soft-deleted for their retention per
 1. Run it with the resource group and the deployment ID from the deployment summary:
 
    ```bash
+   curl -fsSLO https://github.com/perspectivism/breaking-b/releases/download/v<version>/teardown.sh
    bash teardown.sh --resource-group rg-breaking-b --deployment-id <deployment ID>
    ```
 
