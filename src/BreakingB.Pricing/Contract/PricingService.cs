@@ -49,6 +49,9 @@ public sealed record ClaimLinks(IReadOnlyList<LinkedLine> Lines, bool Unlinked)
 
     /// <summary>By line, the deductible and coinsurance a remittance reports, for payment reconciliation (<see cref="PricingRequest.Reported"/>).</summary>
     public IReadOnlyDictionary<string, ReportedShare> Reported { get; init; } = new Dictionary<string, ReportedShare>();
+
+    /// <summary>Whether the claim names Medicare as a later payer (<see cref="PricingRequest.MedicareSecondary"/>).</summary>
+    public bool MedicareSecondary { get; init; }
 }
 
 /// <summary>One of: field errors, a request that cannot be priced, or a result.</summary>
@@ -94,7 +97,7 @@ public sealed class PricingService(Snapshots snapshots)
 
         if (links is not null)
         {
-            request = request with { Linked = links.Lines, Unlinked = links.Unlinked, Withheld = links.Withheld, Reported = links.Reported, HeldOut = links.HeldOut };
+            request = request with { Linked = links.Lines, Unlinked = links.Unlinked, Withheld = links.Withheld, Reported = links.Reported, HeldOut = links.HeldOut, MedicareSecondary = links.MedicareSecondary };
         }
 
         var result = Engine.Price(request, data!);

@@ -16,6 +16,7 @@ public sealed class CriticalAccessTests
 
     // Synthetic: the shape of a Level I modifier, on the row of the interpretation alone.
     private const string Interpretation = "9Z";
+    private const string Training = "G0108";
     private const string TechnicalOnly = "G0404";
     private const string GlobalOnly = "G0406";
     private const string LabTest = "G0103";
@@ -27,7 +28,7 @@ public sealed class CriticalAccessTests
     private static readonly Snapshot World = new Snapshot
     {
         Codes = Dataset("hcpcs", Release(new CodeSet(
-            [Code(Visit), Code(Test), Code(TechnicalOnly), Code(GlobalOnly), Code(LabTest), Code(Drug, pricing: "51"), Code(ClinicVisit)],
+            [Code(Visit), Code(Test), Code(TechnicalOnly), Code(Training), Code(GlobalOnly), Code(LabTest), Code(Drug, pricing: "51"), Code(ClinicVisit)],
             [.. new[] { "AS", "GT", "KX", "TC" }.Concat(Clinicians).Select(m => Code(m))]))),
         Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(
             [
@@ -37,6 +38,7 @@ public sealed class CriticalAccessTests
                 (Test, "", PhysicianTests.Rate("A", 1, 2, 2, 0, pctc: "1")),
                 (Test, Interpretation, PhysicianTests.Rate("A", 1, 0, 0, 0, pctc: "1")),
                 (Test, "TC", PhysicianTests.Rate("A", 0, 2, 2, 0, pctc: "1")),
+                (Training, "", PhysicianTests.Rate("A", 1, 1, 1, 0)),
                 (TechnicalOnly, "", PhysicianTests.Rate("A", 0, 1, 1, 0, pctc: "3")),
                 (GlobalOnly, "", PhysicianTests.Rate("A", 1, 1, 1, 0, pctc: "4")),
             ],
@@ -114,6 +116,7 @@ public sealed class CriticalAccessTests
     [InlineData(Test, "TC", ReasonCodes.CostBased)]
     [InlineData(TechnicalOnly, "", ReasonCodes.CostBased)]
     [InlineData(GlobalOnly, "", ReasonCodes.CostBased)]
+    [InlineData(Training, "", ReasonCodes.CostBased)] // Chapter 18, 120.1.
     public void Only_the_clinicians_part_of_a_test_is_priced(string code, string modifier, string expected) =>
         Assert.Equal(expected, Estimate(Service(code, modifier)).Show()[0]);
 

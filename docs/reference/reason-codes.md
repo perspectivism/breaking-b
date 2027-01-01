@@ -44,6 +44,8 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `charge_owed` | The patient owes your charge for this line. Enter the charge to see it here. |  | amount | Enter |
 | `charge_zero` | The charge is zero. Check it. The amounts do not use it. |  | charge | Enter |
 | `claim_adjustments_not_allocated` | The remittance reports adjustments for the whole claim ({codes}), which are not allocated to its lines, so the payment is not compared. | Claim-level adjustments are not allocated to lines. | reconciliation |  |
+| `claim_answered_again` | Medicare answered this claim more than once. Only the latest answer, paid {date}, is compared: the earlier one paid nothing. | Medicare answered the claim more than once; the latest answer is compared. | reconciliation |  |
+| `claim_denied_whole` | Medicare denied the whole claim. The remittance gives its reasons once for the claim, not for each line: {codes}. | Medicare denied the whole claim. | reconciliation |  |
 | `claim_numbers_shortened` | Medicare returns only the first 20 characters of a claim number, and more than one of your claims has the same 20, so this payment cannot be told apart. Compare these lines by hand. |  | reconciliation |  |
 | `claim_repeated` | More than one of your claims has this number, so which one this payment is for is not known. If you sent the claim again, add the files again without the one Medicare did not answer. |  | reconciliation |  |
 | `claim_repeated_skipped` | Another claim with this number was skipped, so which one this payment is for is not known. If you sent the claim again, add the files again without the one Medicare did not answer. The skipped one is at {why} | Another claim with this number was skipped, so which one this payment is for is not known. | reconciliation |  |
@@ -85,6 +87,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `facility_list_only` | Breaking B has no fee schedule amount to estimate for {code}. {statuses} | A facility payment system lists the code without a fee schedule amount. | result | Look up |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
 | `home_vaccine_alone` | Medicare won't pay {code} on its own: it is an extra payment for giving a vaccine at home. Add the line for giving the vaccine, such as G0008 for influenza. | The home payment for a vaccine has no line for giving one. | check |  |
+| `hospital_deductible_order` | On a hospital outpatient claim, Medicare takes the deductible first from the service with the highest coinsurance percentage, whatever its date. |  | label |  |
 | `hospital_not_known` | Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate. |  | label | Enter |
 | `hospital_patient` | For {whose} patient, {what}. | Medicare pays less, or nothing, for this service to a facility's patient. | label |  |
 | `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |
@@ -107,6 +110,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `match_uncertain` | More than one {what} could match, so no comparison is shown. | The match is uncertain, so no comparison is shown. | reconciliation |  |
 | `matches_estimate` | Matches estimate: the reported amounts are within one cent of the estimate. |  | reconciliation |  |
 | `medicare_does_not_pay` | Medicare does not pay for this service: {status}. | Medicare does not pay for the service. | amount, charge, result |  |
+| `medicare_secondary` | The claim says another insurer pays first. This estimate is what Medicare pays when it pays first. |  | label |  |
 | `mips_entered` | Includes a Merit-based Incentive Payment System (MIPS) adjustment of {percent} percent as entered, not verified. On an assigned claim it changes what Medicare pays, not what the patient pays. | Includes a Merit-based Incentive Payment System adjustment as entered, not verified. | label |  |
 | `mips_not_applied` | Leaves out the Merit-based Incentive Payment System (MIPS) adjustment of {percent} percent entered: it does not apply to a Qualifying Alternative Payment Model (APM) participant. | Leaves out the Merit-based Incentive Payment System adjustment entered, which does not apply to a Qualifying Alternative Payment Model participant. | label |  |
 | `missing_input` | Enter {input}. | An input that pricing needs is missing. | amount, check, result | Enter |
@@ -156,6 +160,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `no_separate_payment` | Medicare makes no separate payment for this service: {status}. | Medicare makes no separate payment for the service. | amount, charge |  |
 | `not_covered_indicator` | CMS's code file says: {indicator}. This is general information, not a coverage decision. | CMS's code file has a coverage note. This is general information, not a coverage decision. | label |  |
 | `not_implemented_in_release` | This version of Breaking B does not do this yet: {what}. | This version of Breaking B does not do this yet. | amount, check, offer, result |  |
+| `not_original_medicare` | The remittance says this claim was not paid by Original Medicare, whose prices Breaking B estimates, so it is not compared. |  | reconciliation |  |
 | `not_published_by_cms` | CMS does not publish what is needed. |  | check |  |
 | `not_qp_estimate` | For a clinician who is not a qualifying Alternative Payment Model participant: conversion factor {factor}. | For a clinician who is not a qualifying Alternative Payment Model participant. | label | Enter |
 | `observation_lines` | The claim has more than one observation line ({code}), and Medicare returns such a claim. Enter all the hours on one line, with the date observation began. | Put all the observation hours on one line. | amount, check |  |
@@ -182,6 +187,8 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `priced_line_unmatched` | No line of the remittance claim has this line's code, modifiers, charge and date. |  | reconciliation |  |
 | `priced_lines_only` | For priced lines only. Not included: {lines}. | For priced lines only. | label |  |
 | `professional_component_only` | The clinician is paid for reading the results only (the professional component). The {facility} is paid for the test itself. | The clinician is paid for reading the results only; the facility is paid for the test itself. | label |  |
+| `provider_type_may_differ` | The estimate is a physician's. The claim file {why}, and what Medicare allowed is {percent}% of the estimate, which is what it pays {who}. | The estimate is a physician's, and Medicare paid at another clinician's rate. | reconciliation |  |
+| `provider_type_not_read` | The estimate is a physician's. The claim file names the clinician's specialty by a taxonomy code that gives no provider type here, so the difference may be a nurse practitioner's or another clinician's lower rate. |  | reconciliation |  |
 | `provisional` | Estimate with earlier rates, as of {reference}, not your date of service {date}. | Estimate with earlier rates, not those of the date of service. | label |  |
 | `psf_wage_index` | CMS's OPPS impact file for {year} does not list hospital {ccn}, so its wage index and rural status were worked out from its Provider Specific File record and the inpatient wage index tables, as CMS's OPPS Pricer works them out. | The hospital's wage index was worked out from its Provider Specific File record, as CMS's OPPS Pricer does. | label |  |
 | `ptp_bypassed` | Procedure-to-procedure edit: {two} with {one} on line {oneLine} is paid with modifier {modifier}, which bypasses the edit only when the clinical circumstances justify it ({release}). | A modifier bypasses a procedure-to-procedure edit. | finding |  |
@@ -207,14 +214,17 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `remittance_answers_skipped_claim` | The claim this remittance claim answers was skipped, so there is nothing to compare: {why} | The claim this remittance claim answers was skipped, so there is nothing to compare. | reconciliation |  |
 | `remittance_claim_skipped` | The remittance claim could not be read: {why} | The remittance claim could not be read. | reconciliation |  |
 | `remittance_claim_unmatched` | No claim in the job has this remittance claim's control number. |  | reconciliation |  |
+| `remittance_claim_unread` | Medicare answered this claim, but its remittance claim could not be read: {why} | Medicare answered the claim, but its remittance claim could not be read. | reconciliation |  |
 | `remittance_line_unmatched` | No line of the claim has this remittance line's code, modifiers, charge and date. |  | reconciliation |  |
 | `rental_ended` | Medicare pays rent for at most {months} months. | Medicare pays rent for a limited number of months. | amount, charge |  |
+| `reported_deductible_took_all` | The deductible took the whole amount Medicare allowed, so how much more of it a higher allowed amount would have taken is not known, and the payment is not compared. |  | amount |  |
 | `reported_share_exceeds_allowed` | The deductible and coinsurance the remittance reports are more than the estimated allowed amount. |  | amount |  |
 | `requested_date` | Calculated for the requested date. |  | label |  |
 | `requires_claim_history` | Not checked: Breaking B cannot see this patient's earlier claims. |  | check |  |
 | `restricted_coverage` | Status R, restricted coverage: special coverage instructions apply. CMS's file layout says the contractor prices the service if it is covered; where CMS publishes relative values for it, this estimate uses them. |  | label |  |
 | `return_full_value` | This procedure has no preoperative, intraoperative or postoperative share, so a return to the operating room is paid in full. |  | label |  |
 | `return_later_day` | No original surgery by the same practitioner is entered for this date, so this return to the operating room is taken as on a later day, when CMS does not apply the bilateral rules. If the original surgery was the same day, price it with this line. |  | check |  |
+| `revenue_line_not_priced` | The remittance line has a revenue code without a HCPCS code, which Breaking B does not price. |  | reconciliation |  |
 | `rural_amount_only` | Medicare publishes an amount for {code} with these modifiers only for rural ZIP codes, and this one is not on Medicare's rural list. | CMS publishes an amount with these modifiers only for rural ZIP codes. | amount, result | Supply a rate |
 | `separate_imaging_session` | Modifier {modifier} says this imaging was in a session of its own, so Medicare's reduction for several imaging services in one session does not apply to it. | A modifier says the imaging was in a separate session, so it is not reduced. | label |  |
 | `setting_needed` | The fee schedules Breaking B prices from list {code} only for {settings}. Choose {choice} as the place of service to see how it is paid. | The code is listed only for a facility setting; choose that setting. | result | Enter, Look up |

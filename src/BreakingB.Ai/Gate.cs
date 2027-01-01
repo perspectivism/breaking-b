@@ -462,20 +462,26 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         Call call, Func<string, AiSettings, Guid, Task<(T Value, Used Used)>> send, CancellationToken cancellationToken)
         where T : class
     {
-        await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        if (await RefusalAsync(connection, call) is { } refused)
-        {
-            return new(null, refused);
-        }
-
-        var settings = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
-        if (call.Admit is { } admit && await admit(connection, settings) is { } limited)
-        {
-            return new(null, limited);
-        }
-
+        // Foundry can take a minute, so no database connection waits for it: one is opened before the call and one after.
+        AiSettings settings;
+        Guid usage;
         var deployment = call.Deployment ?? foundry.Models[call.Role].Deployment;
-        var usage = await StartAsync(connection, call, deployment, cancellationToken);
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            if (await RefusalAsync(connection, call) is { } refused)
+            {
+                return new(null, refused);
+            }
+
+            settings = await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key);
+            if (call.Admit is { } admit && await admit(connection, settings) is { } limited)
+            {
+                return new(null, limited);
+            }
+
+            usage = await StartAsync(connection, call, deployment, cancellationToken);
+        }
+
         var nothing = new Used(null, null, null, null);
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         using var activity = AiTelemetry.Start(call.Operation, deployment, foundry.Endpoint);
@@ -483,7 +489,9 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         // The ledger first, then telemetry; neither ever holds what was sent or received.
         async Task EndAsync(string outcome, Used used, string? error)
         {
-            await FinishAsync(connection, usage, outcome, used);
+            // Recorded whoever has left: what was sent counts, and may have been paid for.
+            await using var after = await database.OpenConnectionAsync(CancellationToken.None);
+            await FinishAsync(after, usage, outcome, used);
             AiTelemetry.Finish(activity, call.Operation, call.Role, deployment, foundry.Models.ModelOf(deployment), outcome, used.Model, used.Input, used.Output, used.Searches, error, started);
         }
 
@@ -516,7 +524,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             await EndAsync("refused", nothing with { Searches = call.Reserved is null ? null : 0 }, e.GetType().FullName);
             return new(null, Unavailable.SignedOut);
         }
-        catch (Exception e) when (e is ClientResultException or HttpRequestException or TaskCanceledException or TimeoutException or InvalidDataException or JsonException)
+        catch (Exception e) when (e is ClientResultException or HttpRequestException or OperationCanceledException or TimeoutException or InvalidDataException or JsonException)
         {
             // Sent, but no usable reply came: its usage is not known, and any reservation stands.
             await EndAsync("unknown", nothing, e is ClientResultException { Status: > 0 } status ? status.Status.ToString(CultureInfo.InvariantCulture) : e.GetType().FullName);

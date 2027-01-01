@@ -228,11 +228,11 @@ public static class ResultFiles
     /// <summary>Stored lines as they may be served now, each with its code's description (DESC-05), read a few at a time.</summary>
     /// <param name="describe">Adds the descriptions to some lines.</param>
     public static async IAsyncEnumerable<JobLineResult> Served(
-        IAsyncEnumerable<string> results, bool levelOne, Func<IReadOnlyList<JobLineResult>, Task<IReadOnlyList<JobLineResult>>> describe)
+        IAsyncEnumerable<(string Result, string? Traces)> results, bool levelOne, Func<IReadOnlyList<JobLineResult>, Task<IReadOnlyList<JobLineResult>>> describe)
     {
         await foreach (var some in results.Chunk(Described))
         {
-            foreach (var line in await describe([.. some.Select(json => Served(Read(json), levelOne))]))
+            foreach (var line in await describe([.. some.Select(stored => Served(WithTraces(Read(stored.Result), stored.Traces), levelOne))]))
             {
                 yield return line;
             }
@@ -248,6 +248,35 @@ public static class ResultFiles
 
     private static LineBodyResult? Strip(LineBodyResult? line) =>
         line is null ? null : line with { Estimates = [.. line.Estimates.Select(e => e with { Trace = null })] };
+
+    /// <summary>The steps of a line's estimates as the job stores them, apart from the result; null when it has none.</summary>
+    public static string? Traces(JobLineResult line)
+    {
+        var traces = new StoredTraces(Of(line.Requested), Of(line.Provisional));
+        return traces is { Requested: null, Provisional: null } ? null : JsonSerializer.Serialize(traces, JobStore.Json);
+
+        static IReadOnlyList<IReadOnlyList<StepBody>?>? Of(LineBodyResult? line) =>
+            line?.Estimates.Any(e => e.Trace is not null) == true ? [.. line.Estimates.Select(e => e.Trace)] : null;
+    }
+
+    /// <summary>A stored line with the steps of its estimates put back.</summary>
+    public static JobLineResult WithTraces(JobLineResult line, string? traces)
+    {
+        if (traces is null)
+        {
+            return line;
+        }
+
+        var kept = JsonSerializer.Deserialize<StoredTraces>(traces, JobStore.Json)!;
+        return line with { Requested = Put(line.Requested, kept.Requested), Provisional = Put(line.Provisional, kept.Provisional) };
+
+        static LineBodyResult? Put(LineBodyResult? line, IReadOnlyList<IReadOnlyList<StepBody>?>? traces) =>
+            line is null || traces is null ? line : line with { Estimates = [.. line.Estimates.Select((e, i) => e with { Trace = traces[i] })] };
+    }
+
+    /// <param name="Requested">The steps of each estimate on the requested date, in the order of the estimates.</param>
+    /// <param name="Provisional">The same for the estimates as of a reference date.</param>
+    private sealed record StoredTraces(IReadOnlyList<IReadOnlyList<StepBody>?>? Requested, IReadOnlyList<IReadOnlyList<StepBody>?>? Provisional);
 
     private static bool IsNumber(string text) => decimal.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _);
 }

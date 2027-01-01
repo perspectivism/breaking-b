@@ -81,6 +81,12 @@ sources:
       url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf,
       retrieved: 2026-12-08,
     }
+  liability:
+    {
+      title: "Medicare Claims Processing Manual, chapter 30",
+      url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf,
+      retrieved: 2027-01-01,
+    }
   locality-key:
     {
       title: Locality key,
@@ -110,6 +116,12 @@ sources:
       title: Place of service codes,
       url: https://www.cms.gov/medicare/coding-billing/place-of-service-codes,
       retrieved: 2026-12-08,
+    }
+  quality-program:
+    {
+      title: Quality Payment Program,
+      url: https://www.cms.gov/medicare/quality/value-based-programs/quality-payment-program,
+      retrieved: 2027-01-01,
     }
   remittance:
     {
@@ -143,6 +155,11 @@ sources:
     }
 
 terms:
+  - term: ABN
+    fullName: Advance Beneficiary Notice of Non-coverage
+    definition: A notice given to the patient before a service that Medicare will probably not pay for.
+    explanation: With a valid notice, the patient can be billed if Medicare denies the service. Without one where it was required, the provider can have to bear the cost.
+    sources: [{ document: liability, section: "50" }]
   - term: Allowed amount
     definition: The amount Medicare recognizes for a service, which its payment and the patient's share are worked out from.
     explanation: A provider who accepts assignment takes it as the full charge, and can ask the patient only for the deductible and coinsurance. It is also called the approved amount.
@@ -193,6 +210,11 @@ terms:
     definition: An area with a wage index of its own, which adjusts what Medicare pays an ambulatory surgical center there.
     explanation: Each CBSA in a state has its own index. A place outside every CBSA takes the index for its state's rural areas.
     sources: [{ document: asc, section: "40.2" }]
+  - term: CCN
+    fullName: CMS Certification Number
+    definition: The six-character number Medicare uses for a hospital or another facility.
+    explanation: Claims carry the NPI instead. Breaking B uses the CCN to find a hospital's wage index.
+    sources: [{ document: billing, section: "160" }]
   - term: CF
     fullName: Conversion Factor
     definition: The dollar amount that turns relative values into a price.
@@ -246,6 +268,10 @@ terms:
     definition: The most and least that any state's fee for an item of equipment can be.
     explanation: For many items the ceiling is the median of the states' amounts, and the floor is 85 percent of it. Fees adjusted with competitive bidding prices work differently.
     sources: [{ document: equipment-background }]
+  - term: Global period
+    definition: The days around a surgery whose related care the surgery's payment includes.
+    explanation: It is 90 days after a major surgery, and none or 10 after a minor one. Related visits in it are not paid separately.
+    sources: [{ document: physicians, section: "40.1" }]
   - term: GPCI
     fullName: Geographic Practice Cost Index
     definition: A number that adjusts a price for what it costs to practice in an area.
@@ -267,7 +293,7 @@ terms:
     sources: [{ document: hpsa }]
   - term: Limiting charge
     definition: The most a provider who does not participate in Medicare may charge the patient.
-    explanation: It covers physicians' services, diagnostic tests and several other kinds of service.
+    explanation: It is 115 percent of the fee schedule amount for such providers, which is 95 percent of the full one. It covers physicians' services, diagnostic tests and several other kinds of service.
     sources:
       [
         {
@@ -283,8 +309,13 @@ terms:
   - term: MAC
     fullName: Medicare Administrative Contractor
     definition: A private insurer that processes Medicare claims for a region.
-    explanation: Some process claims for medical services, and others those for medical equipment.
+    explanation: An A/B MAC processes claims for medical services, and a DME MAC those for medical equipment and supplies.
     sources: [{ document: mac }]
+  - term: MIPS
+    fullName: Merit-based Incentive Payment System
+    definition: A Medicare program that raises or lowers a clinician's payments for the quality and cost of care.
+    explanation: The adjustment rests on a performance year two years before. Breaking B applies one only when you enter it.
+    sources: [{ document: quality-program }]
   - term: Modifier
     definition: A two-character code added to a HCPCS code to describe the service further.
     explanation: Some modifiers change the payment. A claim line can carry up to four.
@@ -299,6 +330,11 @@ terms:
     definition: The CMS program that checks Part B claims for incorrect coding.
     explanation: Its checks include pairs of codes that should not be billed together, the number of units, and add-on codes.
     sources: [{ document: coding, section: "20.9" }]
+  - term: NPI
+    fullName: National Provider Identifier
+    definition: The ten-digit number that identifies a health care provider on claims.
+    explanation: Clinicians have one, and so do organizations such as hospitals.
+    sources: [{ document: billing, section: "160" }]
   - term: OPPS
     fullName: Outpatient Prospective Payment System
     definition: The system Medicare uses to pay hospitals for outpatient services.
@@ -333,6 +369,10 @@ terms:
     definition: Where the patient is when placed on board the ambulance.
     explanation: Its ZIP code decides the price, including any increase for a rural area.
     sources: [{ document: ambulance, section: "10.3" }]
+  - term: Professional and technical components
+    definition: The two parts of a diagnostic test, reading it and carrying it out.
+    explanation: The reading is the professional component and the equipment, supplies and staff are the technical one. One provider who does both bills the whole test.
+    sources: [{ document: physicians, section: "20.2" }]
   - term: PTP edit
     fullName: Procedure-to-Procedure edit
     definition: A check that stops payment for two codes that should not be billed together.

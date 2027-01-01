@@ -90,6 +90,9 @@ describe('parseRows [WS-05]', () => {
   it('explains what is missing instead of guessing', () => {
     expect(parseRows('', date).problem).toBe('There is nothing to add.');
     expect(parseRows('units,zip\n1,01234\n', date).problem).toContain('No code column');
+    for (const name of ['CPT', 'CPT/HCPCS', 'HCPCS/CPT Code', 'Procedure', 'Proc Code']) {
+      expect(parseRows(`${name},units\nE0100,1\n`, date).problem).toBeNull();
+    }
     expect(parseRows('code\n', date).problem).toBe('There are no rows under the column names.');
     expect(parseRows('x'.repeat(mostCharacters + 1), date).problem).toContain('too much');
   });

@@ -41,6 +41,7 @@ erDiagram
   "job.job" ||--o{ "job.job_input" : job_id
   "job.job" ||--o{ "job.job_result" : job_id
   "job.job" ||--o{ "job.job_skipped" : job_id
+  "job.job" ||--o{ "job.job_tally" : job_id
   "job.job" ||--o{ "job.reconciliation" : job_id
   "job.job" ||--o{ "job.remittance_file" : job_id
   "job.reconciliation" ||--o{ "job.reconciliation_line" : job_id
@@ -202,7 +203,7 @@ Each payment system has its own rate table, because their columns differ. Every 
 ## Dates and history
 
 - `service_dates` says which dates of service a row or release covers. An exclusion constraint, or for ZIP codes a primary key, refuses two rows for the same thing and date in one release.
-- A correction is a new release with its own rows. Nothing published is changed or deleted.
+- A correction is a new release with its own rows. Nothing published is changed or deleted, except that a coding edit pair is marked ended by the first later list without it ([ADR 0086](../adr/0086-coding-edit-pairs-stored-once.md)), and that rows a withdrawn license covers are removed.
 - `published_at` is when Breaking B put a release in use; `publisher_date` is the publisher's date, where stated. `release.active_releases(cutoff)` gives the releases in use and the dates each prices, now or as the publisher had them on a date.
 - A missing amount is `NULL`, never zero. `not_applicable` lists the fields a file marks so.
 - The steps of a release, its checks and its bundles can be added to, not changed: ingestion's role has no right to.
@@ -229,7 +230,7 @@ Code search (SRCH-01) has its own indexes on `ref.hcpcs_code`, because the [load
 | Words of the descriptions | Generalized inverted index (GIN) on the stored `search_words` text-search vector |
 | Similar words, such as a misspelling | GIN trigram index on the long description, else the short one |
 
-`SearchPlanTests` runs the search's own query for each kind of match over ten synthetic releases and fails on a sequential scan of `ref.hcpcs_code`.
+Similar words are looked for only while the other kinds left room among the 20 results, since they are the slowest to find. `SearchPlanTests` runs the search's own query for each kind of match over ten synthetic releases and fails on a sequential scan of `ref.hcpcs_code`.
 
 CPT descriptions, uploaded (CPT-03) in `search.cpt_description` and CMS's (CPT-02) in `ref.level_one_description`, are searched in the same four ways by one query, each table through its own indexes: a B-tree on `code` with `text_pattern_ops`, a GIN index on `search_words`, and a GIN trigram index on the text. A kind of match is looked for only while the kinds ranked before it left room among the 20 results, and similar words not at all for a query of common words only, such as _with_. `SearchPlanTests` runs that query over two synthetic uploads and two synthetic releases of 9,999 codes, three rows a code in each, and fails on a sequential scan. An upload's rows wait in the GIN indexes' pending lists until autovacuum merges them; until then, a search may read every row.
 
@@ -241,7 +242,7 @@ A payment reconciliation report is numbered in its order, the most money to chec
 
 ## Migrations
 
-Plain SQL scripts in `src/BreakingB.Database/Migrations`, applied in order by `BreakingB.Worker migrate`, one runner at a time. A published script is never edited, and a release only adds, so the version before it keeps working ([ADR 0007](../adr/0007-migrations.md), an architecture decision record). Run `make docs` after adding one.
+Plain SQL scripts in `src/BreakingB.Database/Migrations`, applied in order by `BreakingB.Worker migrate`, one runner at a time. A published script is never edited, and a release only adds, so the version before it keeps working ([ADR 0007](../adr/0007-migrations.md), an architecture decision record); the one exception is [ADR 0086](../adr/0086-coding-edit-pairs-stored-once.md). Run `make docs` after adding one.
 
 ## Roles
 
@@ -273,7 +274,7 @@ Prices can be loaded again from the archived files or the publisher, as long as 
 
 ## Size
 
-Not measured yet. Reference tables are not partitioned ([ADR 0020](../adr/0020-partitioning.md)); connection budgets are [specified](../specification/database.md#connections).
+One measurement: with 2026 and 2027 data and two quarters of coding edits, the database was 1.3 GB, the coding edit pairs 475 MB of it ([ADR 0086](../adr/0086-coding-edit-pairs-stored-once.md)). Not measured with more years. Reference tables are not partitioned ([ADR 0020](../adr/0020-partitioning.md)); connection budgets are [specified](../specification/database.md#connections).
 
 ## Related
 

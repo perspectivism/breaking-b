@@ -355,9 +355,9 @@ public sealed class PayeeTests
         Assert.StartsWith(says, Assert.Single(estimate.Facts.Labels, l => l.Code == ReasonCodes.HospitalPatient).Text, StringComparison.Ordinal);
     }
 
-    // The patient has one deductible for the year, whoever bills, and Medicare processes a claim whole. Of the $100 left, the
-    // hospital's claim takes 60 for the first test and 40 for the second, so the patient owes 40 + (100 - 40) x 20% = 52 of
-    // that one; the clinician's claim takes none, so the patient owes 30 x 20% = 6 for each reading.
+    // The patient has one deductible for the year, whoever bills, and Medicare processes a claim whole. On the hospital's, the
+    // scan the OPPS pays comes first (Medicare Claims Processing Manual, chapter 4, 50.2) and takes all of the $100 left, so
+    // the patient owes 60 x 20% = 12 of the first test; the clinician's claim takes none: 30 x 20% = 6 for each reading.
     [Fact]
     [Trait("Req", "ADJ-07")]
     [Trait("Req", "PS-04")]
@@ -367,15 +367,15 @@ public sealed class PayeeTests
         var request = Request(At(OppsSystem.Setting, Mammogram, "1"), At(OppsSystem.Setting, Scan, "2")).With(DeductibleStatus.NotMet);
         var result = PricingEngine.Standard.Price(request, World).Requested!;
         (Payee?, string)[] Owed(string line) => [.. result.Line(line).Estimates.Select(e => (e.Payee, e.Amounts[AmountKind.PatientResponsibility].Show()))];
-        Assert.Equal([(Payee.Facility, "60.00"), (Payee.Clinician, "6.00")], Owed("1"));
-        Assert.Equal([(Payee.Facility, "52.00"), (Payee.Clinician, "6.00")], Owed("2"));
+        Assert.Equal([(Payee.Facility, "12.00"), (Payee.Clinician, "6.00")], Owed("1"));
+        Assert.Equal([(Payee.Facility, "100.00"), (Payee.Clinician, "6.00")], Owed("2"));
         Assert.All(result.Lines.SelectMany(l => l.Estimates), e => Assert.Contains(ReasonCodes.DefaultDeductiblePayee, Labels(e)));
 
         // What is left to the clinician's claim is a step of the hospital's last line.
-        var (hospital, clinician) = (result.Line("2").Estimates[0], result.Line("1").Estimates[1]);
+        var (hospital, clinician) = (result.Line("1").Estimates[0], result.Line("1").Estimates[1]);
         var left = Assert.Single(clinician.Trace, s => s.Result.Name == "Deductible applied").Inputs[1];
         var source = Assert.IsType<StepSource>(left.Source);
-        Assert.Equal(("2", new EstimateKey("opps", Payee.Facility, null, null)), (source.Line, source.Of));
+        Assert.Equal(("1", new EstimateKey("physician-fee-schedule", Payee.Facility, null, null)), (source.Line, source.Of));
         Assert.Equal(left.Value, Assert.Single(hospital.Trace, s => s.Number == source.Step).Result.Value);
     }
 

@@ -34,7 +34,11 @@ public sealed record RemittanceSide
 
     public required int Claim { get; init; }
 
+    /// <summary>The line in the claim; null for a claim denied as a whole, which has none.</summary>
     public int? Line { get; init; }
+
+    [System.ComponentModel.Description("The day of the check or transfer the claim is in; null when the file gives none.")]
+    public DateOnly? Paid { get; init; }
 
     public required string ClaimStatus { get; init; }
 
@@ -165,6 +169,8 @@ internal sealed class ClaimNumbers
     private readonly IReadOnlyDictionary<string, int> _claims;
     private readonly IReadOnlyDictionary<string, SkippedNumber> _skipped;
     private readonly IReadOnlyDictionary<string, int> _remittances;
+    private readonly IReadOnlyDictionary<string, SkippedNumber> _unread;
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<PaidClaim>> _takenBack;
     private readonly Dictionary<string, (int Count, int Numbers, string Claim)> _shortened;
     private readonly Dictionary<string, (PaidClaim Claim, bool Corrected)> _settled = new(StringComparer.Ordinal);
 
@@ -187,12 +193,25 @@ internal sealed class ClaimNumbers
             }
         }
 
-        (_claims, _skipped, _remittances) = (claims, counts.Skipped, remittances);
+        (_claims, _skipped, _remittances, _unread, _takenBack) = (claims, counts.Skipped, remittances, counts.Unread, counts.TakenBack);
         _shortened = _claims.Where(c => c.Key.Length > Kept).GroupBy(c => Shorten(c.Key), StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.Sum(c => c.Value), g.Count(), g.First().Key), StringComparer.Ordinal);
     }
 
     /// <summary>How many remittance claims could answer a claim with this number.</summary>
     public int Remittances(string claim) => _remittances.GetValueOrDefault(claim) + (claim.Length > Kept ? _remittances.GetValueOrDefault(Shorten(claim)) : 0);
+
+    /// <summary>The remittance claim that answers a claim with this number but could not be read, or the first of them; else null.</summary>
+    public SkippedNumber? Unread(string claim) => _unread.GetValueOrDefault(claim) ?? _unread.GetValueOrDefault(Shorten(claim));
+
+    /// <summary>
+    /// The numbers that more than one claim or remittance claim has and whose lines can tell them apart (<see cref="RepeatedNumbers"/>):
+    /// the job's, by the remittance's. Left out are those with a skipped claim, whose lines are not known, or a payment taken back.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Repeated() => _remittances
+        .Where(r => !_takenBack.ContainsKey(r.Key) && Numbers(r.Key) == 1 && (r.Value > 1 || Claims(r.Key) > 1) && r.Value <= RepeatedNumbers.Most && Claims(r.Key) <= RepeatedNumbers.Most)
+        .Select(r => (Remittance: r.Key, Claim: Whole(r.Key)))
+        .Where(r => !_skipped.ContainsKey(r.Claim) && Returned(r.Claim) == r.Remittance && Remittances(r.Claim) == _remittances[r.Remittance])
+        .ToDictionary(r => r.Remittance, r => r.Claim, StringComparer.Ordinal);
 
     /// <summary>How many of the job's claims a remittance claim with this number could answer.</summary>
     public int Claims(string remittance) => _claims.GetValueOrDefault(remittance) + _shortened.GetValueOrDefault(remittance).Count;
@@ -317,6 +336,8 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
 
     private const int RemittancePage = 500;
 
+    private const string PhysicianFeeSchedule = "physician-fee-schedule";
+
     /// <summary>Reconciles one waiting job, if any; false when none waits.</summary>
     public async Task<bool> RunOneAsync(CancellationToken cancellationToken)
     {
@@ -338,11 +359,13 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         var written = 0;
         var renewed = clock.GetUtcNow();
         var after = 0;
+        var repeated = await RepeatedAsync(lease.Job, numbers, cancellationToken);
         while (true)
         {
             IReadOnlyList<InputRow> page;
             IReadOnlyDictionary<int, ClaimLinks> links;
             Dictionary<string, StoredRemittance> remittances;
+            Dictionary<(int File, int Claim), StoredRemittance> told;
             await using (var connection = await database.OpenConnectionAsync(cancellationToken))
             {
                 page = await JobStore.InputsAsync(connection, lease.Job, after, options.ClaimsPerBatch);
@@ -350,6 +373,8 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
                 var certain = page.Select(l => l.ControlNumber).OfType<string>().Distinct(StringComparer.Ordinal).Select(numbers.Answer).OfType<string>().ToList();
                 // A file finished since the counts were read requeues the reconciliation, so this run publishes nothing;
                 // until it stops, a number now held twice is left unmatched rather than stopping the worker.
+                var shared = page.Where(l => l.ControlNumber is not null && repeated.For(l.Claim) is { Answers.Count: > 0 }).Select(l => numbers.Returned(l.ControlNumber!)).Distinct(StringComparer.Ordinal).ToList();
+                told = shared.Count == 0 ? [] : (await ReconciliationStore.RemittancesAsync(connection, lease.Job, shared)).Where(r => r.Fields is not null).ToDictionary(r => (r.File, r.Claim));
                 remittances = certain.Count == 0 ? [] : (await ReconciliationStore.RemittancesAsync(connection, lease.Job, certain))
                     .Where(r => r.Fields is not null && numbers.Stands(r)).GroupBy(r => r.ControlNumber!, StringComparer.Ordinal).Where(g => g.Count() == 1)
                     .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
@@ -358,7 +383,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             var rows = new List<ReconciliationResult>();
             foreach (var claim in page.GroupBy(r => r.Claim))
             {
-                rows.AddRange(await ClaimAsync(lease, [.. claim], levelOneServed, links.GetValueOrDefault(claim.Key), numbers, remittances));
+                rows.AddRange(await ClaimAsync(lease, [.. claim], levelOneServed, links.GetValueOrDefault(claim.Key), numbers, remittances, repeated.For(claim.Key), told));
             }
 
             if (!await PublishAsync(lease, written, rows, complete: false, cancellationToken))
@@ -391,7 +416,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
                 page = await ReconciliationStore.AllRemittancesAsync(connection, lease.Job, cursor, RemittancePage);
             }
 
-            var rows = page.SelectMany(r => Unanswered(r, numbers, lease)).ToList();
+            var rows = page.SelectMany(r => Unanswered(r, numbers, repeated, lease)).ToList();
             var last = page.Count < RemittancePage;
             if (!await PublishAsync(lease, written, rows, last, cancellationToken) || last)
             {
@@ -408,6 +433,56 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             cursor = (page[^1].File, page[^1].Claim);
         }
     }
+
+    /// <summary>Tells apart the claims that share a number, a few numbers at a time, so only what was told is held.</summary>
+    private async Task<RepeatedNumbers> RepeatedAsync(Guid job, ClaimNumbers numbers, CancellationToken cancellationToken)
+    {
+        var told = new RepeatedNumbers();
+        var repeated = numbers.Repeated();
+        if (repeated.Count == 0)
+        {
+            return told;
+        }
+
+        await using var inputs = await database.OpenConnectionAsync(cancellationToken);
+        await using var others = await database.OpenConnectionAsync(cancellationToken);
+        var waiting = new Dictionary<string, List<InputRow>>(StringComparer.Ordinal);
+        var lines = 0;
+        await foreach (var row in JobStore.InputsWithAsync(inputs, job, [.. repeated.Values]).WithCancellation(cancellationToken))
+        {
+            if (lines >= RepeatedLines && !waiting.ContainsKey(row.ControlNumber!))
+            {
+                await TellAsync();
+            }
+
+            if (!waiting.TryGetValue(row.ControlNumber!, out var same))
+            {
+                waiting[row.ControlNumber!] = same = [];
+            }
+
+            same.Add(row);
+            lines++;
+        }
+
+        await TellAsync();
+        return told;
+
+        async Task TellAsync()
+        {
+            var answers = (await ReconciliationStore.RemittancesAsync(others, job, [.. waiting.Keys.Select(numbers.Returned)]))
+                .Where(r => r.Fields is not null).ToLookup(r => r.ControlNumber!, StringComparer.Ordinal);
+            foreach (var (number, rows) in waiting)
+            {
+                told.Add([.. rows.GroupBy(r => r.Claim).Select(g => (IReadOnlyList<InputRow>)[.. g])], [.. answers[numbers.Returned(number)]]);
+            }
+
+            waiting.Clear();
+            lines = 0;
+        }
+    }
+
+    /// <summary>About how many lines of claims that share a number are held at a time, a design value.</summary>
+    private const int RepeatedLines = 5_000;
 
     private async Task<bool> PublishAsync(ReconciliationLease lease, int after, List<ReconciliationResult> rows, bool complete, CancellationToken cancellationToken)
     {
@@ -439,7 +514,8 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         {
             PaymentDifference = Amount(closest?.PaymentDifference),
             AllowedDifference = Amount(closest?.AllowedDifference),
-            Charge = Amount(row.Remittance?.Charge),
+            // A claim denied as a whole reports no charge for a line: the line's own is what was billed.
+            Charge = Amount(row.Remittance?.Charge ?? row.Priced?.Charge),
         };
     }
 
@@ -471,29 +547,55 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         bool levelOneServed,
         ClaimLinks? links,
         ClaimNumbers numbers,
-        Dictionary<string, StoredRemittance> remittances)
+        Dictionary<string, StoredRemittance> remittances,
+        RepeatedAnswer? repeated,
+        Dictionary<(int File, int Claim), StoredRemittance> told)
     {
         var number = lines[0].ControlNumber;
         if (number is null || numbers.Remittances(number) == 0)
         {
-            return [.. lines.Select(l => Alone(l, ReasonCodes.Unmatched, Body(ReasonCodes.PricedClaimUnanswered), lease))];
+            return number is not null && numbers.Unread(number) is { } unread
+                ? [.. lines.Select(l => Alone(l, ReasonCodes.NeedsReview, Body(ReasonCodes.RemittanceClaimUnread, ("why", $"{unread.Position}: {unread.Reason}")), lease))]
+                : [.. lines.Select(l => Alone(l, ReasonCodes.Unmatched, Body(ReasonCodes.PricedClaimUnanswered), lease))];
         }
 
-        if (numbers.Answer(number) is not { } answer || !remittances.TryGetValue(answer, out var stored))
+        if (repeated is { Answers.Count: 0 })
+        {
+            return [.. lines.Select(l => Alone(l, ReasonCodes.Unmatched, Body(ReasonCodes.PricedLineUnmatched), lease))];
+        }
+
+        // Almost always one; several only when each answers other lines of the claim.
+        var answers = repeated is not null ? [.. repeated.Answers.Select(told.GetValueOrDefault)]
+            : new[] { numbers.Answer(number) is { } certain ? remittances.GetValueOrDefault(certain) : null };
+        if (answers.Any(a => a is null))
         {
             return [.. lines.Select(l => Alone(l, ReasonCodes.NeedsReview, ResultWriter.Reason(numbers.Uncertain(numbers.Returned(number))), lease))];
         }
 
-        var claim = stored.Fields!;
-        var (pairs, uncertainLines, uncertainRemittances) = Match(lines, claim.Lines, claim.Status == RemittanceClaim.Reversal);
+        var pairs = new Dictionary<InputRow, RemittanceLine>();
+        var from = new Dictionary<InputRow, StoredRemittance>();
+        var uncertainLines = new HashSet<InputRow>();
+        var leftOver = new List<(StoredRemittance Stored, RemittanceLine Line, bool Uncertain)>();
+        foreach (var answer in answers.OfType<StoredRemittance>())
+        {
+            var (matched, unsure, uncertainRemittances) = Match(lines, answer.Fields!.Lines, answer.Fields.Status == RemittanceClaim.Reversal);
+            foreach (var (line, remittance) in matched)
+            {
+                (pairs[line], from[line]) = (remittance, answer);
+            }
+
+            uncertainLines.UnionWith(unsure);
+            var used = matched.Values.Select(r => r.Number).ToHashSet();
+            leftOver.AddRange(answer.Fields.Lines.Where(r => !used.Contains(r.Number)).Select(r => (answer, r, uncertainRemittances.Contains(r))));
+        }
 
         // The deductible and coinsurance the remittance reports for each matched line (S22 requirement 8297.2). A line paid
         // nothing that reports neither, denied or not, does not say that the patient owes nothing.
         var reported = pairs
-            .Where(p => !Negative(claim, p.Value) && !IsDenied(p.Value) && (p.Value.Payment != 0 || Sum(p.Value, "PR", "1") != 0 || Sum(p.Value, "PR", "2") != 0))
+            .Where(p => !Negative(from[p.Key].Fields!, p.Value) && !IsDenied(p.Value) && (p.Value.Payment != 0 || Sum(p.Value, "PR", "1") != 0 || Sum(p.Value, "PR", "2") != 0))
             .ToDictionary(
                 p => p.Key.Line.ToString(CultureInfo.InvariantCulture),
-                p => new ReportedShare(Sum(p.Value, "PR", "1"), Sum(p.Value, "PR", "2")),
+                p => new ReportedShare(Sum(p.Value, "PR", "1"), Sum(p.Value, "PR", "2"), p.Value.Allowed),
                 StringComparer.Ordinal);
         var priced = (await runner.PriceLinesAsync(lease.AsJobLease(), lines, levelOneServed, links, lease.PublishedAsOf, reported))
             .ToDictionary(r => r.Line);
@@ -503,68 +605,93 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         {
             if (pairs.TryGetValue(line, out var remittance))
             {
-                var row = Compare(line, priced[line.Line], claim, stored, remittance, lease);
-                rows.Add(row with { Comparisons = ClosestFirst(row.Comparisons) });
+                var row = Compare(line, priced[line.Line], from[line].Fields!, from[line], remittance, lease);
+                rows.Add(Said(row with { Comparisons = ClosestFirst(row.Comparisons) }, from[line].Fields!));
+            }
+            else if (answers is [{ Fields.DeniedWhole: true } whole])
+            {
+                var row = DeniedWhole(line, priced[line.Line], whole, lease);
+                rows.Add(Said(row with { Comparisons = ClosestFirst(row.Comparisons) }, whole.Fields));
             }
             else if (uncertainLines.Contains(line))
             {
-                rows.Add(Alone(line, ReasonCodes.NeedsReview, Body(ReasonCodes.MatchUncertain, ("what", "remittance line")), lease));
+                rows.Add(Said(Alone(line, ReasonCodes.NeedsReview, Body(ReasonCodes.MatchUncertain, ("what", "remittance line")), lease), answers[0]!.Fields!));
             }
             else
             {
-                rows.Add(Alone(line, ReasonCodes.Unmatched, Body(ReasonCodes.PricedLineUnmatched), lease));
+                rows.Add(Said(Alone(line, ReasonCodes.Unmatched, Body(ReasonCodes.PricedLineUnmatched), lease), answers[0]!.Fields!));
             }
         }
 
-        var matched = pairs.Values.ToHashSet();
-        foreach (var remittance in claim.Lines.Where(r => !matched.Contains(r)))
+        // A hospital's remittance lists its lines without a code too; those paid nothing apart say nothing to check.
+        foreach (var (stored, remittance, unsure) in leftOver.Where(r => Coded(r.Line) || r.Line.Payment != 0))
         {
-            var why = uncertainRemittances.Contains(remittance) ? Body(ReasonCodes.MatchUncertain, ("what", "priced line")) : Body(ReasonCodes.RemittanceLineUnmatched);
-            rows.Add(Remitted(stored, claim, remittance, uncertainRemittances.Contains(remittance) ? ReasonCodes.NeedsReview : ReasonCodes.Unmatched, why, lease));
+            var why = unsure ? Body(ReasonCodes.MatchUncertain, ("what", "priced line")) : Body(Coded(remittance) ? ReasonCodes.RemittanceLineUnmatched : ReasonCodes.RevenueLineNotPriced);
+            rows.Add(Said(Remitted(stored, stored.Fields!, remittance, unsure ? ReasonCodes.NeedsReview : ReasonCodes.Unmatched, why, lease), stored.Fields!));
         }
 
+        return rows;
+
         // Said last, after what decides each row's status, on every row that does not say it already.
-        var history = claim.Status == RemittanceClaim.Reversal ? ReasonCodes.PaymentTakenBack : numbers.Corrected(answer) ? ReasonCodes.PaymentCorrected : null;
-        return history is null ? rows
-            : [.. rows.Select(r => r.Reasons.Any(o => o.Reason == history) ? r : r with { Reasons = [.. r.Reasons, Body(history)] })];
+        ReconciliationResult Said(ReconciliationResult row, RemittanceClaim claim)
+        {
+            var history = claim.Status == RemittanceClaim.Reversal ? Body(ReasonCodes.PaymentTakenBack)
+                : numbers.Corrected(claim.ControlNumber) ? Body(ReasonCodes.PaymentCorrected)
+                : repeated?.Again is { } paid ? Body(ReasonCodes.ClaimAnsweredAgain, ("date", paid.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
+                : null;
+            return history is null || row.Reasons.Any(o => o.Reason == history.Reason) ? row : row with { Reasons = [.. row.Reasons, history] };
+        }
     }
 
     /// <summary>
     /// Pairs remittance lines with priced lines by the code, modifiers and charge the claim gave, and the date when the
-    /// remittance reports one (S21 section 50.4). A pair counts only when neither side could match anything else. A
+    /// remittance reports one (S21 section 50.4); what is left, by the same with the modifiers in any order. A pair counts only when neither side could match anything else. A
     /// payment taken back reports the charge as a negative amount (S28).
     /// </summary>
     internal static (Dictionary<InputRow, RemittanceLine> Pairs, HashSet<InputRow> UncertainLines, HashSet<RemittanceLine> UncertainRemittances) Match(
         IReadOnlyList<InputRow> lines, IReadOnlyList<RemittanceLine> remittances, bool takenBack)
     {
-        var candidates = remittances.ToDictionary(r => r, r => lines.Where(l => Fits(l, r, takenBack)).ToList());
-        var claimedBy = lines.ToDictionary(l => l, l => candidates.Count(c => c.Value.Contains(l)));
         var pairs = new Dictionary<InputRow, RemittanceLine>();
         var uncertainLines = new HashSet<InputRow>();
         var uncertainRemittances = new HashSet<RemittanceLine>();
-        foreach (var (remittance, fits) in candidates)
+        var paired = new HashSet<RemittanceLine>();
+        foreach (var ordered in new[] { true, false })
         {
-            if (fits is [var only] && claimedBy[only] == 1)
+            var left = lines.Where(l => !pairs.ContainsKey(l) && !uncertainLines.Contains(l)).ToList();
+            var candidates = remittances.Where(r => !paired.Contains(r) && !uncertainRemittances.Contains(r)).ToDictionary(r => r, r => left.Where(l => Fits(l, r, takenBack, ordered)).ToList());
+            var claimedBy = left.ToDictionary(l => l, l => candidates.Count(c => c.Value.Contains(l)));
+            foreach (var (remittance, fits) in candidates)
             {
-                pairs[only] = remittance;
-            }
-            else if (fits.Count > 0)
-            {
-                uncertainRemittances.Add(remittance);
-                uncertainLines.UnionWith(fits);
+                if (fits is [var only] && claimedBy[only] == 1)
+                {
+                    pairs[only] = remittance;
+                    paired.Add(remittance);
+                }
+                else if (fits.Count > 0)
+                {
+                    uncertainRemittances.Add(remittance);
+                    uncertainLines.UnionWith(fits);
+                }
             }
         }
 
         return (pairs, uncertainLines, uncertainRemittances);
     }
 
-    private static bool Fits(InputRow line, RemittanceLine remittance, bool takenBack)
+    /// <summary>Whether a remittance line is for a service with a code, and not a hospital's revenue code alone.</summary>
+    internal static bool Coded(RemittanceLine line) => line.Submitted.Qualifier != "NU";
+
+    internal static decimal? ChargeOf(InputRow line) =>
+        decimal.TryParse(line.Fields.Charge, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var charge) ? charge : null;
+
+    internal static bool Fits(InputRow line, RemittanceLine remittance, bool takenBack, bool ordered)
     {
         var (qualifier, code, modifiers) = remittance.Submitted;
         return qualifier is "HC" or "HP"
             && string.Equals(code, line.Fields.Code, StringComparison.Ordinal)
-            && modifiers.SequenceEqual(line.Fields.Modifiers, StringComparer.Ordinal)
-            && decimal.TryParse(line.Fields.Charge, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var charge) && charge == (takenBack ? -remittance.Charge : remittance.Charge)
+            && (ordered ? modifiers.SequenceEqual(line.Fields.Modifiers, StringComparer.Ordinal)
+                : modifiers.Count == line.Fields.Modifiers.Count && modifiers.Order(StringComparer.Ordinal).SequenceEqual(line.Fields.Modifiers.Order(StringComparer.Ordinal), StringComparer.Ordinal))
+            && ChargeOf(line) is { } charge && charge == (takenBack ? -remittance.Charge : remittance.Charge)
             && (remittance.From is not { } from || (line.Fields.DateOfService is { } day && day >= from && day <= (remittance.Through ?? from)));
     }
 
@@ -591,6 +718,79 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
     /// </summary>
     private static bool IsAnotherInsurers(RemittanceAdjustment adjustment) => adjustment is { Group: "OA", Reason: "23", Amount: not 0 };
 
+    /// <summary>The estimates of a line the remittance can be compared with: every one, those with an amount or a known $0, and those of them for a place.</summary>
+    private static (IReadOnlyList<EstimateBody> Estimates, IReadOnlyList<EstimateBody> Comparable, IReadOnlyList<EstimateBody> Local) Estimates(InputRow line, JobLineResult priced)
+    {
+        // The hospital's estimate answers an 837I line, as the remittance answers the hospital's claim (EDI-02).
+        var hospital = line.Fields.Setting == OppsSystem.Setting;
+        var estimates = (priced.Requested?.Estimates ?? []).Where(e => !hospital || e.Payee != ResultWriter.Clinician).ToList();
+        // A known $0 (ENG-09) has no allowed amount, and its Medicare payment is compared against $0 like any amount. A
+        // line Medicare never pays apart was not denied: paid nothing, it matches.
+        var comparable = priced.Status != "priced" ? [] : estimates.Where(e => Value(e, "allowed") is not null || KnownZero(e)).ToList();
+        return (estimates, comparable, [.. comparable.Where(e => KnownZero(e) || e.Facts.GeographicBasis != "national")]);
+    }
+
+    /// <summary>A line of a claim Medicare denied as a whole (RCN-02): what it was estimated to be allowed, and the claim's reasons.</summary>
+    private static ReconciliationResult DeniedWhole(InputRow line, JobLineResult priced, StoredRemittance stored, ReconciliationLease lease)
+    {
+        var claim = stored.Fields!;
+        var row = new ReconciliationResult
+        {
+            Kind = "matched",
+            Status = Body(ReasonCodes.NeedsReview),
+            ControlNumber = line.ControlNumber,
+            Priced = Side(line, lease),
+            Remittance = Side(stored, claim, null),
+            PublishedAsOf = lease.PublishedAsOf,
+            BundleId = priced.BundleId,
+        };
+        if (claim.AnotherPayer)
+        {
+            return row with { Reasons = [Body(ReasonCodes.NotOriginalMedicare)] };
+        }
+
+        var nothing = new RemittanceLine { Number = 0, Qualifier = "HC", Code = line.Fields.Code, Charge = ChargeOf(line) ?? 0, Payment = 0, Allowed = 0 };
+        return row with
+        {
+            Status = Body(ReasonCodes.Denied),
+            Reasons = [Body(ReasonCodes.ClaimDeniedWhole, ("codes", Codes(claim.Adjustments)))],
+            Comparisons = [.. Estimates(line, priced).Local.Where(e => !KnownZero(e)).Select(e =>
+                Comparing(e, nothing, Body(ReasonCodes.DeniedShareUnknown), allowedCompared: true).Comparison with { ReportedAllowed = null })],
+        };
+    }
+
+    /// <summary>
+    /// Why a physician fee schedule line that differs may be another clinician's (RCN-02): the file named a specialty that gave no
+    /// provider type, or named none, and Medicare allowed the share of the physician's amount it pays others. Null when nothing says so.
+    /// </summary>
+    private static ReasonBody? AnotherClinician(InputRow line, RemittanceLine remittance, IReadOnlyList<Comparison> compared)
+    {
+        if (line.Fields.ProviderType is not null || compared.Any(c => c.PaymentSystem != PhysicianFeeSchedule))
+        {
+            return null;
+        }
+
+        // The shares the Claims Processing Manual, chapter 12, gives: sections 110 and 120, 85 percent; 150, 240 and 250, 75
+        // percent (docs/payment-systems/physician-fee-schedule.md, Practitioner type).
+        foreach (var (percent, who) in new[]
+        {
+            (85, "nurse practitioners, physician assistants and clinical nurse specialists"),
+            (75, "clinical social workers, marriage and family therapists and mental health counselors"),
+        })
+        {
+            if (compared.Any(c => Amount(c.EstimatedAllowed) is { } estimated && remittance.Allowed is { } allowed && Math.Abs((estimated * percent / 100) - allowed) <= 2 * Tolerance))
+            {
+                return Body(
+                    ReasonCodes.ProviderTypeMayDiffer,
+                    ("why", line.Fields.ProviderTypeUnread == true ? "names the clinician's specialty by a taxonomy code that gives no provider type here" : "does not name the clinician's specialty"),
+                    ("percent", percent.ToString(CultureInfo.InvariantCulture)),
+                    ("who", who));
+            }
+        }
+
+        return line.Fields.ProviderTypeUnread == true ? Body(ReasonCodes.ProviderTypeNotRead) : null;
+    }
+
     /// <summary>A matched pair's row: its status, the reasons and the comparison (RCN-02).</summary>
     private static ReconciliationResult Compare(InputRow line, JobLineResult priced, RemittanceClaim claim, StoredRemittance stored, RemittanceLine remittance, ReconciliationLease lease)
     {
@@ -605,6 +805,11 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             BundleId = priced.BundleId,
         };
 
+        if (claim.AnotherPayer)
+        {
+            return row with { Reasons = [Body(ReasonCodes.NotOriginalMedicare)] };
+        }
+
         if (claim.Status == RemittanceClaim.Reversal)
         {
             return row with { Reasons = [Body(ReasonCodes.PaymentTakenBack)] };
@@ -615,12 +820,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             return row with { Reasons = [Body(ReasonCodes.NegativeAmounts)] };
         }
 
-        // The hospital's estimate answers an 837I line, as the remittance answers the hospital's claim (EDI-02).
-        var hospital = line.Fields.Setting == OppsSystem.Setting;
-        var estimates = (priced.Requested?.Estimates ?? []).Where(e => !hospital || e.Payee != ResultWriter.Clinician).ToList();
-        // A known $0 (ENG-09) has no allowed amount, and its Medicare payment is compared against $0 like any amount. A
-        // line Medicare never pays apart was not denied: paid nothing, it matches.
-        var comparable = priced.Status != "priced" ? [] : estimates.Where(e => Value(e, "allowed") is not null || KnownZero(e)).ToList();
+        var (estimates, comparable, local) = Estimates(line, priced);
         var denied = IsDenied(remittance) && !(comparable.Count > 0 && comparable.All(KnownZero));
         if (denied && comparable.Count == 0)
         {
@@ -637,7 +837,6 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             return row with { Status = Body(ReasonCodes.NoComparableEstimate), Reasons = [estimates[0].Amounts.GetValueOrDefault("allowed")?.Reason ?? Body(ReasonCodes.NoComparableEstimate)] };
         }
 
-        var local = comparable.Where(e => KnownZero(e) || e.Facts.GeographicBasis != "national").ToList();
         if (denied && local.Count == 0)
         {
             return row with { Status = Body(ReasonCodes.Denied) };
@@ -754,6 +953,12 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             return row with { Reasons = reasons };
         }
 
+        // A nurse practitioner's correct payment is no underpayment of a physician's.
+        if (compared.All(c => c.Verdict != 0) && AnotherClinician(line, remittance, row.Comparisons) is { } clinician)
+        {
+            return row with { Reasons = [clinician] };
+        }
+
         // One verdict for every estimate, or Needs review when the setting or QP status would change it (ADJ-10).
         return compared.Select(c => c.Verdict).Distinct().ToList() switch
         {
@@ -820,7 +1025,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             : null;
 
     /// <summary>The rows for a remittance claim the claim pass did not cover: one that answers no claim, or no single one, or was not read.</summary>
-    private static IEnumerable<ReconciliationResult> Unanswered(StoredRemittance stored, ClaimNumbers numbers, ReconciliationLease lease)
+    private static IEnumerable<ReconciliationResult> Unanswered(StoredRemittance stored, ClaimNumbers numbers, RepeatedNumbers repeated, ReconciliationLease lease)
     {
         if (stored.Skipped is { } skipped)
         {
@@ -829,6 +1034,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
                 Kind = "skipped",
                 Status = Body(ReasonCodes.Unmatched),
                 Reasons = [Body(ReasonCodes.RemittanceClaimSkipped, ("why", $"{skipped.Position}: {skipped.Reason}"))],
+                ControlNumber = stored.ControlNumber,
                 PublishedAsOf = lease.PublishedAsOf,
             };
             yield break;
@@ -836,11 +1042,13 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
 
         // A claim skipped while reading is checked first: it is never compared, so the claim pass wrote nothing for it.
         // Each remittance claim that answers it says so, however many do.
+        // A claim denied as a whole has no lines, so it is one row.
         var number = stored.ControlNumber!;
+        IReadOnlyList<RemittanceLine?> lines = [.. stored.Fields!.Lines.Cast<RemittanceLine?>().DefaultIfEmpty()];
         if (numbers.Skipped(number) is { } claim)
         {
             var answers = Body(ReasonCodes.RemittanceAnswersSkippedClaim, ("why", $"{claim.Position}: {claim.Reason}"));
-            foreach (var line in stored.Fields!.Lines)
+            foreach (var line in lines)
             {
                 yield return Remitted(stored, stored.Fields, line, ReasonCodes.Unmatched, answers, lease);
             }
@@ -848,15 +1056,15 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
             yield break;
         }
 
-        if (numbers.Answers(number))
+        if (repeated.Answered(stored) is var told && (told == true || (told is null && numbers.Answers(number))))
         {
             yield break;
         }
 
-        var (status, why) = numbers.Claims(number) == 0
-            ? (ReasonCodes.Unmatched, Body(ReasonCodes.RemittanceClaimUnmatched))
+        var (status, why) = told == false ? (ReasonCodes.Unmatched, Body(ReasonCodes.RemittanceLineUnmatched))
+            : numbers.Claims(number) == 0 ? (ReasonCodes.Unmatched, Body(ReasonCodes.RemittanceClaimUnmatched))
             : (ReasonCodes.NeedsReview, ResultWriter.Reason(numbers.Uncertain(number)));
-        foreach (var line in stored.Fields!.Lines)
+        foreach (var line in lines)
         {
             yield return Remitted(stored, stored.Fields, line, status, why, lease);
         }
@@ -872,7 +1080,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         PublishedAsOf = lease.PublishedAsOf,
     };
 
-    private static ReconciliationResult Remitted(StoredRemittance stored, RemittanceClaim claim, RemittanceLine line, string status, ReasonBody why, ReconciliationLease lease) => new()
+    private static ReconciliationResult Remitted(StoredRemittance stored, RemittanceClaim claim, RemittanceLine? line, string status, ReasonBody why, ReconciliationLease lease) => new()
     {
         Kind = "remittance",
         Status = Body(status),
@@ -894,32 +1102,39 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         return side with { File = before + 1, FileClaim = line.Claim - (before == 0 ? 1 : starts[before - 1]) + 1 };
     }
 
-    private static RemittanceSide Side(StoredRemittance stored, RemittanceClaim claim, RemittanceLine line) => new()
+    private static RemittanceSide Side(StoredRemittance stored, RemittanceClaim claim, RemittanceLine? line)
     {
-        File = stored.File,
-        Claim = stored.Claim,
-        Line = line.Number,
-        ClaimStatus = claim.Status,
-        ClaimCharge = Money(claim.Charge),
-        ClaimPayment = Money(claim.Payment),
-        ClaimPatientResponsibility = Money(claim.PatientResponsibility),
-        ClaimAdjustments = [.. claim.Adjustments.Select(Reported)],
-        ClaimRemarks = claim.Remarks,
-        Qualifier = line.Qualifier,
-        Code = line.Code,
-        Modifiers = line.Modifiers,
-        OriginalCode = line.OriginalCode,
-        OriginalModifiers = line.OriginalModifiers,
-        From = line.From,
-        Through = line.Through,
-        UnitsPaid = Quantity(line.UnitsPaid),
-        OriginalUnits = Quantity(line.OriginalUnits),
-        Charge = Money(line.Charge),
-        Payment = Money(line.Payment),
-        Allowed = Money(line.Allowed),
-        Adjustments = [.. line.Adjustments.Select(Reported)],
-        Remarks = line.Remarks,
-    };
+        var side = new RemittanceSide
+        {
+            File = stored.File,
+            Claim = stored.Claim,
+            Paid = claim.Paid,
+            ClaimStatus = claim.Status,
+            ClaimCharge = Money(claim.Charge),
+            ClaimPayment = Money(claim.Payment),
+            ClaimPatientResponsibility = Money(claim.PatientResponsibility),
+            ClaimAdjustments = [.. claim.Adjustments.Select(Reported)],
+            ClaimRemarks = claim.Remarks,
+        };
+        return line is null ? side : side with
+        {
+            Line = line.Number,
+            Qualifier = line.Qualifier,
+            Code = line.Code,
+            Modifiers = line.Modifiers,
+            OriginalCode = line.OriginalCode,
+            OriginalModifiers = line.OriginalModifiers,
+            From = line.From,
+            Through = line.Through,
+            UnitsPaid = Quantity(line.UnitsPaid),
+            OriginalUnits = Quantity(line.OriginalUnits),
+            Charge = Money(line.Charge),
+            Payment = Money(line.Payment),
+            Allowed = Money(line.Allowed),
+            Adjustments = [.. line.Adjustments.Select(Reported)],
+            Remarks = line.Remarks,
+        };
+    }
 
     private static ReportedAdjustment Reported(RemittanceAdjustment adjustment) =>
         new(adjustment.Group, adjustment.Reason, ResultWriter.Money(adjustment.Amount), Quantity(adjustment.Quantity), Meaning(adjustment));

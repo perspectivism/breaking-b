@@ -6,7 +6,7 @@
   "packageManager": "npm@11.21.3",
   "scripts": {
     "ng": "ng",
-    "build": "ng build",
+    "build": "ng build && node compress.mjs",
     "lint": "ng lint --max-warnings 0 && stylelint --max-warnings 0 \"src/**/*.scss\"",
     "lint:fix": "ng lint --fix && stylelint --fix \"src/**/*.scss\"",
     "screenshots": "ng build && dotnet build ../../tests/BreakingB.Web.Tests && make -C ../.. screenshots",

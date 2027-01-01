@@ -295,7 +295,7 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
 
         var help = page.GetByRole(AriaRole.Dialog, new() { Name = "Help" });
         await Expect(help).ToBeVisibleAsync();
-        await Expect(help).ToContainTextAsync("Price or Reprice");
+        await Expect(help).ToContainTextAsync("Price claim or Reprice claim");
         foreach (var word in new[] { "Priced", "Priced with earlier rates", "Before edits", "Not covered", "Unavailable" })
         {
             await Expect(help).ToContainTextAsync(word);
@@ -309,7 +309,7 @@ public sealed class ShellTests(WebApp web) : IClassFixture<WebApp>
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Glossary", Level = 1 })).ToBeVisibleAsync();
         await page.Keyboard.PressAsync("?");
         await Expect(help).ToContainTextAsync("This help");
-        await Expect(help).Not.ToContainTextAsync("Price or Reprice");
+        await Expect(help).Not.ToContainTextAsync("Price claim or Reprice claim");
         await Expect(help).Not.ToContainTextAsync("Search");
     }
 

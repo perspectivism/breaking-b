@@ -165,10 +165,10 @@ public static class ReconciliationFiles
     public static readonly IReadOnlyList<string> Columns =
     [
         "Kind", "Status", "Status text", "Reasons", "Claim", "Claim file", "Claim in file", "Line", "Claim control number", "Code", "Description", "Modifiers", "Date of service", "Charge",
-        "Remittance file", "Remittance claim", "Remittance line", "Claim status code", "Paid code", "Paid modifiers", "Submitted code", "Submitted modifiers",
+        "Remittance file", "Remittance claim", "Remittance line", "Paid on", "Claim status code", "Paid code", "Paid modifiers", "Submitted code", "Submitted modifiers",
         "Service from", "Service through", "Units paid", "Units submitted", "Reported charge",
         "Payment system", "Setting", "Qualifying Alternative Payment Model participant",
-        "Estimated allowed", "Reported allowed", "Allowed difference", "Estimated Medicare payment", "Reported payment", "Payment difference", "Payment not compared",
+        "Estimated allowed", "Reported allowed", "Allowed difference", "Estimated Medicare payment", "Reported payment", "Payment difference", "Counted in totals", "Payment not compared",
         "Adjustments", "Remark codes", "Claim adjustments", "Claim remark codes", "Published as of", "Bundle",
     ];
 
@@ -219,9 +219,10 @@ public static class ReconciliationFiles
 
     /// <summary>A report row as CSV: one row for each comparison, each naming its estimate's setting and QP status, or one row with none.</summary>
     public static string LineRows(ReconciliationResult row) =>
-        row.Comparisons.Count == 0 ? LineRow(row, null) : string.Concat(row.Comparisons.Select(c => LineRow(row, c)));
+        row.Comparisons.Count == 0 ? LineRow(row, null, true) : string.Concat(row.Comparisons.Select((c, i) => LineRow(row, c, i == 0)));
 
-    private static string LineRow(ReconciliationResult row, Comparison? comparison)
+    /// <param name="counted">Whether the totals count this row: of a line with several estimates, only the first, so a column adds up to them.</param>
+    private static string LineRow(ReconciliationResult row, Comparison? comparison, bool counted)
     {
         var priced = row.Priced;
         var remittance = row.Remittance;
@@ -245,6 +246,7 @@ public static class ReconciliationFiles
             Number(remittance?.File),
             Number(remittance?.Claim),
             Number(remittance?.Line),
+            Day(remittance?.Paid),
             remittance?.ClaimStatus,
             remittance?.Code,
             remittance is null ? null : string.Join(' ', remittance.Modifiers),
@@ -264,6 +266,7 @@ public static class ReconciliationFiles
             comparison?.EstimatedPayment,
             comparison?.ReportedPayment ?? remittance?.Payment,
             comparison?.PaymentDifference,
+            counted ? "yes" : "no",
             comparison?.PaymentNotCompared?.Text,
             remittance is null ? null : Adjustments(remittance.Adjustments),
             remittance is null ? null : string.Join(' ', remittance.Remarks),
@@ -338,7 +341,10 @@ public static class ReconciliationFiles
             {
                 if (difference.Lines > 0)
                 {
-                    text.Append(ResultFiles.Row([name, $"{code.Code}, {Lines(difference.Lines)}", "dollars", difference.Payment]));
+                    // Without a payment to compare, the allowed amounts are what differ, as on the page.
+                    text.Append(ResultFiles.Row(difference.Payment is null
+                        ? [name, $"{code.Code}, {Lines(difference.Lines)}, allowed amount", "dollars", difference.Allowed]
+                        : [name, $"{code.Code}, {Lines(difference.Lines)}", "dollars", difference.Payment]));
                 }
             }
 
@@ -355,8 +361,8 @@ public static class ReconciliationFiles
 
         foreach (var file in summary.Files)
         {
-            text.Append(ResultFiles.Row(["Remittance claims read", $"file {file.File}", "claims", Number(file.ClaimsRead)]));
-            text.Append(ResultFiles.Row(["Remittance claims skipped", $"file {file.File}", "claims", Number(file.ClaimsSkipped)]));
+            text.Append(ResultFiles.Row(["Remittance claims in the file", $"file {file.File}", "claims", Number(file.ClaimsRead)]));
+            text.Append(ResultFiles.Row(["Remittance claims not read", $"file {file.File}", "claims", Number(file.ClaimsSkipped)]));
             foreach (var payment in file.Payments)
             {
                 text.Append(ResultFiles.Row(["Total payment reported", $"file {file.File}, transaction {payment.Transaction}", "dollars", payment.TotalPayment]));

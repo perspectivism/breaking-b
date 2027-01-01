@@ -209,7 +209,11 @@ public static class JobLines
 
             // A hospital outpatient line of a bulk job, which only an 837I gives, is priced by the CCN the user confirmed
             // (EDI-02), never by the ZIP code's area fallback (ADR 0041), so the CCN stays required.
-            var asked = fields.Setting == OppsSystem.Setting && (!needs.NoRates || (earlier && needs.NearestSystems.Count > 0)) ? needs.Required.Concat(needs.Optional.Where(n => n.Input == "ccn")) : needs.Required;
+            // A home service whose claim does not say where the home is has no locality, only a state, for which no physician
+            // amount is published, so its ZIP code is asked for (ADR 0027).
+            var home = professional && fields is { PlaceOfService: Home, Zip: null } && entered?.Contains(line.Number) != true && !Systems(needs).Contains(Equipment);
+            var asked = fields.Setting == OppsSystem.Setting && (!needs.NoRates || (earlier && needs.NearestSystems.Count > 0)) ? needs.Required.Concat(needs.Optional.Where(n => n.Input == "ccn"))
+                : home ? needs.Required.Concat(needs.Optional.Where(n => n.Input == "zip")) : needs.Required;
             var missing = asked.FirstOrDefault(n => n.Input switch
             {
                 "zip" => fields.Zip is null,

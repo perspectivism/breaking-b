@@ -1251,15 +1251,21 @@ public sealed partial class WebLookup(
     /// </summary>
     private async Task<List<Fetched>> FetchAsync(IReadOnlyList<Uri> candidates, CancellationToken cancellationToken)
     {
+        bool coverage;
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            coverage = await CoverageDatabase.MayReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
+        }
+
         var fetched = new List<Fetched>();
-        foreach (var address in candidates.OrderByDescending(a => Publishers.Of(a).MayVerify).Take(MostTried))
+        foreach (var address in candidates.Where(a => coverage || !CoverageDatabase.Holds(a)).OrderByDescending(a => Publishers.Of(a).MayVerify).Take(MostTried))
         {
             if (fetched.Count == MostFetched)
             {
                 break;
             }
 
-            if (await TryFetchAsync(address, cancellationToken) is { } page)
+            if (await TryFetchAsync(address, cancellationToken) is { } page && (coverage || !CoverageDatabase.Holds(page.Page.Address)))
             {
                 fetched.Add(page);
             }

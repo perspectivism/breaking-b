@@ -25,7 +25,6 @@ Other Part B systems, such as dialysis and opioid treatment, are [out of scope](
 - **Payment status:** where CMS's status means no separate payment, Medicare's payment is a known $0, with the status and its source.
 - **Claims history:** a rule that needs earlier claims is listed as skipped, never guessed.
 - **Coding edits:** each line is checked against the [National Correct Coding Initiative (NCCI) edits](coding-edits.md) for its kind of claim; a denied line is allowed $0.
-
 - **Coverage modifiers:** some modifiers say that Medicare does not cover a line, whatever pays for it ([below](#modifiers-that-say-medicare-does-not-cover-a-line)).
 
 [Rule coverage](../reference/rule-coverage.md) lists each rule; [accuracy](../accuracy.md), what was compared with CMS's amounts.

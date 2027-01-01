@@ -21,6 +21,7 @@ public sealed record PriceResponse
     [Description("The lines priced for their dates of service.")]
     public required IReadOnlyList<LineBodyResult> Lines { get; init; }
 
+    [Description("One for each payment system, payee, setting and qpStatus, and each amount; none covers several payment systems. To add a claim up, take one setting and one qpStatus, and the same payee.")]
     public required IReadOnlyList<TotalBody> Totals { get; init; }
 
     [Description("About the whole encounter, such as \"For priced lines only\".")]
@@ -87,7 +88,7 @@ public sealed record LineBodyResult
     [Description("The state of loading the data the line needs, when it is not loaded (ING-23).")]
     public CatalogStateBody? Data { get; init; }
 
-    [Description("One per payment system that applies, side by side (RES-01).")]
+    [Description("One for each payment system that applies (RES-01). Estimates that differ in setting or qpStatus are alternatives: one of them is true, so never add them. Those that differ in payee are separate claims, and Medicare pays both.")]
     public required IReadOnlyList<EstimateBody> Estimates { get; init; }
 }
 
@@ -154,10 +155,10 @@ public sealed record AnsweredShareBody
 
 public sealed record AmountBody
 {
-    [Description("available, scenarios or unavailable.")]
+    [Description("available, with value; scenarios, with the two deductible cases and no value; or unavailable, with reason.")]
     public required string Status { get; init; }
 
-    [Description("A decimal string; null when unavailable, never 0 for unknown.")]
+    [Description("A decimal string; null when status is scenarios or unavailable, never 0 for unknown.")]
     public string? Value { get; init; }
 
     [Description("One amount if the deductible is met, another if not.")]

@@ -33,7 +33,7 @@ public sealed partial class JobCleanup(NpgsqlDataSource database, TimeProvider c
         }
     }
 
-    /// <summary>Deletes every job due, a batch at a time; returns how many went.</summary>
+    /// <summary>Deletes every job due, one at a time; returns how many went.</summary>
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
         var deleted = 0;
@@ -42,12 +42,12 @@ public sealed partial class JobCleanup(NpgsqlDataSource database, TimeProvider c
         while (!cancellationToken.IsCancellationRequested)
         {
             var now = clock.GetUtcNow();
-            var batch = await JobStore.DeleteExpiredAsync(connection, now, now - LongestUpload);
-            deleted += batch;
-            if (batch == 0)
+            if (!await JobStore.DeleteExpiredAsync(connection, now, now - LongestUpload))
             {
                 break;
             }
+
+            deleted++;
         }
 
         return deleted;

@@ -56,18 +56,20 @@ public sealed record ReconciliationCodeCount(
 
 /// <summary>
 /// How many claims share each control number: priced claims, skipped 837 claims and remittance claims (RCN-02); and, for
-/// each number with a payment taken back, every remittance claim that has it.
+/// each number with a payment taken back, every remittance claim that has it. A remittance claim that could not be used
+/// counts as none, and is told apart.
 /// </summary>
 public sealed record ControlNumberCounts(
     IReadOnlyDictionary<string, int> Job,
     IReadOnlyDictionary<string, SkippedNumber> Skipped,
     IReadOnlyDictionary<string, int> Remittance,
-    IReadOnlyDictionary<string, IReadOnlyList<PaidClaim>> TakenBack);
+    IReadOnlyDictionary<string, IReadOnlyList<PaidClaim>> TakenBack,
+    IReadOnlyDictionary<string, SkippedNumber> Unread);
 
 /// <summary>What orders the remittance claims of one number: where each is, its status, its charge and the day it was paid.</summary>
 public sealed record PaidClaim(int File, int Claim, string Status, decimal Charge, DateOnly? Paid);
 
-/// <summary>How many skipped claims have a control number, and the position and reason of the first.</summary>
+/// <summary>How many skipped claims, or remittance claims not read, have a control number, and the position and reason of the first.</summary>
 public sealed record SkippedNumber(int Count, string Position, string Reason);
 
 /// <summary>
@@ -140,7 +142,7 @@ public static class ReconciliationStore
                     break;
                 case RemittanceSkipped skipped:
                     await copy.WriteAsync(skipped.Claim, NpgsqlDbType.Integer, cancellationToken);
-                    await copy.WriteNullAsync(cancellationToken);
+                    await (skipped.ControlNumber is { } given ? copy.WriteAsync(given, NpgsqlDbType.Text, cancellationToken) : copy.WriteNullAsync(cancellationToken));
                     await copy.WriteNullAsync(cancellationToken);
                     await copy.WriteAsync(JsonSerializer.Serialize(skipped, JobStore.Json), NpgsqlDbType.Jsonb, cancellationToken);
                     break;
@@ -391,21 +393,26 @@ public static class ReconciliationStore
             SELECT control_number, count(DISTINCT claim)::int FROM job.job_input WHERE job_id = @job AND control_number IS NOT NULL GROUP BY control_number;
             SELECT control_number, position, reason FROM job.job_skipped WHERE job_id = @job AND control_number IS NOT NULL ORDER BY claim;
             SELECT c.control_number, count(*)::int FROM job.remittance_claim c JOIN job.remittance_file f ON f.job_id = c.job_id AND f.file = c.file
-            WHERE c.job_id = @job AND c.control_number IS NOT NULL AND f.digest IS NOT NULL GROUP BY c.control_number;
+            WHERE c.job_id = @job AND c.fields IS NOT NULL AND f.digest IS NOT NULL GROUP BY c.control_number;
             SELECT c.control_number, c.file, c.claim, c.fields->>'status', (c.fields->>'charge')::numeric, (c.fields->>'paid')::date
             FROM job.remittance_claim c JOIN job.remittance_file f ON f.job_id = c.job_id AND f.file = c.file
-            WHERE c.job_id = @job AND f.digest IS NOT NULL AND c.control_number IN (
+            WHERE c.job_id = @job AND c.fields IS NOT NULL AND f.digest IS NOT NULL AND c.control_number IN (
               SELECT r.control_number FROM job.remittance_claim r JOIN job.remittance_file g ON g.job_id = r.job_id AND g.file = r.file
               WHERE r.job_id = @job AND g.digest IS NOT NULL AND r.fields->>'status' = @reversal);
+            SELECT c.control_number, c.skipped->>'position', c.skipped->>'reason' FROM job.remittance_claim c JOIN job.remittance_file f ON f.job_id = c.job_id AND f.file = c.file
+            WHERE c.job_id = @job AND c.skipped IS NOT NULL AND c.control_number IS NOT NULL AND f.digest IS NOT NULL ORDER BY c.file, c.claim;
             """,
             new { job, reversal = RemittanceClaim.Reversal });
         var claims = (await grid.ReadAsync<(string Number, int Count)>()).ToDictionary(c => c.Number, c => c.Count, StringComparer.Ordinal);
-        var skipped = (await grid.ReadAsync<(string Number, string Position, string Reason)>()).GroupBy(s => s.Number, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => new SkippedNumber(g.Count(), g.First().Position, g.First().Reason), StringComparer.Ordinal);
+        var skipped = await SkippedAsync();
         var remittances = (await grid.ReadAsync<(string Number, int Count)>()).ToDictionary(c => c.Number, c => c.Count, StringComparer.Ordinal);
         var takenBack = (await grid.ReadAsync<(string Number, int File, int Claim, string Status, decimal Charge, DateOnly? Paid)>()).GroupBy(c => c.Number, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<PaidClaim>)[.. g.Select(c => new PaidClaim(c.File, c.Claim, c.Status, c.Charge, c.Paid))], StringComparer.Ordinal);
-        return new ControlNumberCounts(claims, skipped, remittances, takenBack);
+        return new ControlNumberCounts(claims, skipped, remittances, takenBack, await SkippedAsync());
+
+        async Task<Dictionary<string, SkippedNumber>> SkippedAsync() =>
+            (await grid.ReadAsync<(string Number, string Position, string Reason)>()).GroupBy(s => s.Number, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => new SkippedNumber(g.Count(), g.First().Position, g.First().Reason), StringComparer.Ordinal);
     }
 
     /// <summary>The remittance claims with these control numbers, from files whose reading finished.</summary>
@@ -436,11 +443,7 @@ public static class ReconciliationStore
     /// Whether a stored row compared a line priced with a Level I code or modifier: while exports do not serve CPT
     /// content (<c>@levelOne</c> false), it is served with no comparable estimate, as if the line had been held (CPT-10).
     /// </summary>
-    private const string Hidden = """
-        (NOT @levelOne AND kind = 'matched' AND (result->'priced'->>'code' ~ '^[0-9].{4}$'
-          OR EXISTS (SELECT FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(result->'priced'->'modifiers') = 'array' THEN result->'priced'->'modifiers' ELSE '[]' END) m
-            WHERE m ~ '^[0-9].$')))
-        """;
+    private const string Hidden = "(NOT @levelOne AND level_one)";
 
     /// <summary>
     /// A page of report rows, filtered by status or kind through their indexes (DB-03, ReconciliationPlanTests). The

@@ -138,6 +138,41 @@ public sealed class UploadLimitTests(UploadLimitTests.Factory api) : IClassFixtu
             // A page is read like one search: within its latency target (SCL-10).
             Assert.True(clock.Elapsed < TimeSpan.FromMilliseconds(300), $"The {name} took {clock.Elapsed}.");
         }
+
+        // The first to open the job waits for the count; it is kept for everyone after.
+        var first = await TimedAsync(client, $"/api/v1/jobs/{id}/summary");
+        var again = await TimedAsync(client, $"/api/v1/jobs/{id}/summary");
+        Report(string.Create(CultureInfo.InvariantCulture, $"Summary of {limits.MostClaims * LinesAtTheCaps} lines: {first.TotalSeconds:F1} s counted, {again.TotalMilliseconds:F0} ms after."));
+        Assert.True(first < TimeSpan.FromSeconds(30), $"Counting took {first}.");
+        Assert.True(again < TimeSpan.FromMilliseconds(300), $"The kept summary took {again}.");
+    }
+
+    [Fact]
+    [Trait("Req", "BULK-11")]
+    public async Task A_large_job_with_results_of_real_size_shows_its_summary_and_downloads()
+    {
+        Assert.SkipUnless(Measuring, "Measured by make budgets.");
+
+        // A priced line's stored result is a few thousand characters, kept out of its row: reading them all to count is
+        // what once took a summary of 25,000 lines past the time a request may take.
+        const int Claims = 15_000, Lines = 2;
+        var id = await api.ResultsAtTheCapsAsync("owner-real-size", Claims, Lines, padding: 160);
+        var client = api.As("owner-real-size");
+        foreach (var (path, most) in new[] { ("summary", 3), ("results?status=unavailable", 1), ("results?reason=mue_line_limit", 1), ("results.csv", 30), ("summary.csv", 1) })
+        {
+            var took = await TimedAsync(client, $"/api/v1/jobs/{id}/{path}");
+            Report(string.Create(CultureInfo.InvariantCulture, $"{path} of {Claims * Lines} lines of real size: {took.TotalMilliseconds:F0} ms."));
+            Assert.True(took < TimeSpan.FromSeconds(most), $"{path} took {took}.");
+        }
+    }
+
+    private static async Task<TimeSpan> TimedAsync(HttpClient client, string path)
+    {
+        var clock = Stopwatch.StartNew();
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Cancel);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await response.Content.ReadAsByteArrayAsync(Cancel);
+        return clock.Elapsed;
     }
 
     private static void Report(string line)
@@ -155,12 +190,13 @@ public sealed class UploadLimitTests(UploadLimitTests.Factory api) : IClassFixtu
         /// A complete job with a result for every line of a file at the caps, written in the database directly: every
         /// 50th claim flagged, every 10th line unavailable. Returns its ID.
         /// </summary>
-        public async Task<Guid> ResultsAtTheCapsAsync(string owner, int claims, int lines)
+        /// <param name="padding">How many times 32 characters each stored result is longer, to have the size of a real one.</param>
+        public async Task<Guid> ResultsAtTheCapsAsync(string owner, int claims, int lines, int padding = 0)
         {
             await using var job = Database.Source.CreateCommand(
                 """
-                INSERT INTO job.job (owner, format, state, created_at, expires_at, claims_read, lines_read, upload_key)
-                VALUES (@owner, '837p', 'complete', now(), now() + interval '1 day', @claims, @claims * @lines, decode(repeat('ab', 32), 'hex'))
+                INSERT INTO job.job (owner, format, state, created_at, finished_at, expires_at, claims_read, lines_read, upload_key)
+                VALUES (@owner, '837p', 'complete', now(), now(), now() + interval '1 day', @claims, @claims * @lines, decode(repeat('ab', 32), 'hex'))
                 RETURNING id
                 """);
             job.Parameters.AddWithValue("owner", owner);
@@ -172,13 +208,15 @@ public sealed class UploadLimitTests(UploadLimitTests.Factory api) : IClassFixtu
                 INSERT INTO job.job_result (job_id, claim, line, status, flagged, claim_flagged, payment_system, date_basis, allowed, result)
                 SELECT @id, c, l, CASE WHEN l % 10 = 0 THEN 'unavailable' ELSE 'priced' END, c % 50 = 0 AND l = 1, c % 50 = 0,
                   'part-b-drugs', 'requestedDate', CASE WHEN l % 10 = 0 THEN NULL ELSE 30 END,
-                  jsonb_build_object('claim', c, 'line', l, 'status', 'test', 'input', jsonb_build_object('code', 'TEST1'))
+                  jsonb_build_object('claim', c, 'line', l, 'status', 'test', 'input', jsonb_build_object('code', 'TEST1'),
+                    'padding', (SELECT string_agg(md5(c::text || '-' || l || '-' || p), '') FROM generate_series(1, @padding) p))
                 FROM generate_series(1, @claims) c, generate_series(1, @lines) l;
                 ANALYZE job.job_result;
                 """);
             results.Parameters.AddWithValue("id", id);
             results.Parameters.AddWithValue("claims", claims);
             results.Parameters.AddWithValue("lines", lines);
+            results.Parameters.AddWithValue("padding", padding);
             results.CommandTimeout = 600;
             await results.ExecuteNonQueryAsync(Cancel);
             return id;

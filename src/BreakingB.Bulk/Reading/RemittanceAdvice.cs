@@ -85,10 +85,35 @@ public sealed record RemittanceClaim(
 
     /// <summary>The day of the check or transfer the claim is in, which orders a payment, its reversal and its correction; null when the file gives none.</summary>
     public DateOnly? Paid { get; init; }
+
+    /// <summary>The claim filing indicator, CLP06 (S19: MA or MB for Medicare); null when the file gives none.</summary>
+    public string? Payer { get; init; }
+
+    /// <summary>Whether the file says another payer than Original Medicare paid the claim: its prices are not known here.</summary>
+    [JsonIgnore]
+    public bool AnotherPayer => Payer is { } payer && !ProfessionalClaims.OriginalMedicare.Contains(payer);
+
+    /// <summary>
+    /// Whether Medicare denied the claim as a whole: it has no service lines, and its own adjustments, the provider's to
+    /// write off or the patient's to pay and none of them the deductible or coinsurance, take the whole charge. The reader
+    /// keeps a claim without lines only then.
+    /// </summary>
+    [JsonIgnore]
+    public bool DeniedWhole => Lines.Count == 0;
 }
 
-/// <summary>A remittance claim that cannot be used: its position and why, with no value from it (EDI-07).</summary>
-public sealed record RemittanceSkipped(int Claim, string Position, string Reason) : RemittanceItem;
+/// <summary>
+/// A remittance claim that cannot be used: its position and why, with no value from it in either (EDI-07).
+/// </summary>
+public sealed record RemittanceSkipped(int Claim, string Position, string Reason) : RemittanceItem
+{
+    /// <summary>
+    /// Its control number, where that could be read, so the claim it answers says so (RCN-02). Stored apart, as every
+    /// claim's is, and treated as PHI (BULK-05).
+    /// </summary>
+    [JsonIgnore]
+    public string? ControlNumber { get; init; }
+}
 
 /// <summary>
 /// One transaction's total payment and provider-level adjustments, which are shown apart and never allocated to claims
@@ -142,8 +167,9 @@ public static partial class RemittanceAdvice
     /// </summary>
     public static async IAsyncEnumerable<RemittanceItem> ReadAsync(TextReader reader, UploadLimits limits, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var x12 = await X12Segments.OpenAsync(reader, limits, cancellationToken);
-        var envelope = new X12Envelope(x12.Header, "835", [Implementation], Unsupported, "The transaction is not an 835 remittance.", oneGroup: false);
+        var x12 = await X12Segments.OpenAsync(reader, limits, cancellationToken, oneFile: true);
+        X12Envelope Envelope() => new(x12.Header, "835", [Implementation], Unsupported, "The transaction is not an 835 remittance.", oneGroup: false);
+        var envelope = Envelope();
         var claim = 0;
         var transaction = 0;
         var adjustments = 0;
@@ -154,11 +180,6 @@ public static partial class RemittanceAdvice
 
         while (await x12.NextAsync(cancellationToken) is { } segment)
         {
-            if (envelope.Ended)
-            {
-                throw new UploadRejectedException($"Segment {segment.Number} follows the interchange trailer (IEA); a file holds one interchange.");
-            }
-
             envelope.Count(segment);
             if (segment.Id is not ("ST" or "SE" or "GS" or "GE" or "IEA"))
             {
@@ -189,6 +210,13 @@ public static partial class RemittanceAdvice
                     if (segment.Id is "ST" && ++transaction > MostTransactions)
                     {
                         throw new UploadRejectedException($"The file has more than {MostTransactions} transactions (ST).");
+                    }
+
+                    // Clearinghouses put several payments in one file, each an interchange of its own, as the 837 reader
+                    // takes them too.
+                    if (envelope.Ended && await x12.NextInterchangeAsync(cancellationToken))
+                    {
+                        envelope = Envelope();
                     }
 
                     break;
@@ -524,7 +552,9 @@ public static partial class RemittanceAdvice
 
         public RemittanceItem Finish()
         {
-            if (_skip is null && _lines.Count == 0)
+            // A claim denied as a whole has no lines: its own adjustments take the whole charge.
+            if (_skip is null && _lines.Count == 0 && !(Money(_clp[3]) is > 0 and { } charge && Money(_clp[4]) == 0 && _adjustments.Sum(a => a.Amount) == charge
+                && _adjustments.All(a => a.Group is "CO" or "PR" && !(a.Group == "PR" && a.Reason is "1" or "2"))))
             {
                 Skip("The claim has no service lines.");
             }
@@ -539,7 +569,7 @@ public static partial class RemittanceAdvice
 
             if (_skip is { } why)
             {
-                return new RemittanceSkipped(_number, Position, why);
+                return new RemittanceSkipped(_number, Position, why) { ControlNumber = _clp[1].Length is > 0 and <= 38 ? _clp[1] : null };
             }
 
             return new RemittanceClaim(
@@ -555,6 +585,7 @@ public static partial class RemittanceAdvice
                 [.. _lines.Select(l => l.Read())])
             {
                 Paid = _paid,
+                Payer = _clp[6].Length == 0 ? null : _clp[6],
             };
         }
 

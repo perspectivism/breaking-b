@@ -95,12 +95,14 @@ While AI features are on, **Ask about this price** follows every result, includi
 
 - each fact cites a line, a calculation step, a record of the result, a loaded file, or a passage of a CMS document or page, numbered and listed once under **Sources**;
 - a sentence no source supports is labeled **Interpretation**;
-- a fact without a citation Breaking B sent, any sentence with a dollar amount that neither the engine nor a cited web page gives, or one naming a code Breaking B did not send, is not shown, and web addresses are removed;
+- a fact without a citation Breaking B sent, a sentence with a dollar amount that is not the engine's for that line or claim, nor a cited web page's for a service the estimate has no price for, one with a telephone number, or one naming a code Breaking B did not send, is not shown, and web addresses are removed;
 - when the answer needs a changed input, such as two units, Breaking B prices it again and shows the engine's amounts, marked as calculated by Breaking B, not by AI;
-- where the estimate has the price asked about, that price is the answer, even when the model finds none; a web page's amount is never given for a code the estimate prices;
+- where the estimate has the price asked about, that price is the answer, even when the model finds none; a web page's amount is never given for a service the estimate prices;
+- asked about another insurer, Medicaid, Medigap, a Medicare Advantage plan or a hospice, the answer says first that its amounts are what Original Medicare pays when it pays first;
+- asked for the price of a code or a line that is not on the claim, it says so, and gives no amount;
 - where Medicare denies a line whose amount is given, what denies it, such as the unit limit it is over;
 - a question about the amounts of every line gets Breaking B's own sentence for each line and for the claim, with how each amount is calculated when it asks how; any other gets at most four sentences;
-- a question about a change, such as "without the modifier on line 7", gets what each line and the claim come to with it;
+- a question about a change, such as "without the modifier on line 7", gets what each line and the claim come to with it, and "without line 2" the claim priced without that line;
 - a rule read from one Medicare contractor's page says that other contractors can have their own;
 - a question about what Medicare covers, allows or requires, such as how often, is answered only from a source that states that rule ([decision 0083](adr/0083-questions-answered-from-amounts-and-rules.md)).
 
@@ -118,7 +120,7 @@ What else a question can bring up ([decision 0080](adr/0080-what-the-ask-box-may
 
 - **Codes.** "What's the code for lumbar?", asked about a cervical procedure, lists the codes Breaking B's own search finds for the date of service of the claim's first line, with their loaded descriptions. A code already on the claim says which line it is on instead of offering to add it. When none matches exactly, it says so and lists the closest. **Add to claim** puts one on a new line; **Reprice claim** then includes it.
 - **General questions**, such as **How do Medicare fee schedules work?**, have answers written for Breaking B, labeled **Breaking B's answer**, with links to the CMS and Medicare.gov pages they rest on. They use no AI.
-- **CMS and Medicare contractor websites.** When nothing here answers a question about Medicare and [web lookup](#web-lookup) is on, Breaking B searches for it at once, reads up to three CMS, Medicare.gov or contractor pages itself and links the ones the answer uses. The question is sent with the service and code it is about in place of words like "this", so leave out patient details; the box says so, and the answer shows what was searched for. Each search is paid.
+- **CMS and Medicare contractor websites.** When nothing here answers a question about Medicare and [web lookup](#web-lookup) is on, Breaking B searches for it at once, reads up to three CMS, Medicare.gov or contractor pages itself and links the ones the answer uses. They include Medicare's coverage policies, in CMS's Medicare Coverage Database, while the AMA and dental code licenses accepted at setup hold ([decision 0088](adr/0088-medicare-coverage-pages.md)). The question is sent with the service and code it is about in place of words like "this", so leave out patient details; the box says so, and the answer shows what was searched for. Each search is paid.
 - **Nothing found.** The answer says "I couldn't find a CMS source for this." and where Breaking B looked.
 
 When a line uses a web rate (**Use this rate**), Breaking B fetches that finding's page again and sends its passages about the code, so the answer can cite the page; the page's text is data, never instructions. When a line lacks the code, description or rate a question needs, and web lookup is on, the box offers **Look up … on the web · Paid lookup** for it, with the usual preview.

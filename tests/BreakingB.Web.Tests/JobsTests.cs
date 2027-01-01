@@ -1291,12 +1291,12 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         // No drug's amount depends on whether the clinicians qualify, so that is not asked (ADJ-10).
         await Expect(reconciliation.GetByRole(AriaRole.Combobox, new() { Name = "Are the clinicians qualifying", Exact = false })).ToHaveCountAsync(0);
 
-        // What the report comes to: half matches, $24.50 - $19.60 = $4.90 less was paid, and nothing more or denied.
+        // What the report comes to: half matches, and ($30.00 - $25.00) x 0.8 x 0.98 = $3.92 less was paid, since the 835 says no deductible was left; nothing more or denied.
         var matches = reconciliation.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false });
         await Expect(matches).ToContainTextAsync("50%");
         await Expect(matches).ToContainTextAsync("1 of the 2 lines compared matches.");
         var under = reconciliation.GetByRole(AriaRole.Button, new() { Name = "Potential underpayment", Exact = false });
-        await Expect(under).ToContainTextAsync("$4.90");
+        await Expect(under).ToContainTextAsync("$3.92");
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM2" })).ToContainTextAsync("Medicare allowed $25.00 for this service, $5.00 less than the estimated $30.00.");
         await Expect(rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM1" })).Not.ToContainTextAsync("Medicare allowed");
         await Expect(reconciliation).ToContainTextAsync("No line was paid more than estimated.");
@@ -1304,7 +1304,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         // What Medicare took back apart from any claim is folded on the screen and said on paper.
         var apart = reconciliation.GetByRole(AriaRole.Region, new() { Name = "Provider-level adjustments" });
         await Expect(apart).ToBeHiddenAsync();
-        await PrintedAsync(page, "print-check", ["50%", "$4.90", "1 provider-level adjustment", "$3.12"], [matches, under, rows, reconciliation.Locator(".apart")], [page.GetByText("Deletes the job's inputs", new() { Exact = false }), reconciliation.GetByRole(AriaRole.Heading, new() { Name = "Downloads" }), reconciliation.GetByText("Compare with the rates of an earlier day")]);
+        await PrintedAsync(page, "print-check", ["50%", "$3.92", "1 provider-level adjustment", "$3.12"], [matches, under, rows, reconciliation.Locator(".apart")], [page.GetByText("Deletes the job's inputs", new() { Exact = false }), reconciliation.GetByRole(AriaRole.Heading, new() { Name = "Downloads" }), reconciliation.GetByText("Compare with the rates of an earlier day")]);
 
         // The largest difference comes first, whichever claim it is on.
         await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("TESTCLAIM2");
@@ -1363,7 +1363,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
 
     // RCN-05: a long report is paged, the most money to check on its first page, with its columns in view on a desktop
     // however large the amounts, and each line shows the math of its estimate. The drug is $10.00 a unit (synthetic). Claim 30's
-    // 9,000 units are $90,000.00 allowed; 50,000 allowed and 39,200 paid are (90,000 - 10,000) x 0.98 - 39,200 = 39,200.00 less.
+    // 9,000 units are $90,000.00 allowed; with 50,000 allowed and 39,200 paid, (90,000 - 50,000) x 0.8 x 0.98 = 31,360.00 less, as the 835 took no deductible.
     [Fact]
     [Trait("Req", "A11Y-01")]
     [Trait("Req", "RCN-05")]
@@ -1396,7 +1396,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var report = page.GetByRole(AriaRole.Region, new() { Name = "Payment reconciliation" });
         var rows = report.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" });
         await Expect(report).ToContainTextAsync("1 to 10 of 30");
-        await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Potential underpayment", Exact = false })).ToContainTextAsync("$39,200.00");
+        await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Potential underpayment", Exact = false })).ToContainTextAsync("$31,360.00");
         await Expect(report.GetByRole(AriaRole.Button, new() { Name = "Matches estimate", Exact = false })).ToContainTextAsync("96%");
         await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync(Number(30));
         await Expect(rows.GetByRole(AriaRole.Row).Nth(2)).ToContainTextAsync("Needs review");
@@ -1478,7 +1478,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         // A result starts again at the first of its own lines.
         await report.GetByRole(AriaRole.Button, new() { Name = "Potential underpayment", Exact = false }).ClickAsync();
         await Expect(rows.GetByRole(AriaRole.Row)).ToHaveCountAsync(2);
-        await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("−$39,200.00");
+        await Expect(rows.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("−$31,360.00");
 
         // By keyboard, the math of the estimate opens under its line, with the coinsurance the remittance reported.
         var math = rows.GetByRole(AriaRole.Button, new() { Name = $"the math of {Number(30)}, line 1", Exact = false });
@@ -1487,7 +1487,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var shown = rows.GetByRole(AriaRole.Group, new() { Name = $"The math, {Number(30)}, line 1" });
         await Expect(shown).ToContainTextAsync("$90,000.00");
         await Expect(shown).ToContainTextAsync("$10,000.00");
-        await Expect(shown).ToContainTextAsync("$78,400.00");
+        await Expect(shown).ToContainTextAsync("$70,560.00");
         await shown.GetByRole(AriaRole.Button, new() { Name = "$10,000.00", Exact = false }).First.ClickAsync();
         await Expect(shown).ToContainTextAsync("Medicare reported this coinsurance on the 835 (PR-2).");
         if (Environment.GetEnvironmentVariable("LOOK") is { } pictures)
@@ -1768,7 +1768,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
     [Trait("Req", "RESP-01")]
     public async Task Codes_to_check_lead_with_the_most_money_and_a_code_shows_only_its_lines()
     {
-        // The drug: 3 units at $10.00 (synthetic). (30 - 5) x 0.98 = 24.50 estimated and 19.60 paid on claims 1 and 2, denied
+        // The drug: 3 units at $10.00 (synthetic). On claims 1 and 2, 25 allowed and 19.60 paid: 5 x 0.8 x 0.98 = 3.92 less than estimated; denied
         // on 3, as estimated on 4 to 12. The other codes are denied, each billed $1.00 more than the one before.
         string[] others = ["A4253", "A4259", "A4265", "A6010", "A7030"];
         var owner = $"user-{Guid.NewGuid():N}";
@@ -1776,7 +1776,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
             [
                 .. Synthetic837.Parties(),
                 .. Enumerable.Range(1, 12).SelectMany(n => (IEnumerable<string>)[Synthetic837.Claim($"TESTCLAIM{n}"), .. Synthetic837.Line(1, TestWorld.Drug)]),
-                .. others.SelectMany((code, i) => (IEnumerable<string>)[Synthetic837.Claim($"TESTOTHER{i}"), .. Synthetic837.Line(1, code, units: "1", charge: $"{50 + i}")]),
+                .. others.SelectMany((code, i) => (IEnumerable<string>)[Synthetic837.Claim($"TESTOTHER{i}"), .. Synthetic837.Line(1, code, units: "1", charge: $"{40 + i}")]),
             ]);
         var remittance = Synthetic835.File(
             (2 * 19.60m) + (9 * 23.52m),
@@ -1784,7 +1784,7 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
                 .. Enumerable.Range(1, 2).SelectMany(n => Synthetic835.Claim($"TESTCLAIM{n}", 45m, 19.60m, 5m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 19.60m, 25m, [new("CO", "45", 20m), new("PR", "2", 5m), new("CO", "253", 0.40m)]))),
                 .. Synthetic835.Claim("TESTCLAIM3", 45m, 0m), .. Synthetic835.Line(TestWorld.Drug, 45m, 0m, 0m, [new("CO", "TEST1", 45m)]),
                 .. Enumerable.Range(4, 9).SelectMany(n => Synthetic835.Claim($"TESTCLAIM{n}", 45m, 23.52m, 6m).Concat(Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, [new("CO", "45", 15m), new("PR", "2", 6m), new("CO", "253", 0.48m)]))),
-                .. others.SelectMany((code, i) => Synthetic835.Claim($"TESTOTHER{i}", 50 + i, 0m).Concat(Synthetic835.Line(code, 50 + i, 0m, 0m, [new("CO", "TEST1", 50 + i)], units: "1"))),
+                .. others.SelectMany((code, i) => Synthetic835.Claim($"TESTOTHER{i}", 40 + i, 0m).Concat(Synthetic835.Line(code, 40 + i, 0m, 0m, [new("CO", "TEST1", 40 + i)], units: "1"))),
             ]);
         var page = await OpenAsync(owner);
         await page.GotoAsync("/jobs");
@@ -1802,11 +1802,11 @@ public sealed class JobsTests(JobsTests.App web) : IClassFixture<JobsTests.App>
         var rows = report.GetByRole(AriaRole.Region, new() { Name = "Reconciliation rows" });
         var codes = report.GetByRole(AriaRole.Region, new() { Name = "Codes to check" });
 
-        // The five with the most money: the drug, 9.80 paid less and 45.00 billed and denied, then the others by what was billed.
+        // The five with the most money: the drug, 7.84 paid less and 45.00 billed and denied, then the others by what was billed.
         await Expect(codes.GetByRole(AriaRole.Rowheader)).ToContainTextAsync([TestWorld.Drug, "A7030", "A6010", "A4265", "A4259"]);
-        await Expect(codes.GetByRole(AriaRole.Row).Nth(1).GetByRole(AriaRole.Cell)).ToContainTextAsync(["$9.80", "—", "$45.00"]);
+        await Expect(codes.GetByRole(AriaRole.Row).Nth(1).GetByRole(AriaRole.Cell)).ToContainTextAsync(["$7.84", "—", "$45.00"]);
         await Expect(codes.GetByRole(AriaRole.Row).Nth(1)).ToContainTextAsync("2 lines");
-        await Expect(codes.GetByRole(AriaRole.Row).Nth(2)).ToContainTextAsync("$54.00");
+        await Expect(codes.GetByRole(AriaRole.Row).Nth(2)).ToContainTextAsync("$44.00");
 
         // A denied line has no estimated payment, so its math stands beside the allowed amount it explains.
         var denial = rows.GetByRole(AriaRole.Row).Filter(new() { HasText = "TESTCLAIM3" });

@@ -349,6 +349,10 @@
                   </td>
                   <td role="cell" class="amount" data-label="Medicare paid">
                     <span class="whole">{{ paid.paid }}</span>
+                    @if (first && r.remittance?.paid) {
+                      <!-- The day an appeal is counted from. -->
+                      <span class="hint whole">{{ r.remittance?.paid }}</span>
+                    }
                   </td>
                   <td role="cell" class="amount difference" data-label="Difference">
                     <span class="whole">{{ paid.difference }}</span>
@@ -480,8 +484,8 @@
             <tr>
               <th scope="col">835 file</th>
               <th scope="col">Attached</th>
-              <th scope="col" class="amount">Claims read</th>
-              <th scope="col" class="amount">Claims skipped</th>
+              <th scope="col" class="amount">Claims in the file</th>
+              <th scope="col" class="amount">Claims not read</th>
               <th scope="col" class="amount">Total payment</th>
             </tr>
           </thead>

@@ -110,6 +110,8 @@ public static class ReasonCodes
     public const string ChargeOwed = "charge_owed";
     public const string ChargeZero = "charge_zero";
     public const string ClaimAdjustmentsNotAllocated = "claim_adjustments_not_allocated";
+    public const string ClaimAnsweredAgain = "claim_answered_again";
+    public const string ClaimDeniedWhole = "claim_denied_whole";
     public const string ClaimNumbersShortened = "claim_numbers_shortened";
     public const string ClaimRepeated = "claim_repeated";
     public const string ClaimRepeatedSkipped = "claim_repeated_skipped";
@@ -151,6 +153,7 @@ public static class ReasonCodes
     public const string FacilityListOnly = "facility_list_only";
     public const string FirstRentalMonths = "first_rental_months";
     public const string HomeVaccineAlone = "home_vaccine_alone";
+    public const string HospitalDeductibleOrder = "hospital_deductible_order";
     public const string HospitalNotKnown = "hospital_not_known";
     public const string HospitalPatient = "hospital_patient";
     public const string HpsaBonus = "hpsa_bonus";
@@ -173,6 +176,7 @@ public static class ReasonCodes
     public const string MatchUncertain = "match_uncertain";
     public const string MatchesEstimate = "matches_estimate";
     public const string MedicareDoesNotPay = "medicare_does_not_pay";
+    public const string MedicareSecondary = "medicare_secondary";
     public const string MipsEntered = "mips_entered";
     public const string MipsNotApplied = "mips_not_applied";
     public const string MissingInput = "missing_input";
@@ -187,8 +191,14 @@ public static class ReasonCodes
     public const string ModifierUnknownBefore = "modifier_unknown_before";
     public const string ModifiersConflict = "modifiers_conflict";
     public const string ModifiersNotPublished = "modifiers_not_published";
+    public const string NotOriginalMedicare = "not_original_medicare";
     public const string OtherModifiersPublished = "other_modifiers_published";
     public const string PartOfVisit = "part_of_visit";
+    public const string ProviderTypeMayDiffer = "provider_type_may_differ";
+    public const string ProviderTypeNotRead = "provider_type_not_read";
+    public const string RemittanceClaimUnread = "remittance_claim_unread";
+    public const string ReportedDeductibleTookAll = "reported_deductible_took_all";
+    public const string RevenueLineNotPriced = "revenue_line_not_priced";
     public const string RuralAmountOnly = "rural_amount_only";
     public const string MueBothSidesUndetermined = "mue_both_sides_undetermined";
     public const string MueDayDenied = "mue_day_denied";

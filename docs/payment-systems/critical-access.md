@@ -23,7 +23,7 @@ Read on 2026-12-27.
 | --- | --- |
 | S1 | [Medicare Claims Processing Manual, chapter 4](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c04.pdf), section 250 |
 | S2 | [Medicare Claims Processing Manual, chapter 16](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c16.pdf), 30.3 |
-| S3 | [Medicare Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), 10.2.2.1 |
+| S3 | [Medicare Claims Processing Manual, chapter 18](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf), 10.2.2.1; 120.1, read on 2027-01-01 |
 | S4 | [National Correct Coding Initiative (NCCI) policy manual](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-policy-manual), chapter 1, V |
 | S5 | [Medicare Learning Network (MLN) Matters MM14342](https://www.cms.gov/files/document/mm14342-method-ii-critical-access-hospital-professional-billing-requirements-emergency-department.pdf): emergency department claims |
 | S6 | [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), 190.6.1: telehealth |
@@ -63,6 +63,7 @@ Modifiers on the line say who did, and the share of the fee schedule amount foll
 These have no published price, so no estimate: the line says that Medicare pays the hospital its cost.
 
 - Services with only a hospital's part, such as a clinic visit, and the technical component of a test (S1, 250.2). For a code that no fee schedule lists, this is said where the hospital outpatient list has it as a hospital's service, packaged or not.
+- Diabetes self-management training, `G0108` and `G0109`, under either method (S3, 120.1).
 - Outpatients' laboratory tests (S2).
 - Drugs, vaccines, and giving a vaccine when the hospital's own staff does. A vaccine a clinician gives is paid at the [locality rate](vaccine-administration.md#who-is-paid-another-way) (S3).
 

@@ -237,6 +237,13 @@ internal static class ClaimAmounts
             said = [.. said.Select(s => (s.Answer with { Qp = null }, s.Text)).Distinct()];
         }
 
+        // What Medicare allows is said once where only who pays it depends on the answer, as after another line's deductible.
+        var allows = each.Where(x => x.Shares is not null).Select(x => $"Medicare allows {Dollars(x.Shares!.Allowed)}").Distinct().ToList();
+        if (said.Count > 1 && allows is [var one] && said.TrueForAll(s => s.Text.StartsWith($"{one}: ", StringComparison.Ordinal)))
+        {
+            return $"{one}. {string.Join(" ", said.Select(s => $"If {Words(s.Answer)}, {s.Text[(one.Length + 2)..]}."))}";
+        }
+
         return said.Count == 0 ? null : string.Join(" ", said.Select(s => Words(s.Answer) is { } answer ? $"If {answer}, {s.Text}." : $"{Capital(s.Text)}."));
 
         static bool Same(IEnumerable<(Answer, string Text)> of) => of.Select(s => s.Text).Distinct().Count() == 1;

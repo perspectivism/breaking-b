@@ -553,9 +553,13 @@ public static class ApiEndpoints
         }
         catch (Npgsql.NpgsqlException e) when (Passing(e))
         {
-            return Problems.Unavailable(context.HttpContext, "The database is unavailable.");
+            return Problems.Unavailable(context.HttpContext, WhyUnavailable(e));
         }
     }
+
+    /// <summary>What to tell the caller: an answer that took too long is not a database that is down.</summary>
+    internal static string WhyUnavailable(Npgsql.NpgsqlException e) =>
+        e.InnerException is TimeoutException ? "The database took too long to answer." : "The database is unavailable.";
 
     /// <summary>
     /// Whether the same request can work later: no connection, no answer in time, or a server that is stopping, starting or

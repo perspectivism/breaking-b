@@ -994,6 +994,10 @@ public sealed class OppsSystem : PaymentSystem
         }
     }
 
+    // Chapter 4, 50.2: the deductible goes to the line "with the largest national unadjusted coinsurance as a percent of the
+    // APC payment", then to the next largest; the contractor applies what is left to the claim's other services.
+    public override bool DeductibleByShare => true;
+
     // The beneficiary payment percentage: the national copayment over the national rate, or 20 percent where addendum A or
     // B lists only a minimum copayment. It applies to the hospital's adjusted rate, so the copayment follows every
     // adjustment (90 FR 53448, section II.I.3; chapter 4, 30.2), and is capped at the inpatient deductible.
@@ -1077,9 +1081,17 @@ public sealed class OppsSystem : PaymentSystem
         // With modifier PT on the claim, the code editor waives the deductible and lowers the coinsurance of every service of
         // the date it pays under status indicator J1 or T (IOCE specification, 5.11; payment adjustment flag 25), and the
         // OPPS Pricer takes the lower of the two (ColonialProcedureCoinsuranceCheck).
-        var (screening, unread) = (paidAs?.Indicator ?? PaidIndicator(line, row!)) is "J1" or "T"
+        var indicator = paidAs?.Indicator ?? PaidIndicator(line, row!);
+        var (screening, unread) = indicator is "J1" or "T"
             ? Screening(line)
             : (false, null);
+
+        // A day's blood adds to the coinsurance of the day's most costly procedure or visit only up to the inpatient
+        // deductible, and Medicare pays the rest (OPPS Pricer 2026.2, CalculateBloodCoinsuranceToBePaid and
+        // AdjustBloodCoinsuranceForInpatientLimit).
+        var daily = !nonexcepted && indicator is "R" or "S" or "T" or "V"
+            ? new DailyLimit(CostSharing, new TraceValue("Inpatient hospital deductible", cap.Value, new PolicySource(cap)), indicator == "R")
+            : null;
         if (unread is not null)
         {
             return new CostShare(true, share, most, unread);
@@ -1088,10 +1100,10 @@ public sealed class OppsSystem : PaymentSystem
         if (screening)
         {
             var became = PreventiveServices.Lower(line, standard);
-            return became with { Coinsurance = became.Coinsurance is { } reducedShare && reducedShare.Value < share.Value ? reducedShare : share, Cap = most };
+            return became with { Coinsurance = became.Coinsurance is { } reducedShare && reducedShare.Value < share.Value ? reducedShare : share, Cap = most, Daily = daily };
         }
 
-        return new CostShare(true, share, most);
+        return new CostShare(true, share, most, Daily: daily);
     }
 
     /// <summary>Whether a colorectal cancer screening on the claim and date became diagnostic or therapeutic (modifier PT), or why that is not known.</summary>

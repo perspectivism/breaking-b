@@ -38,7 +38,8 @@ builder.Services.AddResponseCompression(o =>
     o.MimeTypes = ["text/css", "text/javascript"];
 });
 
-// The default level, the fastest, sends about a quarter more, which a phone on a slow network waits for.
+// For what the build did not compress (Compressed.cs). The default level, the fastest, sends about a quarter more, which a
+// phone on a slow network waits for.
 builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
 builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, _, _) =>
@@ -279,6 +280,7 @@ app.Use(AddressLimits.RefusedTokenAsync);
 var webSignIn = scheme == EntraSignIn.Name ? WebSignIn.Entra(app.Services.GetRequiredService<EntraOptions>()) : WebSignIn.Development;
 var page = WebApp.Page(app.Environment.WebRootFileProvider, webSignIn);
 app.MapGet("/index.html", (HttpContext context) => WebApp.Serve(context, page, webSignIn)).AllowAnonymous().ExcludeFromDescription();
+app.UseCompressedFiles();
 app.UseResponseCompression();
 app.UseStaticFiles();
 app.UseAuthorization();

@@ -30,7 +30,8 @@ Option 1. The raw file is read as a stream in `api` memory and never written. Of
 | The ZIP code that prices the line, up to nine digits, or a state where that alone prices it | All ([ADR 0027](0027-claim-locations.md) for 837P) | Payment locality. For equipment it is the patient's own |
 | For each 837 claim: the patient's state and ZIP code, the ZIP code where its services were performed (the service facility's or the billing provider's), and, for an 837P, the ambulance pickup ZIP code; for an 837P line, its own service facility and pickup ZIP codes | 837P ([ADR 0027](0027-claim-locations.md)), 837I ([ADR 0039](0039-opps-pricing.md)) | Locating a line again when review corrects its code or date |
 | Charge | All | Charge review |
-| Provider taxonomy | 837P | Provider type |
+| Provider type, from the provider taxonomy, which is not kept; or that the taxonomy gave none (added 2027-01-01) | 837P | Pricing; a payment check says why a line may be another clinician's |
+| Whether another insurer pays before Medicare (added 2027-01-01) | 837 | The estimate's label |
 | For each 837I line: the setting, and the hospital's CMS Certification Number (CCN) found for the billing provider's National Provider Identifier (NPI), which the user can change | 837I ([ADR 0039](0039-opps-pricing.md)) | Wage index; identifies an organization. The type of bill and revenue code are checked and not kept; the NPI is not kept |
 | Pricing choices the user adds (such as rental month, patients, participation, qualifying status, deductible, session) | Review ([ADR 0028](0028-job-review.md)) | Pricing |
 | Patient, provider and provider group numbers within the job | Calculated | [Linking claims](#linking-claims) |
@@ -45,7 +46,8 @@ From an 835 remittance advice attached to a job ([ADR 0042](0042-payment-reconci
 | The day the claim was paid | Orders a payment, the reversal that took it back and the one that replaced it |
 | For each transaction: the total payment, and each provider-level adjustment's fiscal period date, reason code and amount | Shown apart from the claims |
 | A keyed digest of the file | Keeping one copy of the same bytes |
-| Why a remittance claim could not be read, with its position | Listed in the report |
+| The claim filing indicator | A claim another payer paid is not compared (added 2027-01-01) |
+| Why a remittance claim could not be read, with its position and its patient control number where that could be read (added 2027-01-01) | Listed in the report, and said on the claim it answers; the number is **treated as PHI** |
 
 CSV is comma-separated values. Never stored: names, birth dates, member numbers, street addresses, diagnoses, individual provider identifiers, the payer's claim control number, check and trace numbers, the provider and reference of a provider-level adjustment, or any field not listed.
 

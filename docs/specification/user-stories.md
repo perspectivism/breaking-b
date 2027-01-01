@@ -35,7 +35,7 @@ Abbreviations: application programming interface (API), artificial intelligence 
 
 **US-02 Price a service (EP-02).** As a biller, I price E0143 for a ZIP code and date.
 
-- Given a covered date, when I choose **Price**, then the allowed amount, Medicare payment and patient responsibility come first, and the math one click away. (RES-06)
+- Given a covered date, when I choose **Price claim**, then the allowed amount, Medicare payment and patient responsibility come first, and the math one click away. (RES-06)
 - Given the code has a new, used or rental choice, then I am asked for it and told why; a code without one does not ask. (WS-02, ENG-06)
 - Given I do not say whether the deductible is met, then both outcomes are shown. (ADJ-07)
 

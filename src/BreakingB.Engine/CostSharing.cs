@@ -17,7 +17,72 @@ internal static class CostSharing
     // A monthly coinsurance limit's rule, month and alternative.
     private sealed record MonthKey(string Rule, int Year, int Month, string? Setting, bool? Qualifying);
 
+    // A day's coinsurance for blood, for one alternative.
+    private sealed record DayKey(DateOnly Date, string? Setting, bool? Qualifying);
+
+    /// <summary>What counts against a day's limit on the coinsurance for its blood.</summary>
+    private sealed class DayOf
+    {
+        /// <summary>The day's procedures and visits, with their coinsurance.</summary>
+        public List<Draft> Services { get; } = [];
+
+        /// <summary>The coinsurance of the blood before the line.</summary>
+        public Dictionary<DeductibleCase, List<TraceValue>> Blood { get; } = [];
+
+        /// <summary>The largest coinsurance of a procedure or visit, as the blood's estimate cites it; null for none.</summary>
+        public TraceValue? Largest(DeductibleCase when) =>
+            Services.Select(d => (Draft: d, Value: d.Coinsured.GetValueOrDefault(when)))
+                .Where(o => o.Value is { Value: > 0 })
+                .Select(o => o.Value! with { Name = "Largest coinsurance of a procedure or visit that day", Source = Elsewhere(o.Draft, o.Value) })
+                .MaxBy(v => v.Value);
+    }
+
+    // What the lines of a request share, as it is drawn on.
+    private sealed record Shared(Dictionary<MonthKey, TraceValue> Months, Dictionary<DayKey, DayOf> Days)
+    {
+        public Shared Copy() => new(new(Months), Days);
+    }
+
     public static void Apply(IReadOnlyList<EvaluatedLine> lines, PricingRequest request)
+    {
+        var shares = lines.SelectMany(l => l.Drafts).Where(d => d is { Denied: null, PaysNothing: null, Running: not null } && !request.Reported.ContainsKey(d.Line.Line.Id))
+            .ToDictionary(d => d, d => d.System.CostShare(d.Line));
+
+        // A limit on a day's blood counts the day's procedures and visits first, and the deductible may reach them last. Blood
+        // changes nothing of theirs, so a first pass on copies gives their coinsurance.
+        var days = new Dictionary<DayKey, DayOf>();
+        if (shares.Values.Any(s => s.Daily is { Blood: true }))
+        {
+            var copies = lines.Select(l => new EvaluatedLine(l.Request, l.Basis) { Drafts = [.. l.Drafts.Select(Copy)] }).ToList();
+            Share(copies, request, copies.SelectMany(l => l.Drafts).Zip(lines.SelectMany(l => l.Drafts)).Where(o => shares.ContainsKey(o.Second)).ToDictionary(o => o.First, o => shares[o.Second] with { Daily = shares[o.Second].Daily is { Blood: false } kept ? kept : null }), new([], []));
+            foreach (var draft in copies.SelectMany(l => l.Drafts).Where(d => d.Coinsured.Count > 0))
+            {
+                var key = DayKeyOf(draft);
+                (days.TryGetValue(key, out var day) ? day : days[key] = new()).Services.Add(draft);
+            }
+        }
+
+        Label(lines, request, Share(lines, request, shares, new([], days)));
+        if (request.MedicareSecondary)
+        {
+            foreach (var draft in lines.SelectMany(l => l.Drafts).Where(d => d.Running is not null))
+            {
+                draft.Label(new Reason(ReasonCodes.MedicareSecondary));
+            }
+        }
+
+        static Draft Copy(Draft draft)
+        {
+            var copy = draft.Shadow();
+            (copy.Ceiling, copy.Discount) = (draft.Ceiling, draft.Discount);
+            return copy;
+        }
+    }
+
+    private static DayKey DayKeyOf(Draft draft) => new(draft.Line.Line.DateOfService, draft.Setting, draft.Qualifying);
+
+    // Returns the lines that draw on each year's deductible.
+    private static Dictionary<int, HashSet<(string Line, Payee? Payee)>> Share(IReadOnlyList<EvaluatedLine> lines, PricingRequest request, Dictionary<Draft, CostShare> shares, Shared shared)
     {
         // One balance for each year and alternative: each setting with each qualifying APM participant status (ADJ-10).
         var drafts = lines.SelectMany(l => l.Drafts).ToList();
@@ -26,15 +91,16 @@ internal static class CostSharing
         var statuses = Alternatives.Statuses(byLine, d => d.Qualifying);
         var balances = new Dictionary<Key, Balance>();
         var drawn = new Dictionary<int, HashSet<(string Line, Payee? Payee)>>();
-        var months = new Dictionary<MonthKey, TraceValue>();
 
         // The assumed order: the facility's claim, then the others, each by date of service, then as entered. Medicare
         // processes a claim whole, and the patient has one deductible for the year: what the facility's claim takes is not
         // left to the others, and no answer about the clinician changes what the facility's claim comes to. The estimates of
-        // one payee are alternatives, which draw on the same balance.
+        // one payee are alternatives, which draw on the same balance. On a hospital outpatient claim CMS says which line goes
+        // first: the one with the largest coinsurance share, and no other service before those (chapter 4, 50.2).
         foreach (var (line, _, own) in lines.OrderBy(l => l.Request.DateOfService)
             .SelectMany(l => l.Drafts.GroupBy(d => d.System.PayeeOf(d.Line)).OrderBy(g => g.Key).Select(g => (Line: l, Payee: g.Key, Own: g.ToList())))
-            .OrderBy(o => o.Payee == Payee.Facility ? 0 : 1))
+            .OrderBy(o => o.Payee == Payee.Facility ? 0 : 1)
+            .ThenByDescending(o => o.Payee == Payee.Facility ? o.Own.Max(d => ByShare(d, shares)) : null))
         {
             var left = new Dictionary<Key, List<Balance>>();
             foreach (var draft in own)
@@ -45,7 +111,7 @@ internal static class CostSharing
                             from q in statuses
                             where Alternatives.Fits(draft, own, d => d.Qualifying, q)
                             select new Key(line.Request.DateOfService.Year, draft.Line.Day.Year, s, q)).ToList();
-                foreach (var (key, balance) in Split(draft, request, keys, balances, months))
+                foreach (var (key, balance) in Split(draft, request, shares.GetValueOrDefault(draft), keys, balances, shared))
                 {
                     (left.TryGetValue(key, out var found) ? found : left[key] = []).Add(balance);
                     (drawn.TryGetValue(key.Year, out var ids) ? ids : drawn[key.Year] = []).Add((line.Request.Id, draft.System.PayeeOf(draft.Line)));
@@ -58,8 +124,12 @@ internal static class CostSharing
             }
         }
 
-        Label(lines, request, drawn);
+        return drawn;
     }
+
+    // To nine places, as CMS's OPPS Pricer ranks the lines; null for a service the hospital's order does not rank.
+    private static decimal? ByShare(Draft draft, Dictionary<Draft, CostShare> shares) =>
+        draft.System.DeductibleByShare && shares.GetValueOrDefault(draft)?.Coinsurance is { } share ? Math.Round(share.Value, 9, MidpointRounding.AwayFromZero) : null;
 
     /// <summary>What the caller entered for the line's year, as far as it applies to the estimate.</summary>
     private static Deductible Entered(LineContext line, PricingRequest request) =>
@@ -68,7 +138,7 @@ internal static class CostSharing
             : request.Deductibles.GetValueOrDefault(line.Line.DateOfService.Year, new Deductible(DeductibleStatus.Unknown));
 
     // Returns what it leaves of each balance it draws on.
-    private static List<(Key Key, Balance Left)> Split(Draft draft, PricingRequest request, List<Key> keys, Dictionary<Key, Balance> balances, Dictionary<MonthKey, TraceValue> months)
+    private static List<(Key Key, Balance Left)> Split(Draft draft, PricingRequest request, CostShare? found, List<Key> keys, Dictionary<Key, Balance> balances, Shared shared)
     {
         if (draft.Denied is not null)
         {
@@ -103,7 +173,7 @@ internal static class CostSharing
             return [];
         }
 
-        var share = draft.System.CostShare(draft.Line);
+        var share = found!;
         var entered = Entered(draft.Line, request);
         if (share.IfMet && entered is { Status: DeductibleStatus.Met } or { Remaining: 0 })
         {
@@ -131,7 +201,7 @@ internal static class CostSharing
                     draft.Label(new Reason(more ? ReasonCodes.NoCostSharingUnassigned : ReasonCodes.NoCostSharing));
                 }
 
-                Calculate(draft, allowed, share, null, null, months);
+                Calculate(draft, allowed, share, null, null, shared);
             }
 
             return [];
@@ -158,7 +228,7 @@ internal static class CostSharing
             return [.. keys.Zip(available, (k, b) => (k, new Balance(Less(b.Least), Less(b.Most))))];
         }
 
-        if (Settle(draft, new Balance(least, most), months) is not { } left)
+        if (Settle(draft, new Balance(least, most), shared) is not { } left)
         {
             return [.. keys.Zip(available)];
         }
@@ -168,7 +238,7 @@ internal static class CostSharing
 
         // The shares with what is left of the deductible, in both cases where it was not entered. Returns what the line
         // leaves of it; null where earlier lines take all of it, so there is one amount, met or not.
-        TraceValue? Settle(Draft to, Balance balance, Dictionary<MonthKey, TraceValue> drawn)
+        TraceValue? Settle(Draft to, Balance balance, Shared drawn)
         {
             if (entered.Status != DeductibleStatus.Unknown)
             {
@@ -177,6 +247,14 @@ internal static class CostSharing
 
             if (balance.Most.Value == 0)
             {
+                // The day's other services may leave the blood less of its limit in one case than in the other.
+                if (share.Daily is { Blood: true } && drawn.Days.GetValueOrDefault(DayKeyOf(to)) is { } day && day.Largest(DeductibleCase.Met)?.Value != day.Largest(DeductibleCase.NotMet)?.Value)
+                {
+                    Calculate(to, allowed, share, null, DeductibleCase.Met, drawn);
+                    Calculate(to, allowed, share, null, DeductibleCase.NotMet, drawn);
+                    return null;
+                }
+
                 Calculate(to, allowed, share, null, null, drawn);
                 return null;
             }
@@ -195,7 +273,7 @@ internal static class CostSharing
 
             var copy = draft.Shadow();
             (copy.Ceiling, copy.Discount) = (draft.Ceiling, draft.Discount);
-            Settle(copy, balance, new(months));
+            Settle(copy, balance, shared.Copy());
             if (copy is not { Medicare: { Reason: null } medicare, Patient: { Reason: null } patient })
             {
                 return null;
@@ -244,8 +322,9 @@ internal static class CostSharing
     }
 
     // Returns what is left of the deductible, when there is one.
-    private static TraceValue? Calculate(Draft draft, TraceValue allowed, CostShare share, TraceValue? remaining, DeductibleCase? when, Dictionary<MonthKey, TraceValue> months)
+    private static TraceValue? Calculate(Draft draft, TraceValue allowed, CostShare share, TraceValue? remaining, DeductibleCase? when, Shared shared)
     {
+        var months = shared.Months;
         var trace = draft.Trace;
         var (after, applied, left) = (allowed, (TraceValue?)null, (TraceValue?)null);
         if (remaining is not null)
@@ -304,6 +383,11 @@ internal static class CostSharing
             }
         }
 
+        if (share.Daily is { } daily)
+        {
+            coinsurance = LimitDay(draft, daily, coinsurance, when, shared.Days);
+        }
+
         // Not assigned, what the patient owes comes later, from the limiting charge.
         var owed = draft.Ceiling is null ? "Estimated patient responsibility" : "Deductible and coinsurance";
         var patient = applied is null
@@ -316,6 +400,44 @@ internal static class CostSharing
 
         Pay(draft, after, coinsurance, when);
         return left;
+    }
+
+    /// <summary>
+    /// The coinsurance of a day's blood after the limit it shares with the day's most costly procedure or visit. The first
+    /// line of blood takes what is left first; CMS's OPPS Pricer spreads the cut over the day's lines, to the same total.
+    /// </summary>
+    private static TraceValue LimitDay(Draft draft, DailyLimit daily, TraceValue coinsurance, DeductibleCase? when, Dictionary<DayKey, DayOf> days)
+    {
+        DeductibleCase[] cases = when is { } one ? [one] : [DeductibleCase.Met, DeductibleCase.NotMet];
+        if (!daily.Blood)
+        {
+            foreach (var c in cases)
+            {
+                draft.Coinsured[c] = coinsurance;
+            }
+
+            return coinsurance;
+        }
+
+        var key = DayKeyOf(draft);
+        var day = days.TryGetValue(key, out var found) ? found : days[key] = new();
+        var before = day.Blood.GetValueOrDefault(cases[0]) ?? [];
+        List<TraceValue> counted = [.. day.Largest(cases[0]) is { } largest ? [largest] : Array.Empty<TraceValue>(), .. before];
+        if (counted.Count > 0 && counted.Sum(v => v.Value) + coinsurance.Value > daily.Most.Value)
+        {
+            var trace = draft.Trace;
+            var used = counted.Count == 1 ? counted[0] : trace.Add(daily.Rule, "Coinsurance counted that day", Operation.Add, counted, when: when);
+            var left = trace.Add(daily.Rule, CommonRules.LimitLeft, Operation.Subtract, [daily.Most, used], when: when);
+            left = left.Value >= 0 ? left : trace.Add(daily.Rule, CommonRules.LimitLeft, Operation.GreaterOf, [left, new TraceValue("None", 0, new StatedByRule(daily.Rule))], when: when);
+            coinsurance = trace.Add(daily.Rule, CommonRules.LimitedCoinsurance, Operation.LesserOf, [coinsurance, left], when: when);
+        }
+
+        foreach (var c in cases)
+        {
+            (day.Blood.TryGetValue(c, out var list) ? list : day.Blood[c] = []).Add(coinsurance with { Name = "Coinsurance of blood that day", Source = Elsewhere(draft, coinsurance) });
+        }
+
+        return coinsurance;
     }
 
     /// <summary>
@@ -358,6 +480,25 @@ internal static class CostSharing
         var trace = draft.Trace;
         var deductible = new TraceValue("Deductible the remittance reports", reported.Deductible, new EntrySource("reportedDeductible"));
         var coinsurance = new TraceValue("Coinsurance the remittance reports", reported.Coinsurance, new EntrySource("reportedCoinsurance"));
+        TraceValue? after = null;
+        Reason? unknown = null;
+        if (reported.Allowed is { } said && said != allowed.Value && allowed.Value > reported.Deductible)
+        {
+            // The coinsurance is a share of what Medicare allows. At the estimated amount it is the same share of that, so the
+            // patient's part of an allowed amount that differs is not taken for Medicare's.
+            if (said == reported.Deductible && said < allowed.Value)
+            {
+                unknown = new Reason(ReasonCodes.ReportedDeductibleTookAll);
+            }
+            else if (reported.Coinsurance > 0 && said > reported.Deductible)
+            {
+                var based = trace.Add(CommonRules.Deductible, "Reported allowed amount after the deductible", Operation.Subtract, [new TraceValue("Allowed amount the remittance reports", said, new EntrySource("reportedAllowed")), deductible]);
+                var rate = trace.AddNumber(CommonRules.Coinsurance, "Coinsurance rate the remittance reports", Operation.Divide, [coinsurance, based], format: ValueFormat.Percent);
+                after = trace.Add(CommonRules.Deductible, "After the deductible", Operation.Subtract, [allowed, deductible]);
+                coinsurance = trace.Add(CommonRules.Coinsurance, "Coinsurance of the estimated allowed amount", Operation.Multiply, [after, rate], round: true);
+            }
+        }
+
         var owed = trace.Add(CommonRules.Coinsurance, draft.Ceiling is null ? "Estimated patient responsibility" : "Deductible and coinsurance", Operation.Add, [deductible, coinsurance]);
         if (draft.Ceiling is null)
         {
@@ -371,8 +512,13 @@ internal static class CostSharing
             return;
         }
 
-        var after = trace.Add(CommonRules.Deductible, "After the deductible", Operation.Subtract, [allowed, deductible]);
-        Pay(draft, after, coinsurance, null);
+        if (unknown is not null)
+        {
+            draft.Medicare = draft.Patient = Amount.None(unknown);
+            return;
+        }
+
+        Pay(draft, after ?? trace.Add(CommonRules.Deductible, "After the deductible", Operation.Subtract, [allowed, deductible]), coinsurance, null);
     }
 
     /// <summary>Medicare's payment from what is left after the deductible, less the coinsurance: payment factors, then sequestration.</summary>
@@ -430,6 +576,9 @@ internal static class CostSharing
         {
             var leftOut = Reason.Lines(year.Where(l => l.LeftOut).Select(l => l.Request.Id));
             var draws = drawn.GetValueOrDefault(year.Key) ?? [];
+            var ranked = year.SelectMany(l => l.Drafts).Where(d => d.System.DeductibleByShare).Select(d => (Line: d.Line.Line.Id, Payee: d.System.PayeeOf(d.Line))).Where(draws.Contains).ToHashSet();
+            var hospitals = draws.Where(d => d.Payee == Payee.Facility).Select(d => d.Line).Distinct().Count();
+            var others = draws.Except(ranked).Select(d => d.Line).Distinct().Count();
             var facilityFirst = draws.Any(d => d.Payee == Payee.Facility) && draws.Any(d => d.Payee != Payee.Facility);
             foreach (var draft in year.SelectMany(l => l.Drafts).Where(d => d.Running is not null && draws.Any(o => o.Line == d.Line.Line.Id)))
             {
@@ -438,7 +587,11 @@ internal static class CostSharing
                     draft.Label(new Reason(ReasonCodes.PricedLinesOnly, ("lines", leftOut)));
                 }
 
-                if (draws.DistinctBy(d => d.Line).Count() > 1)
+                if (ranked.Count > 0 && hospitals > 1 && draft.System.PayeeOf(draft.Line) == Payee.Facility)
+                {
+                    draft.Label(new Reason(ReasonCodes.HospitalDeductibleOrder));
+                }
+                else if (others > 1)
                 {
                     draft.Label(new Reason(ReasonCodes.DefaultDeductibleOrder));
                 }

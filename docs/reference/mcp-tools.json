@@ -2212,7 +2212,7 @@
   {
     "name": "price",
     "title": "Price",
-    "description": "Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. More than 50 lines go in several calls, or in a batch job over the REST API (POST /api/v1/jobs).",
+    "description": "Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. A line\u0027s estimates that differ in setting or qpStatus are alternatives, never added; send setting and qpStatus to get one. When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. More than 50 lines go in several calls, or in a batch job over the REST API (POST /api/v1/jobs).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3322,7 +3322,7 @@
                     ]
                   },
                   "estimates": {
-                    "description": "One per payment system that applies, side by side (RES-01).",
+                    "description": "One for each payment system that applies (RES-01). Estimates that differ in setting or qpStatus are alternatives: one of them is true, so never add them. Those that differ in payee are separate claims, and Medicare pays both.",
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -3357,11 +3357,11 @@
                             "type": "object",
                             "properties": {
                               "status": {
-                                "description": "available, scenarios or unavailable.",
+                                "description": "available, with value; scenarios, with the two deductible cases and no value; or unavailable, with reason.",
                                 "type": "string"
                               },
                               "value": {
-                                "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                                "description": "A decimal string; null when status is scenarios or unavailable, never 0 for unknown.",
                                 "type": [
                                   "string",
                                   "null"
@@ -3804,11 +3804,11 @@
                                 "type": "object",
                                 "properties": {
                                   "status": {
-                                    "description": "available, scenarios or unavailable.",
+                                    "description": "available, with value; scenarios, with the two deductible cases and no value; or unavailable, with reason.",
                                     "type": "string"
                                   },
                                   "value": {
-                                    "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                                    "description": "A decimal string; null when status is scenarios or unavailable, never 0 for unknown.",
                                     "type": [
                                       "string",
                                       "null"
@@ -4422,11 +4422,11 @@
                                 "type": "object",
                                 "properties": {
                                   "status": {
-                                    "description": "available, scenarios or unavailable.",
+                                    "description": "available, with value; scenarios, with the two deductible cases and no value; or unavailable, with reason.",
                                     "type": "string"
                                   },
                                   "value": {
-                                    "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                                    "description": "A decimal string; null when status is scenarios or unavailable, never 0 for unknown.",
                                     "type": [
                                       "string",
                                       "null"
@@ -4456,11 +4456,11 @@
                                 "type": "object",
                                 "properties": {
                                   "status": {
-                                    "description": "available, scenarios or unavailable.",
+                                    "description": "available, with value; scenarios, with the two deductible cases and no value; or unavailable, with reason.",
                                     "type": "string"
                                   },
                                   "value": {
-                                    "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                                    "description": "A decimal string; null when status is scenarios or unavailable, never 0 for unknown.",
                                     "type": [
                                       "string",
                                       "null"
@@ -4489,11 +4489,11 @@
                                 "type": "object",
                                 "properties": {
                                   "status": {
-                                    "description": "available, scenarios or unavailable.",
+                                    "description": "available, with value; scenarios, with the two deductible cases and no value; or unavailable, with reason.",
                                     "type": "string"
                                   },
                                   "value": {
-                                    "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                                    "description": "A decimal string; null when status is scenarios or unavailable, never 0 for unknown.",
                                     "type": [
                                       "string",
                                       "null"
@@ -4549,6 +4549,7 @@
               }
             },
             "totals": {
+              "description": "One for each payment system, payee, setting and qpStatus, and each amount; none covers several payment systems. To add a claim up, take one setting and one qpStatus, and the same payee.",
               "type": "array",
               "items": {
                 "type": "object",
@@ -4584,11 +4585,11 @@
                     "type": "object",
                     "properties": {
                       "status": {
-                        "description": "available, scenarios or unavailable.",
+                        "description": "available, with value; scenarios, with the two deductible cases and no value; or unavailable, with reason.",
                         "type": "string"
                       },
                       "value": {
-                        "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                        "description": "A decimal string; null when status is scenarios or unavailable, never 0 for unknown.",
                         "type": [
                           "string",
                           "null"
@@ -4654,11 +4655,11 @@
                           "type": "object",
                           "properties": {
                             "status": {
-                              "description": "available, scenarios or unavailable.",
+                              "description": "available, with value; scenarios, with the two deductible cases and no value; or unavailable, with reason.",
                               "type": "string"
                             },
                             "value": {
-                              "description": "A decimal string; null when unavailable, never 0 for unknown.",
+                              "description": "A decimal string; null when status is scenarios or unavailable, never 0 for unknown.",
                               "type": [
                                 "string",
                                 "null"

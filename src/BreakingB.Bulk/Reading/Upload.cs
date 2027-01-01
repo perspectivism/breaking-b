@@ -69,6 +69,18 @@ public sealed record LineFields
     public string? ProviderType { get; init; }
 
     /// <summary>
+    /// For an 837P line: true when the file names the rendering provider's taxonomy and it gave no provider type, so the line
+    /// is priced as a physician's and a payment check says so (RCN-02). The taxonomy itself is not kept. An edit keeps it.
+    /// </summary>
+    public bool? ProviderTypeUnread { get; init; }
+
+    /// <summary>
+    /// For an 837 line: true when the claim names Medicare as a later payer (SBR01 S or T, S1 Table 14), so its estimate, which
+    /// is for Medicare paying first, says so. An edit keeps it.
+    /// </summary>
+    public bool? MedicareSecondary { get; init; }
+
+    /// <summary>
     /// The hospital's CMS Certification Number (PS-06): for an 837I line, the one CMS's outpatient Provider Specific File
     /// lists for the billing provider's NPI, which review can change (EDI-02); null when none or several match. An edit
     /// replaces it like every other field, so one that leaves it out clears it.

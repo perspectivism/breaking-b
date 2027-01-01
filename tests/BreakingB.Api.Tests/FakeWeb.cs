@@ -13,10 +13,10 @@ public sealed class FakeWeb : HttpMessageHandler
 
     public List<Uri> Requests { get; } = [];
 
-    /// <summary>Serves an HTML page whose body holds <paramref name="text"/> in one paragraph.</summary>
+    /// <summary>Serves an HTML page whose body holds <paramref name="text"/>, each line as a paragraph.</summary>
     public FakeWeb Page(string address, string text) => Serve(address, () => new HttpResponseMessage(HttpStatusCode.OK)
     {
-        Content = new StringContent($"<html><body><main><p>{WebUtility.HtmlEncode(text)}</p></main></body></html>", Encoding.UTF8, "text/html"),
+        Content = new StringContent($"<html><body><main>{string.Concat(text.Split('\n').Select(line => $"<p>{WebUtility.HtmlEncode(line)}</p>"))}</main></body></html>", Encoding.UTF8, "text/html"),
     });
 
     public FakeWeb Serve(string address, Func<HttpResponseMessage> response)

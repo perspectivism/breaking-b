@@ -236,6 +236,20 @@
       "nextSteps": []
     },
     {
+      "code": "claim_answered_again",
+      "text": "Medicare answered this claim more than once. Only the latest answer, paid {date}, is compared: the earlier one paid nothing.",
+      "summary": "Medicare answered the claim more than once; the latest answer is compared.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "claim_denied_whole",
+      "text": "Medicare denied the whole claim. The remittance gives its reasons once for the claim, not for each line: {codes}.",
+      "summary": "Medicare denied the whole claim.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "claim_numbers_shortened",
       "text": "Medicare returns only the first 20 characters of a claim number, and more than one of your claims has the same 20, so this payment cannot be told apart. Compare these lines by hand.",
       "appliesTo": ["reconciliation"],
@@ -502,6 +516,12 @@
       "nextSteps": []
     },
     {
+      "code": "hospital_deductible_order",
+      "text": "On a hospital outpatient claim, Medicare takes the deductible first from the service with the highest coinsurance percentage, whatever its date.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "hospital_not_known",
       "text": "Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate.",
       "appliesTo": ["label"],
@@ -645,6 +665,12 @@
       "text": "Medicare does not pay for this service: {status}.",
       "summary": "Medicare does not pay for the service.",
       "appliesTo": ["amount", "charge", "result"],
+      "nextSteps": []
+    },
+    {
+      "code": "medicare_secondary",
+      "text": "The claim says another insurer pays first. This estimate is what Medicare pays when it pays first.",
+      "appliesTo": ["label"],
       "nextSteps": []
     },
     {
@@ -976,6 +1002,12 @@
       "nextSteps": []
     },
     {
+      "code": "not_original_medicare",
+      "text": "The remittance says this claim was not paid by Original Medicare, whose prices Breaking B estimates, so it is not compared.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "not_published_by_cms",
       "text": "CMS does not publish what is needed.",
       "appliesTo": ["check"],
@@ -1141,6 +1173,19 @@
       "text": "The clinician is paid for reading the results only (the professional component). The {facility} is paid for the test itself.",
       "summary": "The clinician is paid for reading the results only; the facility is paid for the test itself.",
       "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
+      "code": "provider_type_may_differ",
+      "text": "The estimate is a physician's. The claim file {why}, and what Medicare allowed is {percent}% of the estimate, which is what it pays {who}.",
+      "summary": "The estimate is a physician's, and Medicare paid at another clinician's rate.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
+      "code": "provider_type_not_read",
+      "text": "The estimate is a physician's. The claim file names the clinician's specialty by a taxonomy code that gives no provider type here, so the difference may be a nurse practitioner's or another clinician's lower rate.",
+      "appliesTo": ["reconciliation"],
       "nextSteps": []
     },
     {
@@ -1311,6 +1356,13 @@
       "nextSteps": []
     },
     {
+      "code": "remittance_claim_unread",
+      "text": "Medicare answered this claim, but its remittance claim could not be read: {why}",
+      "summary": "Medicare answered the claim, but its remittance claim could not be read.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "remittance_line_unmatched",
       "text": "No line of the claim has this remittance line's code, modifiers, charge and date.",
       "appliesTo": ["reconciliation"],
@@ -1321,6 +1373,12 @@
       "text": "Medicare pays rent for at most {months} months.",
       "summary": "Medicare pays rent for a limited number of months.",
       "appliesTo": ["amount", "charge"],
+      "nextSteps": []
+    },
+    {
+      "code": "reported_deductible_took_all",
+      "text": "The deductible took the whole amount Medicare allowed, so how much more of it a higher allowed amount would have taken is not known, and the payment is not compared.",
+      "appliesTo": ["amount"],
       "nextSteps": []
     },
     {
@@ -1357,6 +1415,12 @@
       "code": "return_later_day",
       "text": "No original surgery by the same practitioner is entered for this date, so this return to the operating room is taken as on a later day, when CMS does not apply the bilateral rules. If the original surgery was the same day, price it with this line.",
       "appliesTo": ["check"],
+      "nextSteps": []
+    },
+    {
+      "code": "revenue_line_not_priced",
+      "text": "The remittance line has a revenue code without a HCPCS code, which Breaking B does not price.",
+      "appliesTo": ["reconciliation"],
       "nextSteps": []
     },
     {

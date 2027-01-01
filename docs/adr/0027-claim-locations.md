@@ -27,7 +27,7 @@ A second search found public CMS documents that settle them ([sources](../bulk-a
 | Payment system | Priced by | From an 837P |
 | --- | --- | --- |
 | Drugs, laboratory | None | None |
-| Physician, anesthesia, contractor schedule, surgical center, and others priced where the service was performed | Where the service was performed | The line's service facility (2420C), else the claim's (2310C), else the billing provider's address. A service in the patient's home (place of service `12`) with no service facility address gets the patient's state, never the billing provider's address |
+| Physician, anesthesia, contractor schedule, surgical center, and others priced where the service was performed | Where the service was performed | The line's service facility (2420C), else the claim's (2310C), else the billing provider's address. A service in the patient's home (place of service `12`) with no service facility address gets the patient's state, never the billing provider's address, and waits for its ZIP code in review, since no physician amount is for a state |
 | Equipment | The patient's permanent residence | The subscriber's ZIP code and state, whatever the place of service |
 | Ambulance | The pickup point | The line's pickup point (2420G), else the claim's (2310E) |
 | Hospital outpatient | The hospital | Its identifier instead (R3) |

@@ -1791,7 +1791,7 @@ public sealed class SetupScreenTests(SetupScreenTests.App web) : IClassFixture<S
         await admin.GetByRole(AriaRole.Button, new() { Name = "Help" }).ClickAsync();
         var help = admin.GetByRole(AriaRole.Dialog, new() { Name = "Help" });
         await Expect(help).ToContainTextAsync("Nothing is saved until you choose Finish setup.");
-        await Expect(help).Not.ToContainTextAsync("Price or Reprice");
+        await Expect(help).Not.ToContainTextAsync("Price claim or Reprice claim");
         await Expect(help).Not.ToContainTextAsync("Statuses");
         await admin.Keyboard.PressAsync("Escape");
 

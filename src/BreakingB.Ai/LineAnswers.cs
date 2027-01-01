@@ -92,7 +92,7 @@ internal static partial class LineAnswers
         var traced = explained.Lines.Where(l => estimates.Exists(e => e.Id == l.Line)).SelectMany(l => l.Estimates).SelectMany(e => e.Trace).ToList();
         if (traced.Exists(s => s.Rule == CommonRules.Deductible))
         {
-            says.AddRange(estimates.SelectMany(e => e.Estimate.Facts.Defaults).Where(d => d.Reason == ReasonCodes.DefaultDeductibleOrder).Select(d => d.Text).Distinct());
+            says.AddRange(estimates.SelectMany(e => e.Estimate.Facts.Defaults).Where(d => d.Reason is ReasonCodes.DefaultDeductibleOrder or ReasonCodes.HospitalDeductibleOrder).Select(d => d.Text).Distinct());
         }
 
         if (Rates(traced, CommonRules.Sequestration).Distinct().ToList() is [var cut])
@@ -109,9 +109,21 @@ internal static partial class LineAnswers
     }
 
     /// <summary>How each line's allowed amount comes about, by line, and what sets who pays it, for a question that asks how.</summary>
-    public static (IReadOnlyDictionary<string, string> Lines, IReadOnlyList<string> All) How(PriceResponse result, ExplanationResponse explained) =>
-        (result.Lines.Select(l => (l.Id, Says: Steps(l, explained))).Where(l => l.Says.Length > 0).ToDictionary(l => l.Id, l => l.Says, StringComparer.Ordinal),
+    public static (ILookup<string, (string? Payee, string Text)> Lines, IReadOnlyList<string> All) How(PriceResponse result, ExplanationResponse explained) =>
+        (result.Lines.SelectMany(l => Steps(l, explained).Select(s => (l.Id, Says: s))).ToLookup(l => l.Id, l => l.Says, StringComparer.Ordinal),
             WhoPays(result, explained, notAssigned: false, shares: true));
+
+    /// <summary>What the claim comes to with a line left out, priced again without it.</summary>
+    public static AnswerResponse Without(PriceResponse result, string line)
+    {
+        var claim = ClaimAmounts.OfClaim(result.Lines).Select(c => c.Text).ToList();
+        IEnumerable<string> says = claim.Count > 0 ? claim
+            : result.Lines.SelectMany(l => ClaimAmounts.WhyNone(l) is { Count: > 0 } none ? [$"Line {l.Id}: no price. {string.Join(" ", none.Select(r => r.Text))}"]
+                : ClaimAmounts.OfLine(l).Select(p => $"{ClaimAmounts.Capital(ClaimAmounts.Named(l.Id, p.Payee))}: {p.Text}"));
+        const string whole = "The whole claim, adding up ";
+        return Written([.. says.Select((s, n) => s.StartsWith(whole, StringComparison.Ordinal) ? $"Without line {line}, adding up {(result.Lines.Count == 2 ? ClaimAmounts.Lines([.. result.Lines.Select(l => l.Id)]) + s[(whole.Length + "both lines".Length)..] : s[whole.Length..])}"
+            : n == 0 ? $"Without line {line}: {char.ToLowerInvariant(s[0])}{s[1..]}" : s)]);
+    }
 
     // What each payment system's prices are called.
     private static readonly Dictionary<string, string> Lists = new(StringComparer.Ordinal)
@@ -127,15 +139,15 @@ internal static partial class LineAnswers
         ["vaccine-administration"] = "the vaccine administration rates",
     };
 
-    private static string Steps(LineBodyResult line, ExplanationResponse explained)
+    private static IEnumerable<(string? Payee, string Text)> Steps(LineBodyResult line, ExplanationResponse explained)
     {
         var steps = explained.Lines.Where(l => l.Line == line.Id).SelectMany(l => l.Estimates).GroupBy(e => e.PaymentSystem).ToDictionary(g => g.Key, g => g.Select(e => Adjusts(e.Trace)).ToList(), StringComparer.Ordinal);
         var several = line.Estimates.Select(e => e.Payee).Distinct().Count() > 1;
-        return string.Join(" ",
+        return
             from e in line.Estimates.DistinctBy(e => (e.PaymentSystem, Payee: several ? e.Payee : null))
             where e.Amounts.GetValueOrDefault("allowed")?.Value is not null && Lists.ContainsKey(e.PaymentSystem)
             let of = steps.GetValueOrDefault(e.PaymentSystem) ?? []
-            select $"It is priced from {Lists[e.PaymentSystem]}{(several && e.Payee is { } payee ? $" for the {payee}" : "")}{Calculation(of)}.");
+            select (several ? e.Payee : null, $"It is priced from {Lists[e.PaymentSystem]}{Calculation(of)}.");
     }
 
     // The steps that change an amount of money before anyone pays it: a number of units, a share for both sides, a limit.

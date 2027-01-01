@@ -8,6 +8,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 
 ## Contents
 
+- [ABN](#abn)
 - [Allowed amount](#allowed-amount)
 - [Anesthesia base unit](#anesthesia-base-unit)
 - [APC](#apc)
@@ -18,6 +19,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [CARC](#carc)
 - [CBA](#cba)
 - [CBSA](#cbsa)
+- [CCN](#ccn)
 - [CF](#cf)
 - [CLFS](#clfs)
 - [Coinsurance](#coinsurance)
@@ -27,6 +29,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [DMEPOS](#dmepos)
 - [Facility and non-facility rates](#facility-and-non-facility-rates)
 - [Fee schedule ceiling and floor](#fee-schedule-ceiling-and-floor)
+- [Global period](#global-period)
 - [GPCI](#gpci)
 - [Group code](#group-code)
 - [HCPCS](#hcpcs)
@@ -34,9 +37,11 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [Limiting charge](#limiting-charge)
 - [Locality](#locality)
 - [MAC](#mac)
+- [MIPS](#mips)
 - [Modifier](#modifier)
 - [MUE](#mue)
 - [NCCI](#ncci)
+- [NPI](#npi)
 - [OPPS](#opps)
 - [Packaged service](#packaged-service)
 - [Participating provider](#participating-provider)
@@ -44,6 +49,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [PFS](#pfs)
 - [Place of service](#place-of-service)
 - [Point of pickup](#point-of-pickup)
+- [Professional and technical components](#professional-and-technical-components)
 - [PTP edit](#ptp-edit)
 - [QP](#qp)
 - [RARC](#rarc)
@@ -56,6 +62,12 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 - [Super rural](#super-rural)
 - [Wage index](#wage-index)
 - [Related](#related)
+
+## ABN
+
+**Advance Beneficiary Notice of Non-coverage.** A notice given to the patient before a service that Medicare will probably not pay for. With a valid notice, the patient can be billed if Medicare denies the service. Without one where it was required, the provider can have to bear the cost.
+
+Source: [Medicare Claims Processing Manual, chapter 30](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf), 50 (retrieved 2027-01-01)
 
 ## Allowed amount
 
@@ -117,6 +129,12 @@ Source: [DMEPOS competitive bidding](https://www.cms.gov/medicare/payment/fee-sc
 
 Source: [Medicare Claims Processing Manual, chapter 14](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf), 40.2 (retrieved 2026-12-08)
 
+## CCN
+
+**CMS Certification Number.** The six-character number Medicare uses for a hospital or another facility. Claims carry the NPI instead. Breaking B uses the CCN to find a hospital's wage index.
+
+Source: [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), 160 (retrieved 2026-12-08)
+
 ## CF
 
 **Conversion Factor.** The dollar amount that turns relative values into a price. The physician fee schedule multiplies the relative values, adjusted for location, by a national factor. Anesthesia has its own factor for each locality.
@@ -171,6 +189,12 @@ The most and least that any state's fee for an item of equipment can be. For man
 
 Source: [DMEPOS fee schedule, October 2026 release, background document](https://www.cms.gov/medicare/payment/fee-schedules/dmepos/dmepos-fee-schedule/dme26-d) (retrieved 2026-12-08)
 
+## Global period
+
+The days around a surgery whose related care the surgery's payment includes. It is 90 days after a major surgery, and none or 10 after a minor one. Related visits in it are not paid separately.
+
+Source: [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), 40.1 (retrieved 2026-12-08)
+
 ## GPCI
 
 **Geographic Practice Cost Index.** A number that adjusts a price for what it costs to practice in an area. Each payment locality has three, for the physician's work, the expenses of the practice and malpractice insurance.
@@ -197,7 +221,7 @@ Source: [Physician bonuses in health professional shortage areas](https://www.cm
 
 ## Limiting charge
 
-The most a provider who does not participate in Medicare may charge the patient. It covers physicians' services, diagnostic tests and several other kinds of service.
+The most a provider who does not participate in Medicare may charge the patient. It is 115 percent of the fee schedule amount for such providers, which is 95 percent of the full one. It covers physicians' services, diagnostic tests and several other kinds of service.
 
 Source: [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), 30.3.12, carrier rules for limiting charge (retrieved 2026-12-08)
 
@@ -209,9 +233,15 @@ Source: [Locality key](https://www.cms.gov/medicare/payment/fee-schedules/physic
 
 ## MAC
 
-**Medicare Administrative Contractor.** A private insurer that processes Medicare claims for a region. Some process claims for medical services, and others those for medical equipment.
+**Medicare Administrative Contractor.** A private insurer that processes Medicare claims for a region. An A/B MAC processes claims for medical services, and a DME MAC those for medical equipment and supplies.
 
 Source: [What's a MAC](https://www.cms.gov/medicare/coding-billing/medicare-administrative-contractors-macs/whats-mac) (retrieved 2026-12-08)
+
+## MIPS
+
+**Merit-based Incentive Payment System.** A Medicare program that raises or lowers a clinician's payments for the quality and cost of care. The adjustment rests on a performance year two years before. Breaking B applies one only when you enter it.
+
+Source: [Quality Payment Program](https://www.cms.gov/medicare/quality/value-based-programs/quality-payment-program) (retrieved 2027-01-01)
 
 ## Modifier
 
@@ -230,6 +260,12 @@ Source: [Medicare Claims Processing Manual, chapter 23](https://www.cms.gov/regu
 **National Correct Coding Initiative.** The CMS program that checks Part B claims for incorrect coding. Its checks include pairs of codes that should not be billed together, the number of units, and add-on codes.
 
 Source: [Medicare Claims Processing Manual, chapter 23](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf), 20.9 (retrieved 2026-12-08)
+
+## NPI
+
+**National Provider Identifier.** The ten-digit number that identifies a health care provider on claims. Clinicians have one, and so do organizations such as hospitals.
+
+Source: [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf), 160 (retrieved 2026-12-08)
 
 ## OPPS
 
@@ -272,6 +308,12 @@ Source: [Place of service codes](https://www.cms.gov/medicare/coding-billing/pla
 Where the patient is when placed on board the ambulance. Its ZIP code decides the price, including any increase for a rural area.
 
 Source: [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 10.3 (retrieved 2026-12-08)
+
+## Professional and technical components
+
+The two parts of a diagnostic test, reading it and carrying it out. The reading is the professional component and the equipment, supplies and staff are the technical one. One provider who does both bills the whole test.
+
+Source: [Medicare Claims Processing Manual, chapter 12](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf), 20.2 (retrieved 2026-12-08)
 
 ## PTP edit
 

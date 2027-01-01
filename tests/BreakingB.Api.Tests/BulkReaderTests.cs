@@ -162,6 +162,41 @@ public sealed class BulkReaderTests
         Assert.Equal(setting, Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines).Fields.Setting);
     }
 
+    // S1 Table 14: a claim for Medicare Part B says MB, and S where Medicare pays second.
+    [Theory]
+    [Trait("Req", "EDI-04")]
+    [InlineData("P", "MB", true, null)]
+    [InlineData("P", "MA", true, null)]
+    [InlineData("P", "", true, null)]
+    [InlineData("S", "MB", true, true)]
+    [InlineData("P", "CI", false, null)]
+    [InlineData("P", "16", false, null)]
+    public async Task A_claim_for_another_insurer_is_skipped_and_one_Medicare_pays_second_says_so(string turn, string payer, bool read, bool? second)
+    {
+        // Another insurer's own segment, inside the claim, is not the claim's.
+        var body = Synthetic837.OneDrugClaim().Select(s => s.StartsWith("SBR*", StringComparison.Ordinal) ? $"SBR*{turn}*18*******{payer}" : s).ToList();
+        body.Insert(body.FindIndex(s => s.StartsWith("LX*", StringComparison.Ordinal)), "SBR*P*18*******CI");
+        var item = Assert.Single(await ReadAsync(Synthetic837.File(body)));
+        if (read)
+        {
+            Assert.Equal(second, Assert.Single(Assert.IsType<ReadClaim>(item).Lines).Fields.MedicareSecondary);
+            return;
+        }
+
+        var skipped = Assert.IsType<SkippedClaim>(item);
+        Assert.Contains("not Original Medicare", skipped.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-06")]
+    public async Task A_file_cut_into_lines_of_a_fixed_width_reads_as_it_was()
+    {
+        var file = Synthetic837.File(Synthetic837.OneDrugClaim());
+        var wrapped = string.Join("\n", file.Chunk(64).Select(c => new string(c)));
+        var (whole, cut) = (Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(file))), Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(wrapped))));
+        Assert.Equal((whole.Lines[0].Fields.Code, whole.Lines[0].Fields.Zip, whole.Lines[0].Fields.Charge, whole.Position), (cut.Lines[0].Fields.Code, cut.Lines[0].Fields.Zip, cut.Lines[0].Fields.Charge, cut.Position));
+    }
+
     [Fact]
     [Trait("Req", "EDI-12")]
     public void Each_payment_system_is_located_where_Medicare_prices_it_and_a_home_service_without_its_address_only_in_the_patients_state()

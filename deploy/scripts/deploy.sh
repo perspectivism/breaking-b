@@ -75,9 +75,10 @@
 #                              1,500 searches a batch, 1 to 300,000 a day; a
 #                              batch no more than a day. Never asked.
 #   --budget N                 BUDGET: monthly budget alert in US dollars
-#                              (default the size's estimate, rounded up). It
-#                              covers the cluster's nodes only when you may
-#                              create budgets on the subscription
+#                              (default the estimate of what it counts,
+#                              rounded up). It counts the cluster's nodes
+#                              only when you may create budgets on the
+#                              subscription
 #   --budget-email LIST        BUDGET_EMAIL: comma-separated addresses for
 #                              the alert (default your sign-in name)
 #   --api-server-cidrs LIST    API_SERVER_CIDRS: addresses allowed to the
@@ -143,10 +144,13 @@ readonly SYSTEM_MIN_NODES=2 SYSTEM_MAX_NODES=3
 # Monthly estimates in US dollars from docs/specification/costs.md (East US 2,
 # pay as you go, starting node counts, before AI usage).
 cost() { case $1 in small) echo 450 ;; standard) echo 810 ;; large) echo 1230 ;; esac; }
+# What of it is in the deployment's own resource group: the database server
+# and its storage.
+group_cost() { case $1 in small) echo 54 ;; standard) echo 137 ;; large) echo 275 ;; esac; }
 readonly NAMESPACE=breaking-b
 readonly CERTIFICATE=breaking-b
 readonly PROVIDERS=(Microsoft.Compute Microsoft.Consumption Microsoft.ContainerService Microsoft.DBforPostgreSQL Microsoft.KeyVault
-  Microsoft.KubernetesConfiguration Microsoft.ManagedIdentity Microsoft.Network Microsoft.Storage)
+  Microsoft.Kubernetes Microsoft.KubernetesConfiguration Microsoft.ManagedIdentity Microsoft.Network Microsoft.Storage)
 
 # A bundled release asset carries its help in BB_USAGE, since piped it has no file to read.
 usage() {
@@ -444,6 +448,7 @@ Breaking B is deployed.
 
 6. Cost and control
    Estimated monthly cost: about \$$(cost "$size") before AI usage (docs: Costs).
+   Budget alert: \$$(par budgetAmount) a month, by email to $(par budgetEmails | jq -r 'join(", ")'). It can arrive days late and stops nothing (--budget, --budget-email).
    Stop the cluster:  az aks stop -g $group -n $cluster
    Start it again:    az aks start -g $group -n $cluster
    Tear down:         teardown.sh --resource-group $group --deployment-id $id
@@ -856,10 +861,8 @@ elif [[ $RELEASE == "$(was releaseTag "")" && $REPOSITORY == "$(was repository "
   CHART_DIGEST=$(was chartDigest "")
   RELEASE_COMMIT=$(was releaseCommit "")
 fi
-BUDGET=$((($(cost "$SIZE") + 99) / 100 * 100))
-[[ $SIZE != "$(was size "")" ]] || BUDGET=$(was budgetAmount "$BUDGET")
-BUDGET=$(opt BUDGET "$BUDGET")
-[[ $BUDGET =~ ^[1-9][0-9]*$ ]] || bb_die "The budget is a whole number of US dollars."
+BUDGET=$(opt BUDGET "")
+[[ -z $BUDGET || $BUDGET =~ ^[1-9][0-9]*$ ]] || bb_die "The budget is a whole number of US dollars."
 BUDGET_EMAIL=$(opt BUDGET_EMAIL "$(was budgetEmails "$(az account show --query user.name -o tsv)")")
 CIDRS=$(kept API_SERVER_CIDRS "$(was apiServerAllowedCidrs "")")
 ID=$(bb_optional DEPLOYMENT_ID)
@@ -889,7 +892,7 @@ for provider in "${PROVIDERS[@]}" $(on "$AI" && echo Microsoft.CognitiveServices
   [[ $state == '"Registered"' ]] || missing+=("$provider")
 done
 if ((${#missing[@]})); then
-  bb_die "These resource providers are not registered: ${missing[*]}. Run, then try again:$(printf '\n  az provider register --wait --namespace %s' "${missing[@]}")"
+  bb_die "These resource providers are not registered: ${missing[*]}. Someone with Contributor or Owner on the subscription runs this once; then try again:$(printf '\n  az provider register --wait --namespace %s' "${missing[@]}")"
 fi
 
 # The region offers each service.
@@ -1135,14 +1138,36 @@ fi
 # on the subscription, filtered to both groups, does, for whoever may create it.
 SUB_SCOPE=/subscriptions/$SUBSCRIPTION
 BUDGET_COVERS_NODES=false
+# budget_default COVERS_NODES: the estimate of what the alert counts, rounded up.
+budget_default() {
+  local estimate
+  if [[ $1 == true ]]; then estimate=$(cost "$SIZE"); else estimate=$(group_cost "$SIZE"); fi
+  echo $(((estimate + 99) / 100 * 100))
+}
+# budget_amount: --budget's, else the one the deployment has, unless that was
+# only the default for another size or for what the alert counted then.
+budget_amount() {
+  local had counted=true
+  had=$(was budgetAmount "")
+  [[ $(was budgetCoversNodes on) == on ]] || counted=false
+  if [[ -n $BUDGET ]]; then
+    echo "$BUDGET"
+  elif [[ -n $had && $SIZE == "$(was size "")" && $had != "$(budget_default "$counted")" ]]; then
+    echo "$had"
+  else
+    budget_default "$BUDGET_COVERS_NODES"
+  fi
+}
 if bb_may "$SUB_SCOPE" Microsoft.Consumption/budgets/write 2>/dev/null && bb_may "$SUB_SCOPE" Microsoft.Resources/deployments/write 2>/dev/null; then
   BUDGET_COVERS_NODES=true
+  BUDGET=$(budget_amount)
   BUDGETS=$(bb_budgets "$SUB_SCOPE" "$ID" "$GROUP") ||
     bb_die "Could not read the subscription's budgets, so a budget of this name that belongs to something else could be overwritten. Nothing was changed."
   ! jq -e --arg name "/budget-$NAME" 'any(.[]; (.id | endswith($name)) and (.ours | not))' <<<"$BUDGETS" >/dev/null ||
     bb_die "The subscription's budget budget-$NAME does not belong to deployment $ID in $GROUP; nothing was changed. Choose another --name."
 else
-  attend "The budget alert counts only what is in $GROUP, not the cluster's nodes, which are most of the cost: you may not create budgets on the subscription. For an alert on all of it, someone who also has Contributor on the subscription runs deploy.sh again with the same --name and settings.$([[ $(was budgetCoversNodes off) != on ]] || echo " The budget an earlier run made on the subscription counts the nodes and stays, with that run's amount and addresses.")"
+  BUDGET=$(budget_amount)
+  attend "The budget alert counts only what is in $GROUP, not the cluster's nodes, which are most of the cost: you may not create budgets on the subscription. It is set at \$$BUDGET a month for what it counts. For an alert on all of it, someone who also has Contributor on the subscription runs deploy.sh again with the same --name and settings.$([[ $(was budgetCoversNodes off) != on ]] || echo " The budget an earlier run made on the subscription counts the nodes and stays, with that run's amount and addresses.")"
 fi
 # Whether any run made one on the subscription, so that teardown.sh never takes
 # one it cannot see for one that is not there.
@@ -1403,7 +1428,7 @@ storage account
 Key Vault for the certificate
 managed identities
 Microsoft Entra app registrations \"Breaking B ($ID)\"$([[ -n $GRAFANA_HOST ]] && echo ", with one for Grafana")
-budget alert at \$$BUDGET a month, $([[ $BUDGET_COVERS_NODES == true ]] && echo "nodes included" || echo "without the nodes")$(on "$AI" && printf '\nMicrosoft Foundry resource')"
+budget alert at \$$BUDGET a month, $([[ $BUDGET_COVERS_NODES == true ]] && echo "nodes included" || echo "without the nodes"), by email to ${BUDGET_EMAIL//,/, }$(on "$AI" && printf '\nMicrosoft Foundry resource')"
 bb_row "Azure upgrades" "${UPDATE_WINDOW%-*}s from ${UPDATE_WINDOW#*-} UTC" "for four hours; they restart the app"
 bb_part "Who"
 bb_row "Admins to add" "$(jq -r 'map(.name) | join(", ")' <<<"$ADMINS")"

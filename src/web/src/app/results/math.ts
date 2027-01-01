@@ -303,7 +303,9 @@ interface FileRow {
             }
           }
           @case ('input') {
-            @if (source.input === 'reportedDeductible') {
+            @if (source.input === 'reportedAllowed') {
+              <p>Medicare reported this allowed amount on the 835 (B6).</p>
+            } @else if (source.input === 'reportedDeductible') {
               <p>Medicare reported this deductible on the 835 (PR-1).</p>
             } @else if (source.input === 'reportedCoinsurance') {
               <p>Medicare reported this coinsurance on the 835 (PR-2).</p>

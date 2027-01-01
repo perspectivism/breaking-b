@@ -116,10 +116,28 @@ public sealed class BudgetTests(BudgetTests.App web) : IClassFixture<BudgetTests
             Assert.True(response.Content.Headers.ContentEncoding.Count > 0 == compressed, $"{path}: {string.Join(", ", response.Content.Headers.ContentEncoding)}");
             if (path == $"/{script}")
             {
-                // The fastest compression level leaves 40 percent of the script, and the page then loads over its budget.
-                var sent = (await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).Length;
-                var size = new FileInfo(Path.Combine(WebApp.WebRoot, script!)).Length;
-                Assert.True(sent <= size * 0.35, $"{path}: {sent} of {size} bytes sent");
+                // As the build compressed it (npm run build), which is smaller than a server can make it on each request.
+                var sent = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+                var built = Path.Combine(WebApp.WebRoot, script!);
+                Assert.Equal(await File.ReadAllBytesAsync(built + ".br", TestContext.Current.CancellationToken), sent);
+                Assert.Equal("text/javascript", response.Content.Headers.ContentType?.MediaType);
+                Assert.Contains("Accept-Encoding", response.Headers.Vary);
+                using var unpacked = new MemoryStream();
+                await using (var brotli = new System.IO.Compression.BrotliStream(new MemoryStream(sent), System.IO.Compression.CompressionMode.Decompress))
+                {
+                    await brotli.CopyToAsync(unpacked, TestContext.Current.CancellationToken);
+                }
+
+                Assert.Equal(await File.ReadAllBytesAsync(built, TestContext.Current.CancellationToken), unpacked.ToArray());
+
+                // A browser that does not take Brotli still gets it compressed, and one that takes nothing gets it whole.
+                foreach (var (accepts, encoding) in new[] { ("gzip", "gzip"), ("br;q=0, gzip", "gzip"), ("identity", "") })
+                {
+                    using var other = new HttpRequestMessage(HttpMethod.Get, path);
+                    other.Headers.Add("Accept-Encoding", accepts);
+                    using var answer = await client.SendAsync(other, TestContext.Current.CancellationToken);
+                    Assert.Equal(encoding, string.Join(", ", answer.Content.Headers.ContentEncoding));
+                }
             }
         }
     }

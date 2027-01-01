@@ -79,7 +79,13 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
     apiServerAccessProfile: {
       authorizedIPRanges: empty(authorizedIpRanges) ? ['0.0.0.0/32'] : authorizedIpRanges
     }
-    autoUpgradeProfile: { upgradeChannel: 'patch', nodeOSUpgradeChannel: 'NodeImage' }
+    // Stable moves the cluster to newer minor versions in the window below. Patch never does, and AKS then upgrades a cluster
+    // that is out of support at a time of its own (https://learn.microsoft.com/azure/aks/platform-initiated-upgrades,
+    // retrieved 2027-01-01).
+    autoUpgradeProfile: { upgradeChannel: 'stable', nodeOSUpgradeChannel: 'NodeImage' }
+    // A worker may finish its job for 51 minutes after it is told to stop (the chart's worker.stopGraceSeconds). Azure waits
+    // 10 minutes when it removes a node, and 30 when it upgrades one, unless told otherwise here and in the app's pool.
+    autoScalerProfile: { 'max-graceful-termination-sec': '3060' }
     networkProfile: {
       networkPlugin: 'azure'
       networkPluginMode: 'overlay'
@@ -131,6 +137,7 @@ resource cluster 'Microsoft.ContainerService/managedClusters@2026-03-01' = {
         osSKU: 'AzureLinux'
         vnetSubnetID: subnet.id
         availabilityZones: zones
+        upgradeSettings: { drainTimeoutInMinutes: 60 }
         localDNSProfile: { mode: 'Disabled' }
       }
     ]

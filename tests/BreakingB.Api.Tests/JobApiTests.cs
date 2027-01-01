@@ -771,7 +771,10 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         await using (var connection = await api.Database.Source.OpenConnectionAsync(Cancel))
         {
             await connection.ExecuteAsync(
-                "UPDATE job.job_result SET result = jsonb_set(result, '{input,code}', to_jsonb(@levelOne::text)) WHERE job_id = @job",
+                """
+                UPDATE job.job_result SET result = jsonb_set(result, '{input,code}', to_jsonb(@levelOne::text)) WHERE job_id = @job;
+                DELETE FROM job.job_tally WHERE job_id = @job;
+                """,
                 new { levelOne, job = Guid.Parse(location.Split('/')[^1]) });
         }
 
@@ -1767,6 +1770,34 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         var response = await UploadAsync(client, Synthetic837.File(Synthetic837.OneDrugClaim()), mediaType: mediaType);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         Assert.Equal("837p", (await response.JsonAsync()).GetProperty("format").GetString());
+    }
+
+    // In the patient's home with no service facility address, only the state is known, and no physician amount is for a
+    // state: the line waits for the ZIP code of the home instead of taking a national amount (ADR 0027).
+    [Fact]
+    [Trait("Req", "EDI-12")]
+    public async Task A_home_service_whose_claim_does_not_say_where_waits_for_its_ZIP_code()
+    {
+        var snapshots = api.Services.GetRequiredService<Snapshots>();
+        snapshots.Use(TestWorld.ForQualifyingStatus);
+        try
+        {
+            var client = api.As("owner-837-home");
+            var location = (await UploadAsync(client, Synthetic837.File(
+            [
+                .. Synthetic837.Parties(),
+                Synthetic837.Claim("TESTCLAIM1", "12"), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1"),
+                Synthetic837.Claim("TESTCLAIM2", "12"), .. Synthetic837.Address("77", TestWorld.Zip), .. Synthetic837.Line(1, TestWorld.PhysicianService, units: "1"),
+                Synthetic837.Claim("TESTCLAIM3", "12"), .. Synthetic837.Line(1, TestWorld.Drug),
+            ]))).Headers.Location!.ToString();
+            var flagged = Assert.Single((await (await client.Get(location + "/claims?flagged=true")).JsonAsync()).GetProperty("claims").EnumerateArray());
+            Assert.Equal(1, flagged.GetProperty("claim").GetInt32());
+            Assert.StartsWith("Needs the ZIP code of the patient's home, where the service was performed", flagged.GetProperty("lines")[0].GetProperty("flag").GetProperty("text").GetString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            snapshots.Use(TestWorld.Snapshot);
+        }
     }
 
     [Fact]

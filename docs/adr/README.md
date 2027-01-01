@@ -93,6 +93,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0085: The search box lists matches by words at once, then close matches](0085-search-in-two-steps.md) | Accepted | SRCH-02, SRCH-03, SRCH-05, AI-02 |
 | [0086: Each coding edit pair is stored once, with the lists that have it](0086-coding-edit-pairs-stored-once.md) | Accepted | DB-03, DB-04, DB-05, ENG-08, EXP-03, ING-13, ING-19, CPT-06 |
 | [0087: Grafana, DNS records and requests without a sign-in on Azure](0087-less-trust-on-azure.md) | Accepted | OBS-04, SEC-04, SEC-07, SEC-11, INF-02, DEP-02, DEP-06, TDN-02, K8S-01, API-02; changes [ADR 0018](0018-observability.md) and [ADR 0031](0031-gateway-certificate.md) |
+| [0088: Medicare's coverage policy pages are read under the licenses accepted at setup](0088-medicare-coverage-pages.md) | Accepted | AI-01, AI-04, CPT-10, CPT-11, ING-20; adds to [ADR 0083](0083-questions-answered-from-amounts-and-rules.md) |
 
 ## Related
 

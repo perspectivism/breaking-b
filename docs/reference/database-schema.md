@@ -124,6 +124,8 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `allowed` | numeric(12,2) |  |  |
 | `result` | jsonb | yes |  |
 | `geography` | text |  |  |
+| `level_one` | boolean | yes | `generated: (COALESCE((((result -> 'input'::text) ->> 'code'::text) ~ '^[0-9].{4}$'::text), false) OR jsonb_path_exists(result, '$."input"."modifiers"[*]?(@ like_regex "^[0-9].$")'::jsonpath))` |
+| `traces` | text |  |  |
 
 - `PRIMARY KEY (job_id, claim, line)`
 - `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
@@ -147,6 +149,17 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length("position") <= 100))`
 - `CHECK ((length(control_number) <= 38))`
 - `CHECK ((length(reason) <= 500))`
+
+### job.job_tally
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `job_id` | uuid | yes |  |
+| `level_one` | boolean | yes |  |
+| `tally` | jsonb | yes |  |
+
+- `PRIMARY KEY (job_id, level_one)`
+- `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
 
 ### job.reconciliation
 
@@ -183,6 +196,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `payment_difference` | numeric |  |  |
 | `allowed_difference` | numeric |  |  |
 | `charge` | numeric |  |  |
+| `level_one` | boolean | yes | `generated: ((kind = 'matched'::text) AND (COALESCE((((result -> 'priced'::text) ->> 'code'::text) ~ '^[0-9].{4}$'::text), false) OR jsonb_path_exists(result, '$."priced"."modifiers"[*]?(@ like_regex "^[0-9].$")'::jsonpath)))` |
 
 - `PRIMARY KEY (job_id, row_number)`
 - `FOREIGN KEY (job_id) REFERENCES job.reconciliation(job_id) ON DELETE CASCADE`
@@ -205,8 +219,8 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 
 - `PRIMARY KEY (job_id, file, claim)`
 - `FOREIGN KEY (job_id, file) REFERENCES job.remittance_file(job_id, file) ON DELETE CASCADE`
-- `CHECK (((control_number IS NULL) = (fields IS NULL)))`
 - `CHECK (((fields IS NULL) <> (skipped IS NULL)))`
+- `CHECK (((fields IS NULL) OR (control_number IS NOT NULL)))`
 - `CHECK ((claim > 0))`
 - `CHECK ((length(control_number) <= 38))`
 

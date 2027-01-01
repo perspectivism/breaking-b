@@ -36,17 +36,19 @@ public sealed class DocumentSearch(NpgsqlDataSource database, Gate gate, TimePro
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         var allowed = servesLevelOne && (await CptState.ReadAsync(connection, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))).MaySend(Destinations.Foundry);
+        // Any of the words finds a passage, and the more of them it has close together, the higher it ranks: few passages hold
+        // every word of a question.
         var words = (await connection.QueryAsync<Key>(
             $"""
             SELECT c.version_id AS VersionId, c.ordinal
             FROM search.document_chunk c JOIN release.document_version v ON v.id = c.version_id,
-              websearch_to_tsquery('english', @text) q
+              (SELECT replace(plainto_tsquery('english', @text)::text, '&', '|')::tsquery AS q) asked
             WHERE v.replaced_at IS NULL AND {Sendable}
               AND to_tsvector('english', coalesce(c.heading, '') || ' ' || c.text) @@ q
             ORDER BY ts_rank_cd(to_tsvector('english', coalesce(c.heading, '') || ' ' || c.text), q) DESC, c.version_id, c.ordinal
             LIMIT @Candidates
             """,
-            new { text, Candidates, levelOne = allowed })).ToList();
+            new { text = Questions.Telling(text), Candidates, levelOne = allowed })).ToList();
 
         var near = await NearAsync(connection, text, feature, levelOne, cancellationToken);
         var scores = new Dictionary<Key, double>();

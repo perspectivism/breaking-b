@@ -80,38 +80,14 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
     [GeneratedRegex(@"\b(?:allow(?:ed|s)?|and|any|are|can|code|cover(?:ed|s)?|does|each|every|for|from|get|has|have|how|its|line|many|may|medicare|much|must|not|often|one|patient|pay|pays|procedure|same|service|services|that|the|this|times|what|when|which|with|year)\b|[^A-Za-z]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SaidEverywhere();
 
-    // A page of the Medicare Coverage Database: a contractor's local coverage determination (LCD) or article, or CMS's own.
-    private static bool OfCoverage(Uri page) => Publishers.Of(page).Kind == Publisher.Cms && page.AbsolutePath.StartsWith("/medicare-coverage-database/", StringComparison.OrdinalIgnoreCase);
-
     /// <summary>Whether a page holds for one Medicare contractor's states only: its own site, or its LCD or article on CMS's.</summary>
     internal static bool OneContractors(Uri page) =>
         Publishers.Of(page).Kind == Publisher.Contractor
-        || (OfCoverage(page) && (page.AbsolutePath.EndsWith("/lcd.aspx", StringComparison.OrdinalIgnoreCase) || page.AbsolutePath.EndsWith("/article.aspx", StringComparison.OrdinalIgnoreCase)));
+        || (CoverageDatabase.Holds(page) && (page.AbsolutePath.EndsWith("/lcd.aspx", StringComparison.OrdinalIgnoreCase) || page.AbsolutePath.EndsWith("/article.aspx", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>A draft, which is not in force.</summary>
     [GeneratedRegex(@"^\s*(?:proposed\s+(?:LCD|local\s+coverage)|draft\s+(?:article|LCD))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Draft();
-
-    private const string Evidence = "Summary of Evidence";
-
-    /// <summary>
-    /// The part of a page that states a rule. An LCD sets out its evidence after its limits, at more length, and what a society
-    /// recommends there is not what Medicare covers. The page's menu names the heading first, so one close to another is not it.
-    /// </summary>
-    internal static string Rules(Uri page, string text)
-    {
-        for (var (before, at) = (0, OfCoverage(page) ? text.IndexOf(Evidence, StringComparison.Ordinal) : -1); at >= 0; (before, at) = (at, text.IndexOf(Evidence, at + 1, StringComparison.Ordinal)))
-        {
-            if (at - before > LongestMenu)
-            {
-                return text[..at];
-            }
-        }
-
-        return text;
-    }
-
-    private const int LongestMenu = 4_000;
 
     /// <param name="choose">The pages worth reading, the best first: of what the search found, and again of where they led.</param>
     private async Task<(IReadOnlyList<WebPassage> Passages, Unavailable? Problem)> FindAsync(
@@ -155,7 +131,7 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
 
             var pages = await Task.WhenAll(next.Select(p => TryFetchAsync(p, cancellationToken)));
             useful.AddRange(pages.OfType<FetchedPage>().Where(p => choose([p.Address]).Any() && !(wanted.Code is null && Draft().IsMatch(Own(p))))
-                .Select(p => WebFindings.Passages(wanted.Code is null ? Rules(p.Address, p.Text) : p.Text, wanted, mayQuoteLevelOne, mayQuoteDental).Take(MostPassages)
+                .Select(p => WebFindings.Passages(CoverageDatabase.Holds(p.Address) ? CoverageDatabase.Rules(p.Text) : p.Text, wanted, mayQuoteLevelOne, mayQuoteDental).Take(MostPassages)
                     .Select(text => new WebPassage(Title(p), p.Address, p.RetrievedAt, text)).ToArray())
                 .Where(passages => passages.Length > 0));
         }
@@ -172,7 +148,7 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
 
     private async Task<FetchedPage?> TryFetchAsync(Uri address, CancellationToken cancellationToken)
     {
-        if (PageFetcher.Problem(address) is not null)
+        if (PageFetcher.Problem(address) is not null || !await MayReadAsync(address))
         {
             return null;
         }
@@ -180,6 +156,11 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
         try
         {
             var page = await fetcher.FetchAsync(address, cancellationToken);
+            if (!await MayReadAsync(page.Address))
+            {
+                return null;
+            }
+
             await using var connection = await database.OpenConnectionAsync(cancellationToken);
             await WebLookup.RecordAsync(connection, page, cancellationToken);
             return page;
@@ -187,6 +168,17 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
         catch (FetchException)
         {
             return null;
+        }
+
+        async Task<bool> MayReadAsync(Uri page)
+        {
+            if (!CoverageDatabase.Holds(page))
+            {
+                return true;
+            }
+
+            await using var connection = await database.OpenConnectionAsync(cancellationToken);
+            return await CoverageDatabase.MayReadAsync(connection, Today);
         }
     }
 

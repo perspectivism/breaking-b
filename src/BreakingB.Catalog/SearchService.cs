@@ -370,18 +370,22 @@ public sealed partial class SearchService(NpgsqlDataSource database)
         // Parameterized throughout (SEC-03); only the table and column, from this class, are written in. One index lookup
         // per kind of match, each within the release serving the date, and only the best rows are scored
         // (docs/architecture/database.md#queries-and-indexes). A row takes its first match, in the order exact, prefix,
-        // words, similar.
+        // words, similar. Similar words are the slowest to look for, and only worth it while the others left room, as in LevelOneSql.
         var serving = $"c.{key} AS code, c.long_description, c.short_description, c.search_words FROM {table} c "
             + "WHERE c.release_id = ANY (ARRAY(SELECT id FROM release)) AND c.service_dates @> @date::date";
         return
             $"""
             WITH release AS (
               SELECT id FROM release.active_releases() WHERE dataset_id = 'hcpcs' AND serves @> @date::date),
-            candidate AS (
+            worded AS (
               SELECT 1 AS tier, {serving} AND c.{key} = upper(@q)
               UNION ALL SELECT 2, {serving} AND c.{key} LIKE upper(@prefix) || '%'
-              UNION ALL SELECT 3, {serving} AND c.search_words @@ {Asked}
-              UNION ALL SELECT 4, {serving} AND coalesce(c.long_description, c.short_description, '') %> @opening),
+              UNION ALL SELECT 3, {serving} AND c.search_words @@ {Asked}),
+            room AS (
+              SELECT count(DISTINCT code) < {Read} AND numnode({Asked}) > 0 AS roomy FROM worded),
+            candidate AS (
+              SELECT * FROM worded
+              UNION ALL SELECT 4, {serving} AND coalesce(c.long_description, c.short_description, '') %> @opening AND (SELECT roomy FROM room)),
             found AS (SELECT DISTINCT ON (code) * FROM candidate ORDER BY code, tier),
             best AS (
               SELECT code, long_description, short_description, tier,

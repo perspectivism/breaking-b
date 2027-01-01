@@ -196,21 +196,29 @@ src/
   BreakingB.Admin/         BreakingB.Identity/    BreakingB.Database/
   BreakingB.Mcp/           BreakingB.Api/         web app host, REST
   BreakingB.Worker/        worker, ingest and migrate commands
-  web/                     Angular workspace
+  web/                     Angular workspace, with its unit tests
 tests/
-  BreakingB.<Module>.Tests/       unit and integration tests per module
+  BreakingB.Accuracy.Tests/       prices against CMS's; the licensed tier too
+  BreakingB.Api.Tests/            REST, MCP, jobs and AI, with a database
   BreakingB.Architecture.Tests/   dependency rules
-  BreakingB.Accuracy.Tests/       golden masters, Level II
-  BreakingB.Licensed.Tests/       golden masters needing licensed data
-  e2e/                            Playwright and axe
+  BreakingB.Database.Tests/       migrations, query plans and roles
+  BreakingB.Engine.Tests/         pricing rules
+  BreakingB.Ingestion.Tests/      reading CMS's files
+  BreakingB.Web.Tests/            the web app in a browser: Playwright and axe
   load/                           k6
 data/
-  sources/                 source definitions and mappings (the mapping pack)
+  ai/                      general answers, publishers and what AI is told
+  documents/               CMS documents to search
   glossary/                glossary file
+  mapping-pack/            the version and contents of the mapping pack
+  rules/                   policy parameters, reason codes and rules
+  sources/                 source definitions and mappings
   licensed/                local licensed files; blocked from commits
 deploy/
-  bicep/    helm/          infrastructure
-  deploy.sh  teardown.sh   with scripts/db-connect.sh and the shared library
+  azd/  bicep/             Azure infrastructure
+  compose/                 local monitoring and database settings
+  flux/  helm/             the chart, and how Flux installs it
+  scripts/                 deploy.sh, teardown.sh, db-connect.sh
 scripts/                   development scripts, guards and ai-setup.sh
 docs/                      documentation
 compose.yaml  Dockerfile  Makefile

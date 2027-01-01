@@ -74,6 +74,45 @@ public sealed class RemittanceReaderTests
         Assert.Null(line.Allowed);
     }
 
+    // A clearinghouse puts each payment in an interchange of its own; some programs wrap a file at a fixed width.
+    [Theory]
+    [Trait("Req", "EDI-06")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Several_interchanges_and_lines_cut_at_a_fixed_width_are_read_as_one_file(bool wrapped)
+    {
+        string One(string number) => Synthetic835.File(23.52m, [.. Synthetic835.Claim(number, 45m, 23.52m, 6m), .. Synthetic835.Line(TestWorld.Drug, 45m, 23.52m, 30m, Paid)]);
+        var file = One("TESTCLAIM1") + One("TESTCLAIM2");
+        var items = await ReadAsync(wrapped ? string.Join("\r\n", file.Chunk(80).Select(c => new string(c))) : file);
+        Assert.Equal([("TESTCLAIM1", 1), ("TESTCLAIM2", 2)], items.OfType<RemittanceClaim>().Select(c => (c.ControlNumber, c.Claim)));
+        Assert.Equal([1, 2], items.OfType<RemittancePayment>().Select(p => p.Transaction));
+        Assert.All(items.OfType<RemittanceClaim>(), c => Assert.Equal(("MB", false), (c.Payer, c.AnotherPayer)));
+
+        // A segment is counted through the whole file, so a position names one place.
+        var at = items.OfType<RemittanceClaim>().Select(c => int.Parse(c.Position.Split("segment ")[1], CultureInfo.InvariantCulture)).ToList();
+        Assert.True(at[1] > at[0] + 10);
+    }
+
+    // A claim Medicare denied as a whole has no service lines: its own adjustments take the charge.
+    [Theory]
+    [Trait("Req", "RCN-02")]
+    [InlineData("CAS*CO*TEST1*45.00", true)]
+    [InlineData("CAS*CO*TEST1*40.00", false)]
+    [InlineData("CAS*OA*23*45.00", false)]
+    [InlineData("CAS*PR*1*45.00", false)]
+    public async Task A_claim_without_lines_is_read_only_when_its_adjustments_deny_it(string cas, bool read)
+    {
+        var item = Assert.Single(await ReadAsync(Synthetic835.File(0m, [.. Synthetic835.Claim("TESTCLAIM1", 45m, 0m, status: "4"), cas])), i => i is not RemittancePayment);
+        if (read)
+        {
+            Assert.True(Assert.IsType<RemittanceClaim>(item).DeniedWhole);
+            return;
+        }
+
+        var skipped = Assert.IsType<RemittanceSkipped>(item);
+        Assert.Equal(("The claim has no service lines.", "TESTCLAIM1"), (skipped.Reason, skipped.ControlNumber));
+    }
+
     [Theory]
     [Trait("Req", "EDI-07")]
     [InlineData("CLP*TESTCLAIM1*99*45.00*23.52*6.00*MB", "claim status code")]

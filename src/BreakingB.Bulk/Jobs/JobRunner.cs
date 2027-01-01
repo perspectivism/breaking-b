@@ -4,6 +4,7 @@ using BreakingB.Admin;
 using BreakingB.Bulk.Data;
 using BreakingB.Bulk.Pricing;
 using BreakingB.Bulk.Reading;
+using BreakingB.Bulk.Results;
 using BreakingB.Catalog;
 using BreakingB.Engine;
 using BreakingB.Pricing;
@@ -129,6 +130,17 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
                 BulkMetrics.Published(results.Select(r => r.Status));
                 if (last)
                 {
+                    // Counted now, so that nobody waits for it when the job is opened; if this fails, opening it counts.
+                    try
+                    {
+                        await JobStore.TallyAsync(connection, lease.Job, levelOne: false);
+                        await JobStore.TallyAsync(connection, lease.Job, levelOne: true);
+                    }
+                    catch (NpgsqlException)
+                    {
+                        return true;
+                    }
+
                     return true;
                 }
 
@@ -216,6 +228,11 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
                 Reported = reported ?? new Dictionary<string, ReportedShare>(),
                 HeldOut = [.. held.Values.Where(l => l.Fields.PaidAtCost != true).Select(l => new HeldLine(l.Line.ToString(CultureInfo.InvariantCulture), l.Fields.Code, l.Fields.Modifiers, l.Fields.DateOfService))],
             };
+        }
+
+        if (lines.Any(l => l.Fields.MedicareSecondary == true))
+        {
+            links = (links ?? new ClaimLinks([], false)) with { MedicareSecondary = true };
         }
 
         var requested = new Dictionary<string, LineBodyResult>(StringComparer.Ordinal);
@@ -328,10 +345,11 @@ public sealed class JobRunner(NpgsqlDataSource database, PricingService pricing,
             (stored.Status == "provisional" ? stored.Provisional : stored.Requested)?.DateBasis.Kind ?? "requestedDate",
             stored.Status == "provisional" ? stored.Provisional?.DateBasis.Date : null,
             estimate?.Amounts.TryGetValue("allowed", out var allowed) == true && decimal.TryParse(allowed.Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ? amount : null,
-            JsonSerializer.Serialize(stored, JobStore.Json),
+            JsonSerializer.Serialize(ResultFiles.WithoutTraces(stored), JobStore.Json),
             estimate?.Facts.GeographicBasis,
             // Only an estimate that the status changes says which one it is for, and one denied is $0.00 either way.
-            new[] { stored.Requested, stored.Provisional }.Any(r => r?.Estimates.Any(e => e.QpStatus is not null && e.Amounts.GetValueOrDefault("allowed")?.Value != "0.00") == true));
+            new[] { stored.Requested, stored.Provisional }.Any(r => r?.Estimates.Any(e => e.QpStatus is not null && e.Amounts.GetValueOrDefault("allowed")?.Value != "0.00") == true),
+            ResultFiles.Traces(stored));
     }
 
     private static void Collect(PricingOutcome outcome, Dictionary<string, LineBodyResult>? requested, Dictionary<string, LineBodyResult>? provisional, Dictionary<string, ReasonBody>? unpriced)

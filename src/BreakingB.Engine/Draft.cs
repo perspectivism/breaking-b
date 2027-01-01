@@ -76,6 +76,9 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
 
     internal Amount? Patient { get; set; }
 
+    /// <summary>The coinsurance in each deductible case, where a day's blood may add to it only up to a limit.</summary>
+    internal Dictionary<DeductibleCase, TraceValue> Coinsured { get; } = [];
+
     /// <summary>The shares by the answer that decides them, where one still open does; empty otherwise.</summary>
     internal IReadOnlyList<AnsweredShare> Answers { get; set; } = [];
 

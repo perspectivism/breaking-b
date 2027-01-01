@@ -814,6 +814,12 @@ public sealed class PhysicianSystem : PaymentSystem
                 });
             }
 
+            if (line.Line.Code is "G0108" or "G0109")
+            {
+                // Chapter 18, 120.1: 101 percent of reasonable cost under either method.
+                return CriticalAccess.AtCost("diabetes self-management training");
+            }
+
             if (row?.Pctc == "4")
             {
                 return CriticalAccess.AtCost("part of this code, which has one code for the clinician's part and one for the hospital's");

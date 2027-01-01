@@ -85,9 +85,10 @@ file; flags win, then the environment, then the file, then a prompt):
                              1,500 searches a batch, 1 to 300,000 a day; a
                              batch no more than a day. Never asked.
   --budget N                 BUDGET: monthly budget alert in US dollars
-                             (default the size's estimate, rounded up). It
-                             covers the cluster's nodes only when you may
-                             create budgets on the subscription
+                             (default the estimate of what it counts,
+                             rounded up). It counts the cluster's nodes
+                             only when you may create budgets on the
+                             subscription
   --budget-email LIST        BUDGET_EMAIL: comma-separated addresses for
                              the alert (default your sign-in name)
   --api-server-cidrs LIST    API_SERVER_CIDRS: addresses allowed to the

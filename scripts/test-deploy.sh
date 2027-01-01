@@ -692,7 +692,8 @@ check "the summary says when the No Admin alert cannot work for lack of its Micr
 
 world
 t13d() {
-  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true && $(param budgetStartDate) == null ]] && grep -q "a month, nodes included" "$FAKE/out" || return 1
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true && $(param budgetStartDate) == null ]] && grep -q 'budget alert at .500 a month, nodes included, by email to jane@example.com' "$FAKE/out" &&
+    grep -q '^   Budget alert: .500 a month, by email to jane@example.com' "$FAKE/out" || return 1
   subscription_budget actual80_breakingbsyn RG-synthetic
   deploy --yes --name breakingbsyn && [[ $(param budgetStartDate) == '"2026-03-01"' ]] || return 1
   # The same deployment ID in another resource group of the subscription.
@@ -705,8 +706,8 @@ check "the budget alert counts the cluster's nodes, keeps its start date on an u
 world
 no_subscription_rights
 t13e() {
-  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == false ]] && grep -q "a month, without the nodes" "$FAKE/out" &&
-    grep -q "^   - The budget alert counts only what is in rg-synthetic, not the cluster's nodes" "$FAKE/out"
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == false && $(param budgetAmount) == 100 ]] && grep -q "a month, without the nodes" "$FAKE/out" &&
+    grep -q "^   - The budget alert counts only what is in rg-synthetic, not the cluster's nodes.*It is set at .100 a month for what it counts" "$FAKE/out"
 }
 check "someone who may not create budgets on the subscription still deploys, and is told that the alert misses the nodes (INF-01, DEP-04)" t13e
 
@@ -1276,7 +1277,7 @@ check "--help prints the usage the flags reference is generated from (DEP-08)" t
 
 t19() {
   for size in small standard large; do
-    want=$(grep -Eo "$size\) echo [0-9]+" "$DEPLOY" | grep -Eo '[0-9]+$')
+    want=$(grep "^cost()" "$DEPLOY" | grep -Eo "$size\) echo [0-9]+" | grep -Eo '[0-9]+$')
     column=$(($(printf 'small\nstandard\nlarge\n' | grep -n "^$size$" | cut -d: -f1) + 2))
     total=$(grep -E '^\| \*\*Total\*\*' "$ROOT/docs/specification/costs.md" | tr -d ',*' | awk -F'|' -v col="$column" '{print $col}' | grep -Eo '[0-9]+')
     [[ -n $want && $want == "$total" ]] || return 1

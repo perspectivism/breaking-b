@@ -17,6 +17,8 @@
 
 **Breaking B breaks down what Medicare Part B pays, step by step: an estimate for one service or a whole claim, what the patient owes, and the math and official source behind every number.** Type a code or a description, a date of service and a ZIP code. It finds every Medicare price list that applies, applies Medicare's payment rules, and gives each number with the file and row it came from at the Centers for Medicare & Medicaid Services (CMS). It is free and open source, and runs on your own computer or in your own Azure subscription.
 
+It covers Original Medicare (fee-for-service) Part B: not Medicare Advantage plans, Medicaid or commercial payers, whose rates and rules differ, nor what Medicare owes when it pays second.
+
 Price one service, a visit or a whole claim file. See which lines Medicare's coding edits would deny before you bill. When Medicare's payment arrives, compare it with the estimates to list the lines paid less or more than estimated, or denied. Programs and artificial intelligence (AI) assistants get the same estimates. Optional AI answers questions about an estimate and cites the calculation and CMS documents; it never calculates a price.
 
 **Try it:** [run it on your computer](#run-locally) with two commands, or [deploy it for your organization](#deploy-to-azure). There is no hosted version: you, or someone in your organization, runs it.
@@ -60,13 +62,13 @@ Breaking B is an independent open-source project. It is not affiliated with, end
 **Who it is for.**
 
 - **Billers and coders.** Price a claim before it goes out: what Medicare allows for each line, what Medicare and the patient each pay, which lines Medicare's coding edits would deny, and what could not be checked.
-- **Practice and billing managers.** Upload a claim file and get every claim priced. When Medicare pays, add its remittance file and get the lines paid less or more than estimated, or denied, for a person to check, the most money first. An uploaded file is never stored: only the fields pricing needs are kept, for 24 hours by default, and nothing from it goes to AI.
+- **Practice and billing managers.** Upload a claim file and get every claim priced. When Medicare pays, add its remittance file and get the lines paid less or more than estimated, or denied, for a person to check, the most money first. An uploaded file is never stored: only the fields pricing needs are kept, for 24 hours by default, and nothing from it goes to AI. Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act (HIPAA): your organization decides where it may run ([privacy](docs/bulk-and-edi.md#privacy)).
 - **Developers and AI agents.** The same estimates over a Representational State Transfer (REST) application programming interface (API) and a Model Context Protocol (MCP) server, each number with its source, and the same result every time for the same inputs and data.
 
 **What makes it different.**
 
 - **One place for Part B pricing.** Physician fee schedule, hospital outpatient (Outpatient Prospective Payment System, OPPS), ambulatory surgical center (ASC), anesthesia, ambulance, durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), clinical lab, Part B drugs, vaccine administration and the clinicians a critical access hospital bills for, priced side by side. Results are Original Medicare Part B estimates, not adjudicated payments: Breaking B prices contractor-priced services from Medicare contractor fee schedules where it has them, flags the rest, and says which checks it could not complete.
-- **Office visits and surgeries too.** Services billed with Current Procedural Terminology (CPT) codes are priced once an Admin accepts, during setup, the license CMS shows for its files. Your organization needs the right to use CPT: [Code set licensing](#code-set-licensing).
+- **Office visits and surgeries too.** Services billed with Current Procedural Terminology (CPT) codes are priced once an Admin accepts, during setup, the license CMS shows for its files. Medicare's coding edit tables need the same acceptance, also to check other codes; without it each line says that the edits were not checked. Your organization needs the right to use CPT: [Code set licensing](#code-set-licensing).
 - **Every number explained.** Each result shows the formula with the real values substituted, every adjustment in the order CMS applies it, the dataset version, the source file and row each value came from, and a link to the CMS source.
 - **Checked against CMS.** The [accuracy report](docs/accuracy.md) compares prices with amounts CMS publishes, to the cent, on every change, and says what each comparison can and cannot prove.
 - **Past and upcoming dates.** Prices are calculated against the data and rules in effect on the date of service, so past claims price correctly after CMS publishes new rates. The 2027 physician, hospital outpatient and surgical center payment rules are built in; hospital outpatient and surgical center estimates use CMS's final-rule rates, labeled, until it posts the January 2027 files.
@@ -105,7 +107,7 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 
 | Feature | Status | Details |
 | --- | --- | --- |
-| Pricing across all applicable payment systems, side by side | Available | [docs/payment-systems/](docs/payment-systems/README.md) |
+| Pricing across nine Medicare Part B payment systems, side by side | Available | [docs/payment-systems/](docs/payment-systems/README.md) |
 | Payment rules, such as National Correct Coding Initiative (NCCI) edits and multiple procedure, bilateral and assistant at surgery reductions | Available | [docs/reference/rule-coverage.md](docs/reference/rule-coverage.md) |
 | Step-by-step math with CMS sources | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
 | Medicare payment and patient responsibility breakdown | Available | [docs/pricing-explanations.md](docs/pricing-explanations.md) |
@@ -128,7 +130,7 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 | Claim questions answered without AI: what is wrong with this claim, what the patient owes for each line, which modifiers each line needs | Available | [docs/ai-features.md](docs/ai-features.md#ask-about-this-price) |
 | _Ask about this price_, grounded in the calculation | Available | [docs/ai-features.md](docs/ai-features.md#ask-about-this-price) |
 | Web lookup for missing codes, descriptions and rates, with sources | Available | [docs/ai-features.md](docs/ai-features.md) |
-| Glossary popovers for every acronym | Available | [docs/glossary.md](docs/glossary.md) |
+| Glossary popovers for billing terms | Available | [docs/glossary.md](docs/glossary.md) |
 | Entra ID sign-in with Admin and User roles | Available | [docs/security/access-control.md](docs/security/access-control.md) |
 | Administration: guided setup, release approval and rollback, webhook notifications, audit log | Available | [docs/deployment/first-run.md](docs/deployment/first-run.md) · [docs/security/access-control.md](docs/security/access-control.md) |
 | Monitoring: metrics, dashboards and alerts, with runbooks | Available | [docs/specification/operations.md](docs/specification/operations.md) · [docs/runbooks/](docs/runbooks/README.md) |
@@ -252,7 +254,7 @@ The script lists everything it will delete and asks for confirmation. Details: [
 
 Current Procedural Terminology (CPT) codes are Level I of the Healthcare Common Procedure Coding System (HCPCS).
 
-**CPT® licensing.** Breaking B's source and release images ship without CPT content. CPT is copyrighted by the American Medical Association. The application can download CMS files containing CPT codes and descriptions, which are subject to AMA license terms. Users are responsible for ensuring they hold the appropriate licenses for their use of CPT content, including with AI features.
+**CPT® licensing.** Breaking B's source and release images ship without CPT content. CPT is copyrighted by the American Medical Association. The application can download CMS files containing CPT codes and descriptions, which are subject to AMA license terms. Whether your organization may use CPT in this software, and with its AI features, is between it and the AMA: ask whoever holds its CPT license, often compliance or the owner of the billing system's contract, before an Admin accepts the license during setup. Without it, Breaking B still prices Level II services: drugs, supplies, equipment, ambulance, and the G and Q codes.
 
 Details on CMS public data and CPT handling: [docs/data-licensing.md](docs/data-licensing.md)
 

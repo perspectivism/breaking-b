@@ -67,7 +67,18 @@ export const RULES = [
   [
     "Microsoft.ContainerService/managedClusters",
     "properties.autoUpgradeProfile.upgradeChannel",
-    "patch",
+    "stable",
+  ],
+  // Long enough for a worker to finish its job after the stop: the chart's worker.stopGraceSeconds and a minute.
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.autoScalerProfile.max-graceful-termination-sec",
+    "3060",
+  ],
+  [
+    "Microsoft.ContainerService/managedClusters",
+    "properties.agentPoolProfiles.1.upgradeSettings.drainTimeoutInMinutes",
+    60,
   ],
   [
     "Microsoft.ContainerService/managedClusters",

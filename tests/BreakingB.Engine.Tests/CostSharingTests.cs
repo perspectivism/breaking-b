@@ -74,6 +74,24 @@ public sealed class CostSharingTests
         Assert.Equal(["200.00", "200.00", ReasonCodes.ReportedShareExceedsAllowed, "210.00"], Price(over, Data(), SyntheticSystem.Of(200)).Requested.Estimate().Show());
     }
 
+    // The remittance allowed less than the estimate: its coinsurance, a fifth of that, is a fifth of the estimate too, so the
+    // difference is Medicare's alone. 200 - 30 = 170, of which 34 is the patient's: (170 - 34) x 0.98 = 133.28.
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    [Trait("Rule", "common.coinsurance")]
+    public void A_reported_coinsurance_is_the_same_share_of_an_estimate_that_allows_another_amount()
+    {
+        LineEstimate Reported(decimal deductible, decimal coinsurance, decimal allowed) =>
+            Price(Request(Line("1")) with { Reported = new Dictionary<string, ReportedShare> { ["1"] = new(deductible, coinsurance, allowed) } }, Data(), SyntheticSystem.Of(200)).Requested.Estimate();
+
+        Assert.Equal(["200.00", "200.00", "133.28", "64.00"], Reported(30m, 24m, 150m).Show());
+        Assert.Contains(Reported(30m, 24m, 150m).Trace.SelectMany(s => s.Inputs), i => i.Source is EntrySource { Input: "reportedAllowed" } && i.Value == 150m);
+        Assert.Equal(["200.00", "200.00", "133.28", "64.00"], Reported(30m, 34m, 200m).Show());
+
+        // The deductible took all Medicare allowed: what more it would have taken is not known.
+        Assert.Equal(["200.00", "200.00", ReasonCodes.ReportedDeductibleTookAll, ReasonCodes.ReportedDeductibleTookAll], Reported(150m, 0m, 150m).Show());
+    }
+
     // A draws 60 of 100, B the other 40: 80 - 40 = 40, of which the patient owes 8.
     [Fact]
     [Trait("Req", "ADJ-07")]

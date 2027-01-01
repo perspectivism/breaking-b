@@ -50,7 +50,7 @@ import { PriceSteps } from './price-steps';
             @if (worksheet()) {
               <tr>
                 <th scope="row"><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd></th>
-                <td>Price or Reprice</td>
+                <td>Price claim or Reprice claim</td>
               </tr>
               <tr>
                 <th scope="row"><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Z</kbd></th>

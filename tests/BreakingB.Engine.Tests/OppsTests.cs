@@ -792,6 +792,57 @@ public sealed class OppsTests
         Assert.Equal(["7500.00", "6336.00", "1164.00"], shown[^3..]);
     }
 
+    // Chapter 4, 50.2: the deductible goes first to the line with the largest coinsurance as a percent of its payment,
+    // whatever its date or place on the claim. The 30 percent service draws the $100: 100 + 200 x 0.3 = 160, and the 20
+    // percent one owes 40. Equal shares keep the order of the lines.
+    [Fact]
+    [Trait("Req", "ADJ-07")]
+    [Trait("Rule", "opps.cost-sharing")]
+    public void The_hospitals_deductible_goes_to_the_largest_coinsurance_share_first()
+    {
+        LineRequest[] lines = [Done(Service, ccn: Plain), Done(Copay300, "2", Plain) with { DateOfService = Day.AddDays(1) }, Done(Ancillary, "3", Plain)];
+        var claim = Price(Request(lines).With(DeductibleStatus.NotMet), Manual, new OppsSystem()).Requested;
+        Assert.Equal(["40.00", "160.00", "40.00"], lines.Select(l => claim.Estimate(l.Id).Show()[3]));
+        Assert.Contains(ReasonCodes.HospitalDeductibleOrder, claim.Estimate("1").Facts.Labels.Codes());
+        Assert.DoesNotContain(ReasonCodes.DefaultDeductibleOrder, claim.Estimate("1").Facts.Labels.Codes());
+
+        claim = Price(Request(lines[0], lines[2]).With(DeductibleStatus.NotMet), Manual, new OppsSystem()).Requested;
+        Assert.Equal(["120.00", "40.00"], lines.Where(l => l.Id != "2").Select(l => claim.Estimate(l.Id).Show()[3]));
+    }
+
+    // CMS's OPPS Pricer 2026.2 (CalculateBloodCoinsuranceToBePaid, AdjustBloodCoinsuranceForInpatientLimit): a day's most
+    // costly procedure or visit and its blood together have at most the inpatient deductible as coinsurance, $776 in the
+    // manual's example, and Medicare pays the cut. Synthetic rates: four units of blood at $200 have $160 of coinsurance.
+    // Beside a $1,400 procedure at 50 percent, $76 is left for them; beside a capped one, nothing; on another day, all.
+    [Fact]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "opps.cost-sharing")]
+    public void A_days_blood_adds_to_the_coinsurance_only_up_to_the_inpatient_deductible()
+    {
+        const string blood = "P9016";
+        var data = Manual with
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet([.. Rows.Keys.Append(blood).Select(c => Code(c))], []))),
+            Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate>(Rows) { [blood] = Rate("R", "9512", 200), [Smaller] = Rate("T", "5111", 1400) with { Copayment = 700 } }.ToFrozenDictionary()))),
+        };
+        var given = Done(blood, ccn: Plain) with { Units = 4 };
+
+        Assert.Equal(["800.00", "800.00", "724.00", "76.00"], Claim(DeductibleStatus.Met, given, Done(Smaller, "2", Plain)).Estimate("1").Show());
+        Assert.Equal(["800.00", "800.00", "800.00", "0.00"], Claim(DeductibleStatus.Met, given, Done(Copay2000, "2", Plain)).Estimate("1").Show());
+        Assert.Equal(["800.00", "800.00", "640.00", "160.00"], Claim(DeductibleStatus.Met, given, Done(Copay2000, "2", Plain) with { DateOfService = Day.AddDays(1) }).Estimate("1").Show());
+
+        // Two lines of two units: the first takes the $76 of its $80, and the second nothing.
+        var two = Claim(DeductibleStatus.Met, given with { Units = 2 }, given with { Id = "3", Units = 2 }, Done(Smaller, "2", Plain));
+        Assert.Equal(("76.00", "0.00", "700.00"), (two.Estimate("1").Show()[3], two.Estimate("3").Show()[3], two.Estimate("2").Show()[3]));
+
+        // The procedure draws the $100 deductible and then owes 50 percent of $1,300: $650, which leaves the blood $126.
+        Assert.Equal(["800.00", "800.00", "674.00", "126.00"], Claim(DeductibleStatus.NotMet, given, Done(Smaller, "2", Plain)).Estimate("1").Show());
+        var open = Claim(DeductibleStatus.Unknown, given, Done(Smaller, "2", Plain)).Estimate("1").Amounts[AmountKind.PatientResponsibility];
+        Assert.Equal((76m, 126m), (open.IfMet, open.IfNotMet));
+
+        Encounter Claim(DeductibleStatus deductible, params LineRequest[] lines) => Price(Request(lines).With(deductible), data, new OppsSystem()).Requested!;
+    }
+
     // Where addendum B lists only a minimum, the copayment is 20 percent (90 FR 53448, section II.I.3); an adjusted
     // copayment below it is the Inflation Reduction Act's, 10 of 100. Without a copayment, a service CMS lists as preventive
     // has no deductible either, and for any other the deductible is unknown.

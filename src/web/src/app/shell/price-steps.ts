@@ -24,7 +24,9 @@ import { Component } from '@angular/core';
         Give each line its date of service, and any modifiers and units. A line asks for anything
         else its code needs.
       </li>
-      <li>Choose Price. The estimate shows below the lines, with every step of the calculation.</li>
+      <li>
+        Choose Price claim. The estimate shows below the lines, with every step of the calculation.
+      </li>
     </ol>
   `,
 })

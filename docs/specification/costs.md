@@ -26,6 +26,8 @@ In US dollars, East US 2, pay as you go, 730 hours, with nodes at their starting
 | Load balancer and two addresses | 26 | 26 | 26 |
 | **Total** | **about 450** | **about 810** | **about 1,230** |
 
+Of the total, the deployment's own resource group holds only the database server and its storage: about $54, $137 and $275. A budget on that group counts no more than that ([budget alerts](../runbooks/budget.md)).
+
 Nodes are the two D4as v5 nodes of the system pool, which AKS requires in every size, and the app's starting nodes: one D2as v5 for Small, two and four D4as v5 for Standard and Large. Each has the disk AKS gives a node of its size by default, a [128 GiB Premium SSD](https://learn.microsoft.com/azure/aks/concepts-storage#default-os-disk-sizing-in-aks). The two addresses are the web app's and the one the cluster calls out from. The database's disk grows when it fills, and its cost with it. Autoscaling adds nodes under load, so a busy month costs more. The [budget alert](../runbooks/budget.md) counts nodes only when the person deploying may create budgets on the subscription.
 
 **Uncertain:** Microsoft's documentation says the [Free tier has no cluster management charge](https://learn.microsoft.com/azure/aks/free-standard-pricing-tiers), but its price list has, since October 2026, a meter named `FreeTierInfrastructureCost` at $0.05 an hour. If it applies, Small costs about $37 more. To be checked on a real bill in P5.

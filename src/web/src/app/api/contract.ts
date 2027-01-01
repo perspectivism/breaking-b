@@ -8240,9 +8240,9 @@ export interface components {
       reason?: null | components['schemas']['ReasonBody'];
       /** @description One amount if the deductible is met, another if not. */
       scenarios?: null | components['schemas']['ScenarioBody'][];
-      /** @description available, scenarios or unavailable. */
+      /** @description available, with value; scenarios, with the two deductible cases and no value; or unavailable, with reason. */
       status: string;
-      /** @description A decimal string; null when unavailable, never 0 for unknown. */
+      /** @description A decimal string; null when status is scenarios or unavailable, never 0 for unknown. */
       value?: null | string;
     };
     AmountChangeBody: {
@@ -9265,7 +9265,7 @@ export interface components {
       coverage?: null | components['schemas']['CoverageBody'];
       data?: null | components['schemas']['CatalogStateBody'];
       dateBasis: components['schemas']['DateBasisBody'];
-      /** @description One per payment system that applies, side by side (RES-01). */
+      /** @description One for each payment system that applies (RES-01). Estimates that differ in setting or qpStatus are alternatives: one of them is true, so never add them. Those that differ in payee are separate claims, and Medicare pays both. */
       estimates: components['schemas']['EstimateBody'][];
       id: string;
       /** @description The line as entered. */
@@ -9286,12 +9286,14 @@ export interface components {
       dateOfService?: null | string;
       /** Format: int32 */
       days?: null | number | string;
+      medicareSecondary?: null | boolean;
       modifiers?: string[];
       paidAtCost?: null | boolean;
       /** Format: int32 */
       patients?: null | number | string;
       placeOfService?: null | string;
       providerType?: null | string;
+      providerTypeUnread?: null | boolean;
       /** Format: int32 */
       rentalMonth?: null | number | string;
       /** @description The rule that says how many months of rent Medicare pays for the line's code; null when it is not rented by the month. Set by Breaking B and ignored when sent. */
@@ -9821,6 +9823,7 @@ export interface components {
       /** @description Why a line's supplied rate was not used. */
       refusedRates: components['schemas']['LineReason'][];
       supplied?: null | components['schemas']['EncounterBody'];
+      /** @description One for each payment system, payee, setting and qpStatus, and each amount; none covers several payment systems. To add a claim up, take one setting and one qpStatus, and the same payee. */
       totals: components['schemas']['TotalBody'][];
     };
     ProblemDetails: {
@@ -10115,6 +10118,11 @@ export interface components {
       originalCode?: null | string;
       originalModifiers?: null | string[];
       originalUnits?: null | string;
+      /**
+       * Format: date
+       * @description The day of the check or transfer the claim is in; null when the file gives none.
+       */
+      paid?: null | string;
       payment?: null | string;
       qualifier?: null | string;
       remarks?: string[];

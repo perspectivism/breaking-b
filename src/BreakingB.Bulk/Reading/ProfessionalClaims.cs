@@ -26,6 +26,9 @@ public static partial class ProfessionalClaims
     /// </summary>
     public const string OutpatientHospital = "13";
 
+    /// <summary>The claim filing indicators of Original Medicare: Part A, whose contractors also take hospital outpatient claims, and Part B.</summary>
+    internal static readonly IReadOnlySet<string> OriginalMedicare = new HashSet<string>(StringComparer.Ordinal) { "MA", "MB" };
+
     /// <summary>A special facility (8), critical access hospital (5) (S8 chapter 4, section 250.2; S14 form locator 4).</summary>
     public const string CriticalAccessHospital = "85";
 
@@ -83,6 +86,10 @@ public static partial class ProfessionalClaims
         string? birthDate = null;
         string? provider = null;
 
+        // Who pays the claims that follow, and in which turn, as the subscriber's level says (S1 Table 14).
+        string? payer = null;
+        string? turn = null;
+
         while (await x12.NextAsync(cancellationToken) is { } segment)
         {
             envelope.Count(segment);
@@ -117,7 +124,7 @@ public static partial class ProfessionalClaims
                         // counted from 1 again.
                         envelope = Envelope();
                         (file, before) = x12.File == file ? (file, before) : (x12.File, claim);
-                        (residenceState, patientZip, billingZip, entity, patient, birthDate, provider) = (null, null, null, null, null, null, null);
+                        (residenceState, patientZip, billingZip, entity, patient, birthDate, provider, payer, turn) = (null, null, null, null, null, null, null, null, null);
                     }
 
                     break;
@@ -136,6 +143,12 @@ public static partial class ProfessionalClaims
                     patient = null;
                     birthDate = null;
                     entity = null;
+                    payer = null;
+                    turn = null;
+                    break;
+                case "SBR" when draft is null:
+                    // The subscriber's own: one inside a claim is another insurer's (2320).
+                    (turn, payer) = (segment[1], segment[9]);
                     break;
                 case "NM1":
                     entity = segment[1];
@@ -184,7 +197,7 @@ public static partial class ProfessionalClaims
                         throw new UploadRejectedException(file > 1 ? $"The files together have more than {limits.MostClaims} claims." : $"The file has more than {limits.MostClaims} claims.") { Together = file > 1 };
                     }
 
-                    draft = new ClaimDraft(claim, file > 1 ? $"file {file}, claim {claim - before}" : $"claim {claim}", segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional, file);
+                    draft = new ClaimDraft(claim, file > 1 ? $"file {file}, claim {claim - before}" : $"claim {claim}", segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional, file, payer, turn);
                     entity = null;
                     break;
                 case "LX":
@@ -233,16 +246,27 @@ public static partial class ProfessionalClaims
         private readonly ClaimParties parties;
         private readonly bool institutional;
         private readonly int file;
+        private readonly bool secondary;
         private string? _skip;
         private bool _serviceGiven;
         private string? _serviceZip;
         private string? _pickupZip;
         private string? _taxonomy;
 
-        public ClaimDraft(int number, string place, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional, int file)
+        public ClaimDraft(int number, string place, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional, int file, string? payer, string? turn)
         {
             (this.number, this.place, this.clm, this.residenceState, this.patientZip, this.billingZip, this.parties, this.institutional, this.file) =
                 (number, place, clm, residenceState, patientZip, billingZip, parties, institutional, file);
+
+            // A practice's export and a clearinghouse's file hold every insurer's claims. The claim filing indicator of
+            // Medicare Part B is MB and of Part A MA; only Original Medicare's prices are known here (S1 Table 14; S19,
+            // CLP06). A claim that gives none is read as Medicare's.
+            if (!string.IsNullOrEmpty(payer) && !OriginalMedicare.Contains(payer))
+            {
+                Skip("The claim is for another insurer, not Original Medicare (claim filing indicator, SBR09), so Breaking B has no prices for it. A Medicare Advantage plan pays by its own contract.");
+            }
+
+            secondary = turn is "S" or "T";
 
             // The type of bill is CLM05-1, its facility type and bill classification, with the frequency in CLM05-3 (S15;
             // S16; S14 form locator 4). Only a hospital outpatient bill, 13x, and a critical access hospital's, 85x, are
@@ -625,7 +649,7 @@ public static partial class ProfessionalClaims
                 !_serviceGiven,
                 _pickupZip);
             // An uncoded line is left out; the others keep their place in the file as their number.
-            return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => (Line: l, Number: i + 1)).Where(l => !l.Line.Uncoded).Select(l => l.Line.Read(l.Number, _taxonomy))], places, parties)
+            return new ReadClaim(number, Position, controlNumber, [.. _lines.Select((l, i) => (Line: l, Number: i + 1)).Where(l => !l.Line.Uncoded).Select(l => l.Line.Read(l.Number, _taxonomy)).Select(l => secondary ? l with { Fields = l.Fields with { MedicareSecondary = true } } : l)], places, parties)
             {
                 Institutional = institutional,
                 File = file,

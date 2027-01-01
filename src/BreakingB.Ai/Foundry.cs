@@ -170,10 +170,13 @@ public sealed class Foundry
     }
 
     public ResponsesClient Responses() =>
-        new(Policy(), new ResponsesClientOptions { Endpoint = Api(), Transport = _transport, RetryPolicy = NoRetries });
+        new(Policy(), new ResponsesClientOptions { Endpoint = Api(), Transport = _transport, RetryPolicy = NoRetries, NetworkTimeout = Longest });
 
     public EmbeddingClient Embeddings(string deployment) =>
-        new(deployment, Policy(), new OpenAIClientOptions { Endpoint = Api(), Transport = _transport, RetryPolicy = NoRetries });
+        new(deployment, Policy(), new OpenAIClientOptions { Endpoint = Api(), Transport = _transport, RetryPolicy = NoRetries, NetworkTimeout = Longest });
+
+    /// <summary>The longest a request waits for Foundry's reply, which comes whole: one of the most tokens allowed can take over a minute.</summary>
+    private static readonly TimeSpan Longest = TimeSpan.FromMinutes(2);
 
     // Retries are the gate's, after a throttled reply only: each attempt takes its own place in the ledger (AI-08).
     private static readonly ClientRetryPolicy NoRetries = new(maxRetries: 0);

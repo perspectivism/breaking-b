@@ -138,6 +138,7 @@ public sealed class Tools(
     [McpServerTool(Name = "price", Title = "Price", ReadOnly = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
     [Description(
         "Estimate Medicare Part B amounts for up to 50 lines of one patient, from CMS data. Every amount comes with its source. "
+        + "A line's estimates that differ in setting or qpStatus are alternatives, never added; send setting and qpStatus to get one. "
         + "When nothing can be priced, the result says why and lists next steps, such as a reference date to send back in referenceDates. "
         + "More than 50 lines go in several calls, or in a batch job over the REST API (POST /api/v1/jobs).")]
     public async Task<McpPriceResult> PriceAsync(

@@ -72,7 +72,14 @@ This asks a local instance. On a deployment, use its own address and add `-H "Au
 
 ## Results
 
-Each line has one estimate per payment system, each with the same six groups: `amounts`, `facts`, `checks`, `attention`, `references` and `trace`. What they mean and how they are worked out: [Pricing explanations](pricing-explanations.md). Every amount names its source: the CMS file and row, the policy parameter or the rule. `GET /api/v1/sources/{sourceId}` describes a cited file: its publisher, link, checksum, retrieval date, where each loaded field sits in it (`fields`: the published name, and the spreadsheet column or the fixed-width position), and `archivedCopy`, whether `GET /api/v1/sources/{sourceId}/file` serves this instance's archived copy and, if not, why. The copy streams through the application behind sign-in, and only where the publisher's recorded terms permit; the check runs on every download. `facts.dateBasis` says whether an estimate is for the requested date or a reference date.
+Each line has one estimate for each payment system that applies, and more where an answer is open:
+
+- Estimates that differ in `setting` or `qpStatus` are alternatives. One of them is true, so never add them; send the `setting` of the line and `qpStatus` in `settings` to get one.
+- Estimates that differ in `payee` are separate claims, the facility's and the clinician's, and Medicare pays both.
+- `totals` has one entry for each payment system, payee, setting and status. To add a claim up across payment systems, take one setting, one status and one payee.
+- An amount whose `status` is `scenarios` has no `value`: `scenarios` has one for a deductible that is met and one for a deductible that is not.
+
+Each estimate has the same six groups: `amounts`, `facts`, `checks`, `attention`, `references` and `trace`, which is null unless the request has `include: ["trace"]`. What they mean and how they are worked out: [Pricing explanations](pricing-explanations.md). Every amount names its source: the CMS file and row, the policy parameter or the rule. `GET /api/v1/sources/{sourceId}` describes a cited file: its publisher, link, checksum, retrieval date, where each loaded field sits in it (`fields`: the published name, and the spreadsheet column or the fixed-width position), and `archivedCopy`, whether `GET /api/v1/sources/{sourceId}/file` serves this instance's archived copy and, if not, why. The copy streams through the application behind sign-in, and only where the publisher's recorded terms permit; the check runs on every download. `facts.dateBasis` says whether an estimate is for the requested date or a reference date.
 
 Responses carry `Cache-Control: no-store`.
 
@@ -82,6 +89,7 @@ A single-line request with no amount at all gets `422` problem details with the 
 
 | `action` | What to do |
 | --- | --- |
+| `enterInput` | Correct or add the input its `parameter` names, such as `code` or `modifiers`, as `detail` says, then price again |
 | `load` | Send its `request` to `POST /api/v1/catalog/loads`, follow the load, then price again |
 | `referenceDate` | Price again with `referenceDates: [{ "lines": ["1"], "date": "<value>" }]` for a separately labeled estimate as of that date |
 | `otherDate` | Price a date in `availablePricingDates` |

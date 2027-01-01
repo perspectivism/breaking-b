@@ -337,10 +337,10 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         // it on the line's date (EDI-01). The taxonomy itself is not kept.
         ReadClaim Practitioners(ReadClaim claim) => claim with
         {
-            Lines = [.. claim.Lines.Select(l => l.Taxonomy is { } taxonomy && l.Fields.DateOfService is { } day && snapshots.Current is { } data
-                && TaxonomyService.TypeOf(data, taxonomy, day) is { } type
+            Lines = [.. claim.Lines.Select(l => l.Taxonomy is not { } taxonomy ? l
+                : l.Fields.DateOfService is { } day && snapshots.Current is { } data && TaxonomyService.TypeOf(data, taxonomy, day) is { } type
                     ? l with { Fields = l.Fields with { ProviderType = PhysicianSystem.ProviderName(type) } }
-                    : l)],
+                    : l with { Fields = l.Fields with { ProviderTypeUnread = true } })],
         };
 
         // A file of 837I claims is an 837I job, even when every claim in it is skipped, such as an inpatient one (EDI-02).

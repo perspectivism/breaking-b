@@ -37,7 +37,8 @@ public sealed class Segment(string[] parts, long number, char component)
 /// <item>Every header element has a fixed size, so every position is filled (S3, ISA01 to ISA16; S4); ISA11 is the
 /// repetition separator (S1 Table 3).</item>
 /// </list>
-/// Line breaks after a segment terminator are tolerated unless a line break is itself a delimiter.
+/// Line breaks are no part of the data unless one is itself a delimiter: after a segment's terminator, and anywhere in a file
+/// that a program wrapped at a fixed width.
 /// </summary>
 public sealed class X12Segments
 {
@@ -54,7 +55,9 @@ public sealed class X12Segments
     private int _bufferLength;
     private int _bufferAt;
 
-    private X12Segments(TextReader reader, UploadLimits limits) => (_reader, _limits) = (reader, limits);
+    private readonly bool _oneFile;
+
+    private X12Segments(TextReader reader, UploadLimits limits, bool oneFile) => (_reader, _limits, _oneFile) = (reader, limits, oneFile);
 
     /// <summary>The delimiters of the interchange being read.</summary>
     public Delimiters Delimiters { get; private set; } = null!;
@@ -64,7 +67,8 @@ public sealed class X12Segments
 
     /// <summary>
     /// Which file the interchange being read starts in, from 1. One file can hold several interchanges, which only the
-    /// files' sizes tell (<see cref="FilesReader"/>); without them each interchange counts as a file.
+    /// files' sizes tell (<see cref="FilesReader"/>); without them each interchange counts as a file, unless the reader was
+    /// opened on one file.
     /// </summary>
     public int File { get; private set; }
 
@@ -75,9 +79,10 @@ public sealed class X12Segments
     private long _start;
 
     /// <summary>Reads and checks the interchange header, which sets the delimiters for the rest.</summary>
-    public static async Task<X12Segments> OpenAsync(TextReader reader, UploadLimits limits, CancellationToken cancellationToken)
+    /// <param name="oneFile">Whether what is read is one file, whose segments are counted through all its interchanges.</param>
+    public static async Task<X12Segments> OpenAsync(TextReader reader, UploadLimits limits, CancellationToken cancellationToken, bool oneFile = false)
     {
-        var segments = new X12Segments(reader, limits);
+        var segments = new X12Segments(reader, limits, oneFile);
         // Blank lines before the header, as some programs and editors leave, are no part of the interchange.
         while (await segments.FillAsync(cancellationToken) && char.IsWhiteSpace(segments._buffer[segments._bufferAt]))
         {
@@ -131,15 +136,22 @@ public sealed class X12Segments
     private async Task HeaderAsync(CancellationToken cancellationToken)
     {
         await FillAsync(cancellationToken);
-        Enter(_reader is FilesReader files ? files.File : File + 1);
+        Enter(_reader is FilesReader files ? files.File : _oneFile ? 1 : File + 1);
         var header = new char[HeaderLength + 1];
         var read = 0;
+        var wrapped = false;
         while (read < header.Length && await FillAsync(cancellationToken))
         {
-            var take = Math.Min(header.Length - read, _bufferLength - _bufferAt);
-            _buffer.AsSpan(_bufferAt, take).CopyTo(header.AsSpan(read));
-            _bufferAt += take;
-            read += take;
+            // A line break inside the header, whose elements have none, is where the file was wrapped; the last character
+            // can be the terminator of a file that is not.
+            var c = _buffer[_bufferAt++];
+            if (c is '\r' or '\n' && (read < HeaderLength || wrapped))
+            {
+                wrapped = true;
+                continue;
+            }
+
+            header[read++] = c;
         }
 
         var text = new string(header, 0, read);
@@ -193,7 +205,7 @@ public sealed class X12Segments
     public async Task<Segment?> NextAsync(CancellationToken cancellationToken)
     {
         _segment.Clear();
-        var started = false;
+        var breaks = new[] { Delimiters.Element, Delimiters.Repetition, Delimiters.Component, Delimiters.Segment }.Any(d => d is '\r' or '\n');
         while (true)
         {
             if (!await FillAsync(cancellationToken))
@@ -212,13 +224,11 @@ public sealed class X12Segments
                 return Finish();
             }
 
-            // Line breaks between segments are not part of them, unless the file uses one as a delimiter.
-            if (!started && c is '\r' or '\n')
+            if (c is '\r' or '\n' && (!breaks || _segment.Length == 0))
             {
                 continue;
             }
 
-            started = true;
             _segment.Append(c);
             if (_segment.Length > _limits.MostSegmentCharacters)
             {

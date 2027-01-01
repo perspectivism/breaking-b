@@ -56,9 +56,10 @@ public sealed record InputRow(int Claim, int Line, string? ControlNumber, LineFi
 public sealed record ReviewOutcome(bool InReview, int? Missing, int? Split = null);
 
 /// <summary>What a line priced to, ready to store.</summary>
+/// <param name="Traces">The steps of its estimates, kept apart from <paramref name="Result"/>, which has none.</param>
 public sealed record ResultRow(
     int Claim, int Line, string Status, bool Flagged, string? Reason, string? PaymentSystem, string? ChargeReview, string DateBasis, DateOnly? ReferenceDate, decimal? Allowed, string Result,
-    string? Geography = null, bool DependsOnQpStatus = false);
+    string? Geography = null, bool DependsOnQpStatus = false, string? Traces = null);
 
 /// <summary>A claim skipped while reading, by position and reason, as the owner sees it: never with its control number.</summary>
 public sealed record SkippedRow(int Claim, string Position, string Reason);
@@ -293,16 +294,19 @@ public static class JobStore
         await connection.ExecuteAsync("DELETE FROM job.job WHERE id = @id AND owner = @owner", new { id, owner }) == 1;
 
     /// <summary>
-    /// Deletes expired jobs (ADM-09), and uploads still being read after <paramref name="staleBefore"/>, which an
-    /// instance stopped while reading leaves behind (BULK-01); a batch at a time. Returns how many went.
+    /// Deletes an expired job (ADM-09), or an upload still being read after <paramref name="staleBefore"/>, which an
+    /// instance stopped while reading leaves behind (BULK-01). One at a time and for as long as it takes, so a large job
+    /// never keeps the others from going. False when none is left, or another instance is deleting the last of them.
     /// </summary>
-    public static async Task<int> DeleteExpiredAsync(NpgsqlConnection connection, DateTimeOffset now, DateTimeOffset staleBefore) =>
+    public static async Task<bool> DeleteExpiredAsync(NpgsqlConnection connection, DateTimeOffset now, DateTimeOffset staleBefore) =>
         await connection.ExecuteAsync(
             """
-            DELETE FROM job.job WHERE id IN (
-              SELECT id FROM job.job WHERE expires_at <= @now OR (state = 'validating' AND created_at <= @staleBefore) LIMIT 100)
+            DELETE FROM job.job WHERE id = (
+              SELECT id FROM job.job WHERE expires_at <= @now OR (state = 'validating' AND created_at <= @staleBefore)
+              ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED)
             """,
-            new { now, staleBefore });
+            new { now, staleBefore },
+            commandTimeout: 0) == 1;
 
     /// <summary>Deletes every job, with its lines and results: a restored database may hold jobs their owners deleted.</summary>
     public static async Task<int> DeleteAllAsync(NpgsqlConnection connection) => await connection.ExecuteAsync("DELETE FROM job.job");
@@ -339,6 +343,20 @@ public static class JobStore
             ORDER BY claim, line
             """,
             new { job, afterClaim, claims })).Select(Input)];
+
+    /// <summary>The lines of every claim with one of these control numbers, those with one number together and each claim's in order.</summary>
+    public static async IAsyncEnumerable<InputRow> InputsWithAsync(NpgsqlConnection connection, Guid job, IReadOnlyCollection<string> controlNumbers)
+    {
+        await foreach (var row in connection.QueryUnbufferedAsync<(int Claim, int Line, string? ControlNumber, string Fields, string? Original, string? Flag, string? Restriction)>(
+            """
+            SELECT claim, line, control_number, fields::text, original_fields::text, flag::text, restriction::text FROM job.job_input
+            WHERE job_id = @job AND control_number = ANY(@controlNumbers) ORDER BY control_number, claim, line
+            """,
+            new { job, controlNumbers = controlNumbers.ToArray() }))
+        {
+            yield return Input(row);
+        }
+    }
 
     /// <summary>Claims that could not be used, a page at a time in file order (BULK-02).</summary>
     public static async Task<IReadOnlyList<SkippedRow>> SkippedAsync(NpgsqlConnection connection, Guid job, int afterClaim, int count) =>
@@ -445,7 +463,7 @@ public static class JobStore
         await connection.ExecuteAsync("UPDATE job.job SET qp_status = @qpStatus WHERE id = @job", new { job, qpStatus }, transaction);
         if (found.State == "complete")
         {
-            await connection.ExecuteAsync("DELETE FROM job.job_result WHERE job_id = @job", new { job }, transaction);
+            await connection.ExecuteAsync("DELETE FROM job.job_tally WHERE job_id = @job; DELETE FROM job.job_result WHERE job_id = @job", new { job }, transaction, commandTimeout: 0);
             await connection.ExecuteAsync(
                 "UPDATE job.job SET state = 'queued', queued_at = @now, started_at = NULL, finished_at = NULL, attempts = 0, lines_done = 0, depends_on_qp_status = NULL WHERE id = @job",
                 new { job, now },
@@ -512,27 +530,50 @@ public static class JobStore
             return false;
         }
 
-        await connection.ExecuteAsync(
+        // In one statement; a row that was already there, priced again, has a transaction that replaced it (xmax).
+        var added = await connection.ExecuteScalarAsync<int>(
             """
-            INSERT INTO job.job_result (job_id, claim, line, status, flagged, claim_flagged, reason, payment_system, charge_review, date_basis, reference_date, allowed, result, geography)
-            VALUES (@job, @Claim, @Line, @Status, @Flagged, @ClaimFlagged, @Reason, @PaymentSystem, @ChargeReview, @DateBasis, @ReferenceDate, @Allowed, @Result::jsonb, @Geography)
-            ON CONFLICT (job_id, claim, line) DO UPDATE SET status = excluded.status, flagged = excluded.flagged, claim_flagged = excluded.claim_flagged,
-              reason = excluded.reason,
-              payment_system = excluded.payment_system, charge_review = excluded.charge_review, date_basis = excluded.date_basis,
-              reference_date = excluded.reference_date, allowed = excluded.allowed, result = excluded.result, geography = excluded.geography
+            WITH written AS (
+              INSERT INTO job.job_result (job_id, claim, line, status, flagged, claim_flagged, reason, payment_system, charge_review, date_basis, reference_date, allowed, result, geography, traces)
+              SELECT @job, r.claim, r.line, r.status, r.flagged, r.claim_flagged, r.reason, r.payment_system, r.charge_review, r.date_basis, r.reference_date, r.allowed, r.result::jsonb, r.geography, r.traces
+              FROM unnest(@claims, @lines, @statuses, @flagged, @claimFlagged, @reasons, @systems, @reviews, @bases, @dates, @allowed, @stored, @geographies, @traces)
+                AS r (claim, line, status, flagged, claim_flagged, reason, payment_system, charge_review, date_basis, reference_date, allowed, result, geography, traces)
+              ON CONFLICT (job_id, claim, line) DO UPDATE SET status = excluded.status, flagged = excluded.flagged, claim_flagged = excluded.claim_flagged,
+                reason = excluded.reason,
+                payment_system = excluded.payment_system, charge_review = excluded.charge_review, date_basis = excluded.date_basis,
+                reference_date = excluded.reference_date, allowed = excluded.allowed, result = excluded.result, geography = excluded.geography, traces = excluded.traces
+              RETURNING (xmax = 0) AS fresh)
+            SELECT count(*) FILTER (WHERE fresh)::int FROM written
             """,
-            results.Select(r => new { job = lease.Job, r.Claim, r.Line, r.Status, r.Flagged, ClaimFlagged = flaggedClaims.Contains(r.Claim), r.Reason, r.PaymentSystem, r.ChargeReview, r.DateBasis, r.ReferenceDate, r.Allowed, r.Result, r.Geography }),
+            new
+            {
+                job = lease.Job,
+                claims = results.Select(r => r.Claim).ToArray(),
+                lines = results.Select(r => r.Line).ToArray(),
+                statuses = results.Select(r => r.Status).ToArray(),
+                flagged = results.Select(r => r.Flagged).ToArray(),
+                claimFlagged = results.Select(r => flaggedClaims.Contains(r.Claim)).ToArray(),
+                reasons = results.Select(r => r.Reason).ToArray(),
+                systems = results.Select(r => r.PaymentSystem).ToArray(),
+                reviews = results.Select(r => r.ChargeReview).ToArray(),
+                bases = results.Select(r => r.DateBasis).ToArray(),
+                dates = results.Select(r => r.ReferenceDate).ToArray(),
+                allowed = results.Select(r => r.Allowed).ToArray(),
+                stored = results.Select(r => r.Result).ToArray(),
+                geographies = results.Select(r => r.Geography).ToArray(),
+                traces = results.Select(r => r.Traces).ToArray(),
+            },
             transaction);
         await connection.ExecuteAsync(
             """
-            UPDATE job.job SET lines_done = (SELECT count(*) FROM job.job_result WHERE job_id = @Job),
+            UPDATE job.job SET lines_done = lines_done + @added,
               depends_on_qp_status = coalesce(depends_on_qp_status, false) OR @depends,
               state = CASE WHEN @complete THEN 'complete' ELSE state END,
               finished_at = CASE WHEN @complete THEN @now ELSE finished_at END,
               lease_expires = CASE WHEN @complete THEN NULL ELSE lease_expires END
             WHERE id = @Job
             """,
-            new { lease.Job, now, complete, depends = results.Any(r => r.DependsOnQpStatus) },
+            new { lease.Job, now, complete, added, depends = results.Any(r => r.DependsOnQpStatus) },
             transaction);
         await transaction.CommitAsync();
         return true;
@@ -561,8 +602,10 @@ public static class JobStore
     }
 
     /// <summary>How many results the same filters leave.</summary>
-    public static Task<long> CountResultsAsync(NpgsqlConnection connection, Guid job, string? status, bool? flagged, string? reason, string? outcome, bool levelOne) =>
-        connection.ExecuteScalarAsync<long>($"{Served} SELECT count(*) FROM r WHERE {Matching}", new { job, levelOne, status, flagged, reason, outcome, denials = Denied });
+    public static async Task<long> CountResultsAsync(NpgsqlConnection connection, Guid job, string? status, bool? flagged, string? reason, string? outcome, bool levelOne) =>
+        (await TallyAsync(connection, job, levelOne)).Cells
+            .Where(c => (status is null || c.Status == status) && (flagged is null || c.Flagged == flagged) && (reason is null || c.Reason == reason) && (outcome is null || c.Outcome == outcome))
+            .Sum(c => (long)c.Lines);
 
     private static readonly string[] Denied = [.. Denials.Reasons];
 
@@ -590,9 +633,7 @@ public static class JobStore
             CASE WHEN hidden THEN NULL ELSE allowed END AS allowed,
             CASE WHEN hidden THEN NULL ELSE geography END AS geography
           FROM (
-            SELECT *, NOT @levelOne AND (result->'input'->>'code' ~ '^[0-9].{4}$'
-              OR EXISTS (SELECT FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(result->'input'->'modifiers') = 'array' THEN result->'input'->'modifiers' ELSE '[]' END) m
-                WHERE m ~ '^[0-9].$')) AS hidden
+            SELECT *, NOT @levelOne AND level_one AS hidden
             FROM job.job_result WHERE job_id = @job) stored),
         r AS (
           SELECT *, CASE WHEN status = 'unavailable' AND reason = '{{ReasonCodes.CostBased}}' THEN 'paidAtCost' WHEN status = 'unavailable' THEN status WHEN allowed IS NULL THEN 'noAllowedAmount'
@@ -600,43 +641,74 @@ public static class JobStore
           FROM served)
         """;
 
-    /// <summary>The counts and totals a job's summary shows (BULK-11), computed from the stored results.</summary>
+    private static readonly string[] OutcomeOrder = ["priced", "provisional", "denied", "noAllowedAmount", "paidAtCost", "unavailable"];
+
+    /// <summary>The counts and totals a job's summary shows (BULK-11), from its tally.</summary>
     public static async Task<SummaryRows> SummaryAsync(NpgsqlConnection connection, Guid job, bool levelOne)
     {
+        var tally = await TallyAsync(connection, job, levelOne);
+        return new SummaryRows(
+            [.. tally.Cells.GroupBy(c => c.Status).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new StatusCount(g.Key, g.Sum(c => c.Lines)))],
+            tally.FlaggedClaims,
+            [
+                .. tally.Cells.Where(c => c.Reason is not null).GroupBy(c => c.Reason!).OrderBy(g => g.Key, StringComparer.Ordinal)
+                    .Select(g => new ReasonCount(g.Key, ReasonCatalog.All.TryGetValue(g.Key, out var known) ? known.Summary ?? known.Text : string.Empty, g.Sum(c => c.Lines))),
+            ],
+            [.. tally.Cells.GroupBy(c => c.ChargeReview).OrderBy(g => g.Key is null).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => new ChargeReviewCount(g.Key ?? string.Empty, g.Sum(c => c.Lines)))],
+            ByPlace(
+            [
+                .. tally.Cells.Where(c => c.PaymentSystem is not null)
+                    .GroupBy(c => (System: c.PaymentSystem!, c.DateBasis, c.ReferenceDate, Geography: c.Geography is "local" or "national" ? c.Geography : null))
+                    .OrderBy(g => g.Key.System, StringComparer.Ordinal).ThenBy(g => g.Key.DateBasis, StringComparer.Ordinal)
+                    .ThenBy(g => g.Key.ReferenceDate ?? DateOnly.MaxValue).ThenBy(g => g.Key.Geography is null).ThenBy(g => g.Key.Geography, StringComparer.Ordinal)
+                    .Select(g => new TotalRow(
+                        g.Key.System, g.Key.DateBasis, g.Key.ReferenceDate, g.Any(c => c.Allowed is not null) ? g.Sum(c => c.Allowed ?? 0) : null, g.Sum(c => c.Included), g.Sum(c => c.Lines - c.Included), g.Key.Geography)),
+            ]),
+            tally.Cells.Where(c => c.PaymentSystem is null).Sum(c => c.Lines - c.Included),
+            [.. tally.Cells.GroupBy(c => c.Outcome).OrderBy(g => Array.IndexOf(OutcomeOrder, g.Key)).Select(g => new OutcomeCount(g.Key, g.Sum(c => c.Lines)))]);
+    }
+
+    /// <summary>
+    /// A job's lines counted by everything its summary and filters group them by. Counting reads every line, which takes
+    /// seconds on a job at the upload limits, so a complete job's tally is kept; while it is being priced it is counted anew.
+    /// </summary>
+    public static async Task<Tally> TallyAsync(NpgsqlConnection connection, Guid job, bool levelOne)
+    {
+        if (await connection.ExecuteScalarAsync<string?>("SELECT tally::text FROM job.job_tally WHERE job_id = @job AND level_one = @levelOne", new { job, levelOne }) is { } kept)
+        {
+            return JsonSerializer.Deserialize<Tally>(kept, Json)!;
+        }
+
+        // Kept only if the job has not been priced again since this count began.
+        var finished = await connection.ExecuteScalarAsync<DateTime?>("SELECT finished_at FROM job.job WHERE id = @job AND state = 'complete'", new { job });
         using var grid = await connection.QueryMultipleAsync(
             $"""
             {Served}
-            SELECT status AS Status, flagged AS Flagged, count(*)::int AS Lines, count(DISTINCT claim)::int AS Claims
-            FROM r GROUP BY status, flagged ORDER BY status, flagged;
+            SELECT status AS Status, flagged AS Flagged, reason AS Reason, charge_review AS ChargeReview, payment_system AS PaymentSystem, date_basis AS DateBasis,
+              reference_date AS ReferenceDate, geography AS Geography, outcome AS Outcome, count(*)::int AS Lines, sum(allowed) AS Allowed, count(allowed)::int AS Included
+            FROM r GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9;
             {Served}
             SELECT count(DISTINCT claim)::int FROM r WHERE flagged;
-            {Served}
-            SELECT reason AS Reason, count(*)::int AS Lines
-            FROM r WHERE reason IS NOT NULL GROUP BY reason ORDER BY reason;
-            {Served}
-            SELECT coalesce(charge_review, '') AS Status, count(*)::int AS Lines FROM r GROUP BY charge_review ORDER BY charge_review;
-            {Served}
-            SELECT payment_system AS PaymentSystem, date_basis AS DateBasis, reference_date AS ReferenceDate, sum(allowed) AS Allowed,
-              count(allowed)::int AS Included, count(*) FILTER (WHERE allowed IS NULL)::int AS Excluded,
-              CASE WHEN geography IN ('local', 'national') THEN geography END AS Geography
-            FROM r WHERE payment_system IS NOT NULL
-            GROUP BY 1, 2, 3, 7 ORDER BY 1, 2, 3, 7;
-            {Served}
-            SELECT count(*)::int FROM r WHERE payment_system IS NULL AND allowed IS NULL;
-            {Served}
-            SELECT outcome AS Outcome, count(*)::int AS Lines FROM r GROUP BY outcome
-            ORDER BY array_position(ARRAY['priced', 'provisional', 'denied', 'noAllowedAmount', 'paidAtCost', 'unavailable'], outcome);
             """,
-            new { job, levelOne, denials = Denied });
-        return new SummaryRows(
-            [.. await grid.ReadAsync<StatusCount>()],
-            await grid.ReadSingleAsync<int>(),
-            [.. (await grid.ReadAsync<(string Reason, int Lines)>()).Select(r => new ReasonCount(r.Reason, ReasonCatalog.All.TryGetValue(r.Reason, out var known) ? known.Summary ?? known.Text : string.Empty, r.Lines))],
-            [.. await grid.ReadAsync<ChargeReviewCount>()],
-            ByPlace([.. await grid.ReadAsync<TotalRow>()]),
-            await grid.ReadSingleAsync<int>(),
-            [.. await grid.ReadAsync<OutcomeCount>()]);
+            new { job, levelOne, denials = Denied },
+            commandTimeout: CountSeconds);
+        var tally = new Tally([.. await grid.ReadAsync<TallyCell>()], await grid.ReadSingleAsync<int>());
+        if (finished is not null)
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO job.job_tally (job_id, level_one, tally)
+                SELECT id, @levelOne, @tally::jsonb FROM job.job WHERE id = @job AND state = 'complete' AND finished_at = @finished
+                ON CONFLICT DO NOTHING
+                """,
+                new { job, levelOne, finished, tally = JsonSerializer.Serialize(tally, Json) });
+        }
+
+        return tally;
     }
+
+    /// <summary>The longest a count of a job's lines may take (design value): a job at the upload limits is read whole.</summary>
+    private const int CountSeconds = 120;
 
     // National and local amounts of a payment system stay apart only where it prices lines of both; one that is the same
     // everywhere then stands on its own, and otherwise goes with either. Apart, each subtotal counts every line of its
@@ -654,20 +726,21 @@ public static class JobStore
     ];
 
     /// <summary>Every result, in claim and line order, for downloads; streamed a page at a time.</summary>
-    public static async IAsyncEnumerable<string> AllResultsAsync(NpgsqlConnection connection, Guid job)
+    /// <param name="traces">Whether to read the steps of each estimate too, several times the size of the rest.</param>
+    public static async IAsyncEnumerable<(string Result, string? Traces)> AllResultsAsync(NpgsqlConnection connection, Guid job, bool traces)
     {
         var after = (Claim: 0, Line: 0);
         while (true)
         {
-            var page = (await connection.QueryAsync<(int Claim, int Line, string Result)>(
-                """
-                SELECT claim, line, result::text FROM job.job_result WHERE job_id = @job AND (claim, line) > (@claim, @line)
+            var page = (await connection.QueryAsync<(int Claim, int Line, string Result, string? Traces)>(
+                $"""
+                SELECT claim, line, result::text, {(traces ? "traces" : "NULL::text")} FROM job.job_result WHERE job_id = @job AND (claim, line) > (@claim, @line)
                 ORDER BY claim, line LIMIT 500
                 """,
                 new { job, claim = after.Claim, line = after.Line })).ToList();
             foreach (var row in page)
             {
-                yield return row.Result;
+                yield return (row.Result, row.Traces);
             }
 
             if (page.Count < 500)
@@ -698,7 +771,15 @@ public static class JobStore
         Restriction: row.Restriction is null ? null : JsonSerializer.Deserialize<LineFlag>(row.Restriction, Json));
 }
 
-public sealed record StatusCount(string Status, bool Flagged, int Lines, int Claims);
+public sealed record StatusCount(string Status, int Lines);
+
+/// <summary>A job's lines counted by everything its summary and filters group them by.</summary>
+public sealed record Tally(IReadOnlyList<TallyCell> Cells, int FlaggedClaims);
+
+/// <summary>The lines that share all of this, how many have an allowed amount, and those amounts added up.</summary>
+public sealed record TallyCell(
+    string Status, bool Flagged, string? Reason, string? ChargeReview, string? PaymentSystem, string DateBasis, DateOnly? ReferenceDate, string? Geography, string Outcome,
+    int Lines, decimal? Allowed, int Included);
 
 /// <summary>Lines with a reason code (RES-04).</summary>
 /// <param name="Text">The text most of those lines carry, filled in from the catalog for them.</param>

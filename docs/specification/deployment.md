@@ -78,7 +78,7 @@ In `deploy/bicep/`, using Azure Verified Modules where they fit.
 | Module | Creates | Key settings |
 | --- | --- | --- |
 | `network` | Virtual network, subnets, private DNS | Database subnet delegated |
-| `cluster` | AKS, node pools with the cluster autoscaler, add-ons | Local accounts off; Entra with Azure roles; workload identity; KEDA; Gateway API; automatic upgrades; API server access limited; LocalDNS off in every pool, since the network policies allow name lookups only to cluster DNS |
+| `cluster` | AKS, node pools with the cluster autoscaler, add-ons | Local accounts off; Entra with Azure roles; workload identity; KEDA; Gateway API; automatic upgrades to new Kubernetes versions and node images, in the update window; a node that is upgraded or removed waits for a worker's job; API server access limited; LocalDNS off in every pool, since the network policies allow name lookups only to cluster DNS |
 | `database` | PostgreSQL flexible server | Password sign-in off; private access; backups; `vector`, `pg_trgm` and `btree_gist` allowed |
 | `storage` | Storage account | Shared keys off; no public blobs |
 | `foundry` | Foundry and model deployments | Key sign-in off; only when AI is on. Each deployment is named after its role and model, such as `explanations-<model>`, and the chart is given each name (AI-11) |

@@ -217,6 +217,12 @@ public abstract class PaymentSystem
         new(true, line.Data.Policy.Find(Policy.Coinsurance, line.Day) is { } standard ? new TraceValue("Coinsurance", standard.Value, new PolicySource(standard), ValueFormat.Percent) : null);
 
     /// <summary>
+    /// Whether Medicare takes the deductible of one claim first from the line with the largest coinsurance share, whatever
+    /// its date, and before the lines of every other system (ADJ-07).
+    /// </summary>
+    public virtual bool DeductibleByShare => false;
+
+    /// <summary>
     /// What changes Medicare's payment alone, after the deductible and coinsurance and before sequestration, in order
     /// (ADJ-04). The patient's share stays as it was.
     /// </summary>
@@ -252,7 +258,16 @@ public sealed record BonusRule(string Rule, Reason Label, TraceValue? Share, IRe
 /// <param name="Unknown">Why the patient's share is unknown, if it is.</param>
 /// <param name="Label">What to say about the patient's share, if it is not the standard one.</param>
 /// <param name="IfMet">Whether <paramref name="Unknown"/> is only about the deductible, so nothing is unknown once it is met.</param>
-public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, CoinsuranceCap? Cap = null, Reason? Unknown = null, Reason? Label = null, bool IfMet = false);
+/// <param name="Daily">The limit the line's coinsurance shares with the other lines of its date of service.</param>
+public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, CoinsuranceCap? Cap = null, Reason? Unknown = null, Reason? Label = null, bool IfMet = false, DailyLimit? Daily = null);
+
+/// <summary>
+/// A limit on what the patient's coinsurance for blood adds on a day to that of its most costly procedure or visit.
+/// </summary>
+/// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
+/// <param name="Most">For the day, in dollars.</param>
+/// <param name="Blood">Whether the line is for blood, whose coinsurance is cut; otherwise it is a procedure or a visit, whose coinsurance counts first.</param>
+public sealed record DailyLimit(string Rule, TraceValue Most, bool Blood);
 
 /// <param name="Rule">Its ID in the <see cref="RuleCatalog"/>.</param>
 /// <param name="Each">For one of what it limits, such as a month or a service, in dollars.</param>

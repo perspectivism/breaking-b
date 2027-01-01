@@ -100,11 +100,11 @@ public static class JobEndpoints
             .Produces<string>(StatusCodes.Status200OK, "text/csv").ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("The summary as CSV, to go with results.csv");
         jobs.MapGet("/{id:guid}/results.json", (Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock, [FromQuery] bool? trace) =>
-                DownloadAsync(id, context, database, clock, "results.json", "application/json", (results, summary, output, ct) => ResultFiles.WriteJsonAsync(summary, results, output, trace == true, ct)))
+                DownloadAsync(id, context, database, clock, "results.json", "application/json", (results, summary, output, ct) => ResultFiles.WriteJsonAsync(summary, results, output, trace == true, ct), trace == true))
             .Produces<string>(StatusCodes.Status200OK, "application/json").ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("The full result as JSON: the summary and every line, with traces when trace=true");
         jobs.MapGet("/{id:guid}/results.ndjson", (Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock, [FromQuery] bool? trace) =>
-                DownloadAsync(id, context, database, clock, "results.ndjson", "application/x-ndjson", (results, _, output, ct) => ResultFiles.WriteNdjsonAsync(results, output, trace == true, ct)))
+                DownloadAsync(id, context, database, clock, "results.ndjson", "application/x-ndjson", (results, _, output, ct) => ResultFiles.WriteNdjsonAsync(results, output, trace == true, ct), trace == true))
             .Produces<string>(StatusCodes.Status200OK, "application/x-ndjson").ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("One line per row as newline-delimited JSON, with traces when trace=true");
         jobs.MapReconciliation();
@@ -412,13 +412,15 @@ public static class JobEndpoints
                         Days = stored.Fields.Days,
                         PlaceOfService = stored.Fields.PlaceOfService,
                         ProviderType = stored.Fields.ProviderType,
+                        ProviderTypeUnread = stored.Fields.ProviderTypeUnread,
+                        MedicareSecondary = stored.Fields.MedicareSecondary,
                         Setting = JobLines.SettingOf(stored.Fields, l.Fields),
                         PaidAtCost = stored.Fields.PaidAtCost,
                         Ccn = stored.Fields.Setting == Engine.OppsSystem.Setting ? l.Fields.Ccn : null,
                     },
                     stored.Restriction,
                     stored.Places)
-                : new ReadLine(l.Line, l.Fields with { CountsMinutes = null, Days = null, ProviderType = null, Setting = null, PaidAtCost = null, Ccn = null })).ToList();
+                : new ReadLine(l.Line, l.Fields with { CountsMinutes = null, Days = null, ProviderType = null, ProviderTypeUnread = null, MedicareSecondary = null, Setting = null, PaidAtCost = null, Ccn = null })).ToList();
             var entered = kept is { } k
                 ? lines.Where(l => (l.Fields.Zip ?? l.Fields.State) is not null && k.Lines.TryGetValue(l.Number, out var stored)
                     && (l.Fields.Zip != stored.Read.Zip || l.Fields.State != stored.Read.State)).Select(l => l.Number).ToHashSet()
@@ -620,11 +622,12 @@ public static class JobEndpoints
 
         var size = count ?? 100;
         var levelOne = await ExportsServeLevelOneAsync(connection, clock);
-        var (rows, more) = Page(await JobStore.ResultsAsync(connection, id, cursor, size + 1, status, flagged, reason, outcome, flaggedFirst: true, levelOne), size);
+
+        // Every page has the same number, so the first page says it; a filter that leaves nothing needs no search for it.
+        long? total = cursor is null ? await JobStore.CountResultsAsync(connection, id, status, flagged, reason, outcome, levelOne) : null;
+        var (rows, more) = total == 0 ? ([], false) : Page(await JobStore.ResultsAsync(connection, id, cursor, size + 1, status, flagged, reason, outcome, flaggedFirst: true, levelOne), size);
         var next = more ? $"{(rows[^1].Flagged ? 1 : 0)}.{rows[^1].Claim}.{rows[^1].Line}" : null;
         var lines = await new LineDescriptions(connection, levelOne).AddAsync([.. rows.Select(r => ResultFiles.WithoutTraces(ResultFiles.Served(ResultFiles.Read(r.Result), levelOne)))]);
-        // Every page has the same number, and counting reads every line of the job, so the first page says it.
-        long? total = cursor is not null ? null : more ? await JobStore.CountResultsAsync(connection, id, status, flagged, reason, outcome, levelOne) : rows.Count;
         return TypedResults.Ok(new JobResultsBody(lines, next, total));
     }
 
@@ -648,7 +651,7 @@ public static class JobEndpoints
     // Downloads stream from the database a page at a time, and never change or delete anything (BULK-05).
     private static async Task<IResult> DownloadAsync(
         Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock, string name, string contentType,
-        Func<IAsyncEnumerable<JobLineResult>, JobSummary, Stream, CancellationToken, Task> write)
+        Func<IAsyncEnumerable<JobLineResult>, JobSummary, Stream, CancellationToken, Task> write, bool traces = false)
     {
         var owner = Caller.From(context.User).Id;
         JobSummary summary;
@@ -674,7 +677,7 @@ public static class JobEndpoints
             {
                 await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
                 var descriptions = new LineDescriptions(connection, levelOne);
-                await write(ResultFiles.Served(JobStore.AllResultsAsync(connection, id), levelOne, descriptions.AddAsync), summary, output, context.RequestAborted);
+                await write(ResultFiles.Served(JobStore.AllResultsAsync(connection, id, traces), levelOne, descriptions.AddAsync), summary, output, context.RequestAborted);
             },
             contentType,
             $"job-{id}-{name}");

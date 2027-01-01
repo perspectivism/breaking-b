@@ -41,10 +41,17 @@ public sealed record PricingRequest
     /// balance.
     /// </summary>
     public IReadOnlyDictionary<string, ReportedShare> Reported { get; init; } = new Dictionary<string, ReportedShare>();
+
+    /// <summary>In an uploaded file, whether the claim names Medicare as a later payer: each estimate says it is for Medicare paying first (EDI-07).</summary>
+    public bool MedicareSecondary { get; init; }
 }
 
 /// <summary>The deductible and coinsurance a remittance reports for a line (RCN-02), as group code PR with reason 1 and 2.</summary>
-public sealed record ReportedShare(decimal Deductible, decimal Coinsurance);
+/// <param name="Allowed">
+/// The allowed amount they were worked out from, when reported. Where the estimate allows another amount, the patient's
+/// coinsurance of that is another too: the same rate of it.
+/// </param>
+public sealed record ReportedShare(decimal Deductible, decimal Coinsurance, decimal? Allowed = null);
 
 /// <summary>A line of the claim held out of pricing, as reported (EDI-07).</summary>
 /// <param name="DateOfService">Null when the line has none that can be read.</param>
