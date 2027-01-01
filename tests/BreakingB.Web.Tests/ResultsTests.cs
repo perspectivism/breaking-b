@@ -1254,6 +1254,45 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             await page.GetByLabel("Line 2 modifiers", new() { Exact = false }).FillAsync("NU");
             await page.Locator("#price").ClickAsync();
             await Expect(total.Locator("dl > div")).ToHaveTextAsync([new Regex(@"Medicare pays\s*\$123\.09"), new Regex(@"Federal cut\s*\$1\.60"), new Regex(@"Patient pays\s*\$40\.86")]);
+            await Expect(page.Locator("app-estimate-set")).ToContainTextAsync("The patient does not pay it; the provider receives that much less.");
+            await Expect(page.Locator("app-estimate-set")).Not.ToContainTextAsync("the patient pays the provider that much more");
+        }
+        finally
+        {
+            web.Services.GetRequiredService<Snapshots>().Use(TestWorld.Snapshot);
+        }
+    }
+
+    // Of a visit at a hospital, one unit is too many on the clinician's claim and not on the hospital's: the denial says whose
+    // it is, since the hospital's part of the same line is paid.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(1280)]
+    [Trait("Req", "ENG-10")]
+    [Trait("Req", "PS-04")]
+    public async Task A_denial_on_one_claim_of_a_line_says_whose_payment_it_is(int width)
+    {
+        web.Services.GetRequiredService<Snapshots>().Use(TestWorld.ForPayeesWithLimit);
+        try
+        {
+            var page = await OpenAsync(width);
+            await page.GetByLabel("ZIP code").FillAsync(Zip);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
+            await page.GetByLabel("Line 1 code").FillAsync(Visit);
+            await page.GetByLabel("Line 1 date of service").FillAsync(Day);
+            await page.GetByLabel("Line 1 units").FillAsync("2");
+            await page.Locator("#setting").SelectOptionAsync("outpatientHospital");
+            await page.Locator("#worksheet-ccn").FillAsync(TestWorld.GeneralCcn);
+            await page.Locator("#price").ClickAsync();
+
+            var claims = page.Locator("app-estimate-set .on-claim");
+            await Expect(claims.Nth(1).Locator(".denial").First).ToContainTextAsync("Medicare pays the clinician nothing for this line. Medically unlikely edit: 2 units");
+            await Expect(claims.Nth(0).Locator(".denial")).ToHaveCountAsync(0);
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } folder)
+            {
+                await page.Locator("app-estimate-set").ScreenshotAsync(new() { Path = Path.Combine(folder, $"one-claim-denied-{width}.png") });
+            }
         }
         finally
         {

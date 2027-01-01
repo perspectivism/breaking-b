@@ -60,7 +60,7 @@ jobs:
             systemVmSize: "Synthetic", vmSize: "Synthetic", dbSku: "Synthetic", dbTier: "Synthetic",
             userMin: 1, userMax: 1, dbGiB: 32}}) | from_entries)}}' >"$bundle/main.json"
           "$BASH5" scripts/build/bundle-deploy.sh --release v0.0.0 --commit "$GITHUB_SHA" \
-            --digest "sha256:$(printf '0%.0s' {1..64})" --repository "$GITHUB_REPOSITORY" \
+            --digest "sha256:$(printf '0%.0s' {1..64})" --chart-digest "sha256:$(printf '1%.0s' {1..64})" --repository "$GITHUB_REPOSITORY" \
             --template "$bundle/main.json" --out "$bundle"
           for script in deploy/scripts/{deploy,teardown,db-connect}.sh "$bundle"/{deploy,teardown,db-connect}.sh; do
             if /bin/bash "$script" --help 2>"$bundle/err"; then exit 1; fi

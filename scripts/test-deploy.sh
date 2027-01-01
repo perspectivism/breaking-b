@@ -102,6 +102,13 @@ fi
 # How az rest reports a thing that does not exist, as against one it could not read.
 missing() { echo 'ERROR: Not Found({"error":{"code":"Request_ResourceNotFound","message":"Synthetic: no such resource"}})' >&2; exit 1; }
 denied() { echo 'ERROR: Forbidden({"error":{"code":"Authorization_RequestDenied","message":"Synthetic: not allowed"}})' >&2; exit 1; }
+# What only a role on the subscription may read, and what only one in the directory may.
+case "$*" in
+  "provider show "* | "vm list-"* | "rest --method post https://management.azure.com/"* | "rest --method post --url https://management.azure.com/"* | \
+    "keyvault list-deleted "*"--query "* | "cognitiveservices "*" list-deleted --query "* | "cognitiveservices model list "* | "cognitiveservices usage list "*)
+    [[ ! -f $FAKE/sub-denied ]] || denied ;;
+  "ad user "* | "ad group "* | *"memberOf/microsoft.graph.directoryRole"*) [[ ! -f $FAKE/directory-denied ]] || denied ;;
+esac
 case "$*" in
   "version -o json") jq -n --arg v "$(cat "$FAKE/az-version")" '{"azure-cli": $v}' ;;
   "account show") echo '{}' ;;
@@ -120,7 +127,7 @@ case "$*" in
   "ad user list --filter displayName eq '"*) n=${args#ad user list --filter displayName eq \'}; n=${n%\' --query*}; n=${n//\'\'/\'}; jq --arg n "$n" '[.[] | select(.displayName == $n) | {objectId, name, type: "User"}]' "$FAKE/users.json" ;;
   "ad group list --filter displayName eq '"*) n=${args#ad group list --filter displayName eq \'}; n=${n%\' --query*}; n=${n//\'\'/\'}; jq --arg n "$n" '[.[] | select(.name == $n) | {objectId, name, type: "Group"}]' "$FAKE/groups.json" ;;
   "ad app delete --id "*) sed "/^${5#app-}\$/d" "$FAKE/apps" >"$FAKE/apps.new" && mv "$FAKE/apps.new" "$FAKE/apps" ;;
-  "provider show -n "*" --query registrationState -o tsv") grep -qx "$4" "$FAKE/unregistered" 2>/dev/null && echo NotRegistered || echo Registered ;;
+  "provider show -n "*" --query registrationState -o json") grep -qx "$4" "$FAKE/unregistered" 2>/dev/null && echo '"NotRegistered"' || echo '"Registered"' ;;
   "provider show -n "*) echo '["East US 2"]' ;;
   # Without --all the real CLI leaves out a size the subscription may not use.
   "vm list-skus "*) if [[ $* == *" --all "* ]]; then cat "$FAKE/sku.json"; else jq 'map(select(all(.restrictions[]; .type != "Location")))' "$FAKE/sku.json"; fi ;;
@@ -146,14 +153,15 @@ case "$*" in
   *"/oauth2PermissionGrants"*) [[ ! -f $FAKE/graph-down ]] || exit 1; cat "$FAKE/consent.json" ;;
   *"/servicePrincipals/api-principal/appRoleAssignments"*) [[ ! -f $FAKE/graph-down ]] || exit 1; cat "$FAKE/graph-roles.json" ;;
   "rest --method "*"/dnszones/"*"/A/"*) name=${args#*/A/}; name=${name%%\?*}
+    zone=${args#*/dnszones/}; zone=$(tr '[:upper:]' '[:lower:]' <<<"${zone%%/*}")
     [[ ! -f $FAKE/zone-denied ]] || denied
     if [[ $3 == get ]]; then
-      jq -e --arg n "$name" 'first(.[] | select(.name == $n and (.type | endswith("/A"))) | {properties: {metadata, ARecords: [(.ips // [])[] | {ipv4Address: .}]}})' "$FAKE/records.json" 2>/dev/null || missing
+      jq -e --arg n "$name" --arg z "$zone" 'first(.[] | select(.name == $n and (.zone // $z) == $z and (.type | endswith("/A"))) | {properties: {metadata, ARecords: [(.ips // [])[] | {ipv4Address: .}]}})' "$FAKE/records.json" 2>/dev/null || missing
     else
       body=${args##*--body }; body=${body%% -o none}
       [[ -f $FAKE/records.json ]] || echo '[]' >"$FAKE/records.json"
-      jq -c --arg n "$name" --argjson b "$body" 'map(select((.name == $n and (.type | endswith("/A"))) | not))
-        + [{name: $n, type: "Microsoft.Network/dnszones/A", ips: [$b.properties.ARecords[].ipv4Address], metadata: $b.properties.metadata}]' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json"
+      jq -c --arg n "$name" --arg z "$zone" --argjson b "$body" 'map(select((.name == $n and (.zone // $z) == $z and (.type | endswith("/A"))) | not))
+        + [{name: $n, zone: $z, type: "Microsoft.Network/dnszones/A", ips: [$b.properties.ARecords[].ipv4Address], metadata: $b.properties.metadata}]' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json"
     fi ;;
   *"memberOf/microsoft.graph.directoryRole"*) cat "$FAKE/roles.json" ;;
   *"authorizationPolicy"*) echo true ;;
@@ -185,7 +193,8 @@ case "$*" in
   "cognitiveservices model list "*) cat "$FAKE/models.json" ;;
   "cognitiveservices usage list "*) cat "$FAKE/ai-usage.json" ;;
   "group exists -n rg-synthetic") cat "$FAKE/group-exists" ;;
-  "group exists -n rg-synthetic-nodes") [[ -f $FAKE/nodes-gone ]] && echo false || echo true ;;
+  "group exists -n rg-synthetic-nodes") [[ ! -f $FAKE/nodes-denied ]] || denied
+    [[ -f $FAKE/nodes-gone ]] && echo false || echo true ;;
   "group exists -n "*) echo false ;;
   "group show -n rg-synthetic --query location -o tsv") echo eastus2 ;;
   "group show -n rg-synthetic --query tags."*) cat "$FAKE/created-by" 2>/dev/null || true ;;
@@ -215,7 +224,9 @@ case "$*" in
   "aks show --ids "*"--query nodeResourceGroup -o json") echo '"rg-synthetic-nodes"' ;;
   "aks show "*"authorizedIpRanges"*) [[ -f $FAKE/ranges-unreadable && -f $FAKE/pod.yaml ]] && exit 1; cat "$FAKE/ranges.json" ;;
   "aks show "*"provisioningState"*) echo Succeeded ;;
+  "aks show "*"--query powerState.code -o tsv") cat "$FAKE/power" 2>/dev/null || echo Running ;;
   "aks show "*"agentPoolProfiles[].{name: name, vmSize: vmSize, count: count, zones: availabilityZones}"*)
+    [[ ! -f $FAKE/cluster-denied ]] || denied
     { cat "$FAKE/pools.json" 2>/dev/null ||
       jq -c '(if .parameters.zoneRedundant.value then ["1", "2", "3"] else null end) as $zones
         | [{name: "system", vmSize: "Standard_Synthetic4", count: 2, zones: $zones}, {name: "user", vmSize: (if .parameters.size.value | IN("standard", "large") then "Standard_Synthetic4" else "Standard_Synthetic2" end), count: 1, zones: $zones}]' "$FAKE/params.json"; } |
@@ -246,14 +257,17 @@ case "$*" in
   "postgres flexible-server restart "*) ;;
   "network dns record-set a delete "*) n=${args#*-n }; n=${n%% *}; jq -c --arg n "$n" 'map(select(.name != $n or (.type | endswith("/A") | not)))' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json" ;;
   "network dns record-set a list "*) [[ ! -f $FAKE/zone-denied ]] || denied
-    jq '[.[] | select(.type | endswith("/A")) | {name, aRecords: [(.ips // [])[] | {ipv4Address: .}]}]' "$FAKE/records.json" 2>/dev/null || echo '[]' ;;
+    zone=${args#*-z }; zone=${zone%% *}
+    [[ ! -f $FAKE/zone-denied-$zone ]] || denied
+    jq --arg z "$zone" '[.[] | select((.zone // $z) == $z and (.type | endswith("/A"))) | {name, metadata, aRecords: [(.ips // [])[] | {ipv4Address: .}]}]' "$FAKE/records.json" 2>/dev/null || echo '[]' ;;
   "network dns record-set list "*) cat "$FAKE/records.json" 2>/dev/null || echo '[]' ;;
   "network dns record-set a show "*) n=${args#*-n }; n=${n%% *}
     jq -e --arg n "$n" 'first(.[] | select(.name == $n and (.type | endswith("/A"))) | {aRecords: [(.ips // [])[] | {ipv4Address: .}]})' "$FAKE/records.json" 2>/dev/null || exit 3 ;;
-  "network dns record-set a remove-record "*) n=${args#*-n }; n=${n%% *}; ip=${args#*-a }; ip=${ip%% *}
-    jq -c --arg n "$n" --arg ip "$ip" 'map(if .name == $n and (.type | endswith("/A")) then .ips -= [$ip] else . end)
+  "network dns record-set a remove-record "*) n=${args#*-n }; n=${n%% *}; ip=${args#*-a }; ip=${ip%% *}; zone=${args#*-z }; zone=${zone%% *}
+    jq -c --arg n "$n" --arg ip "$ip" --arg z "$zone" 'map(if .name == $n and (.zone // $z) == $z and (.type | endswith("/A")) then .ips -= [$ip] else . end)
       | map(select((.name == $n and (.type | endswith("/A")) and (.ips | length) == 0) | not))' "$FAKE/records.json" >"$FAKE/rr" && mv "$FAKE/rr" "$FAKE/records.json" ;;
   "network public-ip list "*) [[ ! -f $FAKE/gateway-denied ]] || denied
+    [[ ! -f $FAKE/no-address ]] || { echo '[]'; exit; }
     jq -n '[{ipAddress: "203.0.113.10", tags: {"k8s-azure-service": "breaking-b/breaking-b-approuting-istio"}}]' ;;
   *) echo "fake az: unexpected call: $*" >&2; exit 9 ;;
 esac
@@ -344,7 +358,9 @@ lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 
 mkdir "$WORK/bundle"
 RELEASE_COMMIT=$(printf 'c%.0s' {1..40})
-"$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --repository synthetic-owner/breaking-b.fork \
+CHART_DIGEST=sha256:$(printf 'a%.0s' {1..64})
+readonly CHART_DIGEST
+"$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --chart-digest "$CHART_DIGEST" --repository synthetic-owner/breaking-b.fork \
   --template "$WORK/main.json" --out "$WORK/bundle" >/dev/null
 
 # An app registration with this deployment's name, from another subscription.
@@ -605,6 +621,15 @@ t10i() {
 check "a deployment whose only Admin group could not be given the role ends with an error, after the summary (IAM-04, IAM-05)" t10i
 
 world
+t10r() {
+  touch "$FAKE/directory-denied"
+  ! deploy --yes --name breakingbsyn --users "Synthetic team" && [[ $(created) == 0 ]] && grep -q "You may not look up Synthetic team in this tenant (in the User list). .*Directory Readers role" "$FAKE/out" || return 1
+  ! deploy --yes --name breakingbsyn --users "alice@example.com" && ! grep -q "No user or group" "$FAKE/out" && grep -q "You may not look up alice@example.com" "$FAKE/out" || return 1
+  echo servicePrincipal >"$FAKE/user-type"
+  ! deploy --yes --name breakingbsyn --admins "$TEAM" && [[ $(created) == 0 ]] && grep -q "Could not read which directory roles you hold.*Directory Readers role" "$FAKE/out"
+}
+check "a directory that refuses to be read is said to be that, with the role it takes, not a person who is missing (IAM-05)" t10r
+world
 t10d() { ! deploy --yes --name breakingbsyn --users "Nobody synthetic" && [[ $(created) == 0 ]] && grep -q "No user or group Nobody synthetic in this tenant (in the User list)" "$FAKE/out"; }
 check "a name nobody has stops the script (IAM-05)" t10d
 
@@ -858,13 +883,24 @@ t13o() {
   deploy --yes --name breakingbsyn --dns-zone "$mixed" && jq -e 'map(.name) == ["bb", "bb-grafana"]' "$FAKE/records.json" >/dev/null || return 1
   # Kept names in a zone no longer given: the records are still needed.
   deploy --yes --name breakingbsyn --dns-zone none &&
-    [[ $(param attention) == *"The A record for bb.example.com in the DNS zone Example.COM still points at this deployment and is needed."* && $(param attention) != *"delete it"* ]] || return 1
+    [[ $(param attention) == *"The A record for bb.example.com in the DNS zone Example.COM, if there is one, is still needed."* && $(param attention) != *"delete it"* ]] || return 1
+  [[ $(param earlierDnsZones) == "[\"$mixed\"]" ]] || return 1
+  # Taken up again, it is the zone in use and no earlier one.
+  deploy --yes --name breakingbsyn --dns-zone "$zone" && [[ $(param earlierDnsZones) == '[]' ]]
 }
 check "a DNS zone named in capitals is the same zone, and one given up keeps the records its names still need (INF-02, TDN-02)" t13o
 
 world
 t13p() {
   deploy --yes --name breakingbsyn --hostname app.bb.io && [[ $(param grafanaHostname) == '"app-grafana.bb.io"' ]] || return 1
+  # A second level that registrars sell from: beside the app's name, the domain could be anyone's.
+  local host
+  for host in example.uk.com bb.gv.at bb.info.pl bb.co.uk; do
+    (world; deploy --yes --name breakingbsyn --hostname "$host" && [[ $(param grafanaHostname) == "\"grafana.$host\"" ]]) || return 1
+  done
+  # The Azure DNS zone says where the domain ends.
+  (world; deploy --yes --name breakingbsyn --hostname bb.info.pl --dns-zone "${zone%/*}/info.pl" && [[ $(param grafanaHostname) == '"bb-grafana.info.pl"' ]]) &&
+    (world; deploy --yes --name breakingbsyn --hostname bb.example.pl --dns-zone "${zone%/*}/bb.example.pl" && [[ $(param grafanaHostname) == '"grafana.bb.example.pl"' ]]) || return 1
   deploy --yes --name breakingbsyn --grafana-hostname none && [[ $(param attention) == *"Its app registration, Breaking B (breakingbsyn) Grafana, stays with its list of people until teardown.sh removes it."* ]] || return 1
   deploy --yes --name breakingbsyn && [[ $(param attention) != *"Grafana leaves the cluster"* ]]
 }
@@ -917,20 +953,75 @@ t13q() {
   world
   echo true >"$FAKE/group-exists"
   echo None >"$FAKE/created-by"
-  deploy --yes && [[ $(param name) != '"None"' && $(param createdResourceGroup) == false ]]
+  deploy --yes && [[ $(param name) != '"None"' && $(param createdResourceGroup) == false ]] || return 1
+  # An ID that is no name keeps the group; the names built from one are new.
+  world
+  echo true >"$FAKE/group-exists"
+  echo first-one >"$FAKE/created-by"
+  deploy --yes && [[ $(param deploymentId) == '"first-one"' && $(param name) == '"breakingb'* && $(param createdResourceGroup) == true ]] || return 1
+  # A teardown kept the group: its maker finished once, or something else is in it now.
+  world
+  echo true >"$FAKE/group-exists"
+  echo breakingbone >"$FAKE/created-by"
+  jq -n '[{properties: {timestamp: "2026-01-01", provisioningState: "Succeeded", parameters: {releaseTag: {value: "v1.2.2"}, deploymentId: {value: "breakingbone"}, name: {value: "breakingbone"}, size: {value: "large"}}}}]' >"$FAKE/deployments.json"
+  deploy --yes && [[ $(param name) != '"breakingbone"' && $(param size) == '"small"' && $(param createdResourceGroup) == false ]] || return 1
+  world
+  echo true >"$FAKE/group-exists"
+  echo breakingbone >"$FAKE/created-by"
+  jq -n --arg rg "$RG_ID" '[{id: ($rg + "/providers/Microsoft.Storage/storageAccounts/theirs"), tagged: false}]' >"$FAKE/resources.json"
+  deploy --yes && [[ $(param name) != '"breakingbone"' && $(param createdResourceGroup) == false ]]
 }
-check "run again without --name, deploy.sh goes on with the deployment that made an empty group (DEP-02, INF-02)" t13q
+check "run again without --name, deploy.sh goes on with the deployment that made an empty group and never finished, and with no other (DEP-02, INF-02)" t13q
 
 world
 t13r() {
-  ! deploy --yes --name breakingbsyn --app-memory 8 && [[ $(created) == 0 ]] && grep -q "The small size's nodes have 8 GiB of memory in all, so the app cannot have 8" "$FAKE/out" || return 1
+  ! deploy --yes --name breakingbsyn --app-memory 6 && [[ $(created) == 0 ]] && grep -q "The small size's nodes have 8 GiB of memory, of which a pod can have 5: .* Give an --app-memory of 5 or less, or deploy with --size standard" "$FAKE/out" || return 1
+  ! deploy --yes --name breakingbsyn --size standard --app-memory 12 && grep -q "The app's memory is 2 to 11" "$FAKE/out" || return 1
   deploy --yes --name breakingbsyn --size standard || return 1
   : >"$FAKE/az.log"
   ! deploy --yes --name breakingbsyn --zone-redundant on && [[ $(created) == 0 ]] && grep -q "The cluster's nodes are not spread over zones" "$FAKE/out" || return 1
   echo Stopped >"$FAKE/power"
   ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "The cluster aks-breakingbsyn is stopped.*az aks start -g rg-synthetic -n aks-breakingbsyn" "$FAKE/out"
 }
-check "more memory than a node has, zones for a cluster without them, and a stopped cluster each stop the run before anything changes (DEP-04)" t13r
+check "more memory than a pod can have, zones for a cluster without them, and a stopped cluster each stop the run before anything changes (DEP-04)" t13r
+
+world
+t13s() {
+  deploy --yes --name breakingbsyn --size standard --zone-redundant on || return 1
+  : >"$FAKE/az.log"
+  ! deploy --yes --name breakingbsyn --zone-redundant off && [[ $(created) == 0 ]] && grep -q "The cluster's nodes are spread over zones.*Leave --zone-redundant on" "$FAKE/out" || return 1
+  touch "$FAKE/cluster-denied"
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Could not read the cluster aks-breakingbsyn; nothing was changed" "$FAKE/out"
+}
+check "taking zones from a cluster that has them, and a cluster that cannot be read, stop the run before anything changes (DEP-04)" t13s
+
+world
+t13t() {
+  # Azure refuses what is read on the subscription to someone whose roles are on the resource group alone.
+  touch "$FAKE/sub-denied"
+  deploy --yes --name breakingbsyn &&
+    grep -q "Could not check the resource providers and what eastus2 offers; the node sizes and your vCPU quota in eastus2; whether the names built from breakingbsyn are free. Checking takes the Reader role on the subscription" "$FAKE/out" &&
+    ! grep -qE "is taken|not registered|not offered|has only" "$FAKE/out" || return 1
+  world
+  touch "$FAKE/sub-denied"
+  ! deploy --yes --name breakingbsyn --ai on && [[ $(created) == 0 ]] && grep -q "Could not read the AI models and quota your subscription has in eastus2. That takes the Reader role on the subscription" "$FAKE/out"
+}
+check "what the subscription does not let the deployer read is said to be unchecked, not taken, missing or used up (DEP-04)" t13t
+
+world
+t13u() {
+  deploy --yes --name breakingbsyn || return 1
+  jq -n '[{resourceGroup: "rg-synthetic", tags: {app: "breaking-b", "breaking-b-deployment": "breakingbsyn"}}]' >"$FAKE/clusters.json"
+  echo Stopped >"$FAKE/power"
+  (cd "$FAKE" && PATH="$WORK/bin:$PATH" "$DEPLOY" --show-endpoints) >"$FAKE/out" 2>&1 &&
+    grep -q "The cluster is stopped, so nothing answers at these addresses. Start it: az aks start -g rg-synthetic -n aks-synthetic" "$FAKE/out" &&
+    ! grep -q "HTTPS is not answering yet" "$FAKE/out" || return 1
+  world
+  touch "$FAKE/no-address"
+  BB_ADDRESS_WAITS=1 BB_ADDRESS_SLEEP=0 deploy --yes --name breakingbsyn --dns-zone "$zone" &&
+    grep -q "write the DNS records with: deploy.sh --after-deployment --subscription $SUB --resource-group rg-synthetic --deployment-id breakingbsyn" "$FAKE/out"
+}
+check "the summary says that a stopped cluster is stopped, and how to write the DNS records once there is an address (DEP-06)" t13u
 
 world
 t13k() {
@@ -1200,20 +1291,30 @@ t29() {
   (cd "$FAKE" && cat "$WORK/bundle/deploy.sh" | env -u BB_TEMPLATE_FILE -u BB_MODELS_FILE PATH="$WORK/bin:$PATH" TMPDIR="$FAKE/tmp" \
     bash -s -- --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn) >"$FAKE/out" 2>&1 &&
     [[ $(param releaseTag) == '"v9.8.7"' && $(param imageDigest) == "\"$DIGEST\"" && $(param releaseCommit) == "\"$RELEASE_COMMIT\"" ]] &&
-    [[ $(param repository) == '"synthetic-owner/breaking-b.fork"' ]] &&
+    [[ $(param repository) == '"synthetic-owner/breaking-b.fork"' && $(param chartDigest) == "\"$CHART_DIGEST\"" ]] &&
     grep -q "^deployment group create " "$FAKE/az.log" && ! grep -q "Bicep" "$FAKE/out" &&
     [[ -z $(ls -A "$FAKE/tmp") ]]
 }
-check "the bundled deploy.sh runs piped without Bicep, installs the release, commit, digest and publishing repository stamped into it, and removes its files (CI-04, DEP-01, DEP-04, SEC-13)" t29
+check "the bundled deploy.sh runs piped without Bicep, installs the release, commit, digests and publishing repository stamped into it, and removes its files (CI-04, DEP-01, DEP-04, SEC-13)" t29
 
 world
 t29d() {
   (cd "$FAKE" && cat "$WORK/bundle/deploy.sh" | env -u BB_TEMPLATE_FILE -u BB_MODELS_FILE PATH="$WORK/bin:$PATH" \
     bash -s -- --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn \
     --release v9.8.6 --image-digest "$DIGEST") >"$FAKE/out" 2>&1 &&
-    [[ $(param releaseTag) == '"v9.8.6"' && $(param releaseCommit) == '""' ]]
+    [[ $(param releaseTag) == '"v9.8.6"' && $(param releaseCommit) == '""' && $(param chartDigest) == '""' ]]
 }
-check "another release than the stamped one is read at its tag, never at the stamped commit (SEC-13)" t29d
+check "another release than the stamped one is read at its tag, never at the stamped commit or with the stamped chart (SEC-13)" t29d
+
+world
+t29i() {
+  (cd "$FAKE" && cat "$WORK/bundle/deploy.sh" | env -u BB_TEMPLATE_FILE -u BB_MODELS_FILE PATH="$WORK/bin:$PATH" \
+    bash -s -- --config "$CONFIG" --resource-group rg-synthetic --hostname bb.example.com --yes --name breakingbsyn) >"$FAKE/out" 2>&1 || return 1
+  # The same release from a checkout keeps the chart it was deployed with; the same tag of another repository does not.
+  deploy --yes --name breakingbsyn --release v9.8.7 && [[ $(param chartDigest) == "\"$CHART_DIGEST\"" ]] &&
+    deploy --yes --name breakingbsyn --release v9.8.7 --repository another/breaking-b && [[ $(param chartDigest) == '""' ]]
+}
+check "an update to the release already installed keeps its chart's digest, for the repository it came from only (SEC-13)" t29i
 
 world
 t29e() {
@@ -1236,9 +1337,11 @@ t29f() {
 check "each bundled asset, piped, prints its own help, and db-connect.sh is one of them (DEP-01, DB-09)" t29f
 
 t29b() {
-  ! "$ROOT/scripts/build/bundle-deploy.sh" --release 9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --repository a/b --template "$WORK/main.json" --out "$WORK/bundle" 2>"$FAKE/out" &&
-    ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest sha256:0 --repository a/b --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
-    ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
+  ! "$ROOT/scripts/build/bundle-deploy.sh" --release 9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --chart-digest "$CHART_DIGEST" --repository a/b --template "$WORK/main.json" --out "$WORK/bundle" 2>"$FAKE/out" &&
+    ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest sha256:0 --chart-digest "$CHART_DIGEST" --repository a/b --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
+    ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --repository a/b --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
+    grep -q -- "--chart-digest takes sha256:" "$FAKE/out" &&
+    ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --chart-digest "$CHART_DIGEST" --template "$WORK/main.json" --out "$WORK/bundle" 2>>"$FAKE/out" &&
     ! grep -n "source \"\$HERE" "$WORK/bundle/deploy.sh" "$WORK/bundle/teardown.sh" "$WORK/bundle/db-connect.sh" | grep -v "type -t bb_value" >>"$FAKE/out"
 }
 check "the bundler refuses a release that is not a tag, a digest that is not one or no repository, and the assets source no repository file" t29b
@@ -1254,7 +1357,7 @@ check "a checkout deploys the default repository's release unless --repository n
 world
 jq '.variables.presets[].systemVmSize = "[variables(\u0027systemVmSize\u0027)]"' "$WORK/main.json" >"$WORK/expression.json"
 t29h() {
-  ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --repository a/b --template "$WORK/expression.json" --out "$WORK/bundle" 2>"$FAKE/out" &&
+  ! "$ROOT/scripts/build/bundle-deploy.sh" --release v9.8.7 --commit "$RELEASE_COMMIT" --digest "$DIGEST" --chart-digest "$CHART_DIGEST" --repository a/b --template "$WORK/expression.json" --out "$WORK/bundle" 2>"$FAKE/out" &&
     grep -q "its small preset is missing or not literal values" "$FAKE/out" &&
     ! BB_TEMPLATE_FILE=$WORK/expression.json deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "The template's small preset is missing or is not literal values" "$FAKE/out"
 }
@@ -1344,11 +1447,50 @@ rm -f "$FAKE/az.log"
 t20b() {
   teardown --yes &&
     grep -q "the gateway's address 203.0.113.10 in the A record bb.example.com in the DNS zone example.com" "$FAKE/out" &&
-    grep -q "^network dns record-set a remove-record -n bb -a 203.0.113.10 -o none --subscription synthetic-dns -g rg-dns -z example.com" "$FAKE/az.log" &&
+    grep -q "^network dns record-set a remove-record -n bb -a 203.0.113.10 --subscription synthetic-dns -g rg-dns -z example.com" "$FAKE/az.log" &&
+    ! grep -q "another DNS provider" "$FAKE/out" &&
     grep -q "^network dns record-set a remove-record -n bb-grafana -a 203.0.113.10 " "$FAKE/az.log" &&
     grep -q "Nothing left" "$FAKE/out" && jq -e 'map(.name) == ["bb-staging"]' "$FAKE/records.json" >/dev/null
 }
 check "teardown removes the gateway's address from both A records in the operator's DNS zone and leaves another host's (TDN-02, TDN-03)" t20b
+
+# The records of names and zones given up since still hold the gateway's address.
+t20r() {
+  owned_world
+  echo breakingbsyn >"$FAKE/created-by"
+  deploy --yes --name breakingbsyn --dns-zone "$zone" && deploy --yes --name breakingbsyn --dns-zone none || return 1
+  teardown --yes && grep -q "Nothing left" "$FAKE/out" && [[ $(jq length "$FAKE/records.json") == 0 ]] || return 1
+  owned_world
+  echo breakingbsyn >"$FAKE/created-by"
+  deploy --yes --name breakingbsyn --dns-zone "$zone" && deploy --yes --name breakingbsyn --hostname new.example.com --grafana-hostname none || return 1
+  teardown --yes && grep -q "Nothing left" "$FAKE/out" && [[ $(jq length "$FAKE/records.json") == 0 ]] || return 1
+  # A zone given up that cannot be read any more does not hold the teardown up, and is reported.
+  owned_world
+  echo breakingbsyn >"$FAKE/created-by"
+  deploy --yes --name breakingbsyn --dns-zone "$zone" && deploy --yes --name breakingbsyn --dns-zone none || return 1
+  touch "$FAKE/zone-denied-example.com"
+  ! teardown --yes && grep -q "^group delete " "$FAKE/az.log" &&
+    grep -q "A records in the DNS zone example.com (could not be read). An earlier run wrote records there: delete those whose metadata has breakingbdeployment=breakingbsyn" "$FAKE/out"
+}
+check "teardown also finds the records of a name or a DNS zone given up since (TDN-02, TDN-03)" t20r
+
+t20s() {
+  owned_world
+  echo breakingbsyn >"$FAKE/created-by"
+  teardown --yes && grep -q "address records at another DNS provider. If you made any for bb.example.com and bb-grafana.example.com, delete them now" "$FAKE/out"
+}
+check "teardown names the hosts whose records are at another DNS provider (TDN-02)" t20s
+
+# The node resource group is one Azure makes: a role on the deployment's own does not reach it.
+t20t() {
+  owned_world
+  echo breakingbsyn >"$FAKE/created-by"
+  touch "$FAKE/nodes-denied"
+  ! teardown --yes && grep -q "^group delete -n rg-synthetic --yes" "$FAKE/az.log" &&
+    grep -q "node resource group rg-synthetic-nodes (could not be read; reading it takes the Reader role on the subscription)" "$FAKE/out" &&
+    [[ $(grep -c "^group exists -n rg-synthetic-nodes" "$FAKE/az.log") == 3 ]]
+}
+check "a node resource group that cannot be read holds up neither the deletion nor the wait, and is reported (TDN-03)" t20t
 
 owned_world
 echo breakingbsyn >"$FAKE/created-by"
@@ -1477,9 +1619,23 @@ t20g() {
   for name in bb bb-grafana; do
     [[ $(param attention) == *"The A record for $name.example.com in the DNS zone example.com pointed at this deployment before; delete it"* ]] || return 1
   done
+  [[ $(param earlierDnsZones) == "[\"$zone\"]" ]] || return 1
   deploy --yes --name breakingbsyn --hostname bb.example.org && [[ $(param attention) != *"pointed at this deployment before"* ]]
 }
 check "moving to another DNS zone names the old records to delete (INF-02, TDN-02)" t20g
+
+# A run by someone who may not make budgets on the subscription, then one by someone who may.
+t20u() {
+  world
+  no_subscription_rights
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == false ]] || return 1
+  rm "$FAKE/scoped-permissions.json"
+  budgets actual80_breakingbsyn
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true ]] && [[ $(jq '.value | length' "$FAKE/budgets.json") == 0 ]] || return 1
+  no_subscription_rights
+  deploy --yes --name breakingbsyn && [[ $(param attention) == *"The budget an earlier run made on the subscription counts the nodes and stays"* ]]
+}
+check "the budget on the subscription takes the place of the group's, so that no alert comes twice (INF-02)" t20u
 
 owned_world
 t20p() {

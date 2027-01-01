@@ -28,6 +28,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
     private const int OlderHeld = 2;
     private const int ReadsAtOnce = 2;
     private const int ReleasesAtStart = 4;
+    private const string Busy = "Older data is being read for other requests. Try again shortly.";
 
     private readonly Lock _gate = new();
     private readonly LinkedList<(string Key, Task<Snapshot> Snapshot)> _older = [];
@@ -233,7 +234,7 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
             // Refused before it takes a place, so a refusal never pushes out a snapshot that works; never queued.
             if (!_reads.Wait(0))
             {
-                throw new SnapshotUnavailableException("Older data is being read for other requests. Try again shortly.");
+                throw new SnapshotUnavailableException(Busy);
             }
 
             if (found.Snapshot is not null)
@@ -251,6 +252,13 @@ public sealed class Snapshots(NpgsqlDataSource database, TimeProvider clock) : I
                 }
 
                 last = before;
+            }
+
+            // A read gives its place back a moment before it counts as ended: until then there is no room.
+            if (_older.Count >= OlderHeld)
+            {
+                _reads.Release();
+                throw new SnapshotUnavailableException(Busy);
             }
 
             var task = ReadHeldAsync(key, read);

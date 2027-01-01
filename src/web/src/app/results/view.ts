@@ -985,7 +985,7 @@ function billedInFull(estimate: Estimate): boolean {
 }
 
 /** Whether a fee schedule has a line of a claim that is not assigned. */
-function unassigned(group: Group): boolean {
+export function unassigned(group: Group): boolean {
   return group.entries.some((e) => billedInFull(e.estimate));
 }
 

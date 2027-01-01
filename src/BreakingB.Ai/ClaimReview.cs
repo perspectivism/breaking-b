@@ -72,7 +72,7 @@ internal static class ClaimReview
                 (Notes.Contains(reason) ? open : fix).Add((line.Id, text));
             }
 
-            fix.AddRange(line.Estimates.Select(Denials.Of).OfType<ReasonBody>().Select(d => (line.Id, d.Text)));
+            fix.AddRange(LineAnswers.Denied(line).Select(d => (line.Id, d)));
 
             // What leaves it without a price is said once, above.
             foreach (var item in line.Attention.Concat(line.Estimates.SelectMany(e => e.Attention)).Where(a => !none.Concat(lacking).Any(r => r.Text == a.Text)))
@@ -90,12 +90,12 @@ internal static class ClaimReview
         [
             .. fix.Count > 0 ? Each(fix, only)
                 : [$"Breaking B found nothing to fix{(only || asked.Count == 0 ? "" : $" on {ClaimAmounts.Lines([.. lines.Select(l => l.Id)])}")}{(lines.Exists(l => ClaimAmounts.WhyNone(l).Count > 0) ? "" : lines.Count == 1 ? ": the line has a price and is not denied" : ": every line has a price and none is denied")}."],
-            .. confirm.Count > 0 ? Each(confirm, only).Prepend("Confirm before the claim is sent:") : [],
-            .. open.Count > 0 ? Each(open, only).Prepend("Good to know:") : [],
+            .. confirm.Count > 0 ? Each(confirm, only).Prepend(ToConfirmHeading) : [],
+            .. open.Count > 0 ? Each(open, only).Prepend(NotesHeading) : [],
         ];
         if (says.Count > MostSentences)
         {
-            says = [.. says.Take(MostSentences), "The estimate shows the rest on each line."];
+            says = [.. says.Take(says[MostSentences - 1] is ToConfirmHeading or NotesHeading ? MostSentences - 1 : MostSentences), "The estimate shows the rest on each line."];
         }
 
         says.Add("Breaking B checks Medicare's prices and coding edits. It cannot see the medical record.");
@@ -108,6 +108,9 @@ internal static class ClaimReview
             PromptVersion = GeneralAnswers.Version,
         };
     }
+
+    private const string ToConfirmHeading = "Confirm before the claim is sent:";
+    private const string NotesHeading = "Good to know:";
 
     // Each thing found once, with the lines it was found on.
     private static IEnumerable<string> Each(List<(string Line, string Text)> found, bool only) =>

@@ -36,7 +36,7 @@ On Azure, run `deploy.sh` with a larger `--app-memory`, in GiB (the default is 3
 bash deploy.sh --resource-group rg-breaking-b --app-memory 4
 ```
 
-`kubectl describe pod` shows the limit now. It covers `api` and `worker`; for another part, [report it](https://github.com/perspectivism/breaking-b/issues), so that a release can raise its limit. A limit above the memory of a node cannot be used in full: the node runs out first. `deploy.sh` refuses one; a small deployment's app nodes have 8 GiB, the others 16.
+`kubectl describe pod` shows the limit now. It covers `api` and `worker`; for another part, [report it](https://github.com/perspectivism/breaking-b/issues), so that a release can raise its limit. A limit above the memory of a node cannot be used in full: the node runs out first. `deploy.sh` takes at most 5 GiB for a small deployment, whose app nodes have 8, and 11 for the others, whose nodes have 16: Azure and the other pods need the rest.
 
 ## Related
 

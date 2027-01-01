@@ -54,6 +54,7 @@ import {
   partial,
   rateName,
   reduces,
+  unassigned,
   sharedLabels,
   spanText,
   freeGroup,
@@ -484,8 +485,12 @@ const inputNames: Readonly<Partial<Record<string, string>>> = {
               }
               @if (reduces(drawn)) {
                 <p class="hint">
-                  Federal cut: the across-the-board cut (sequestration) to what Medicare pays. The
-                  patient does not pay it; the provider receives that much less.
+                  Federal cut: the across-the-board cut (sequestration) to what Medicare pays.
+                  {{
+                    unassigned(group)
+                      ? 'On a line that is not assigned, the patient pays the provider that much more; on any other line, the provider receives that much less.'
+                      : 'The patient does not pay it; the provider receives that much less.'
+                  }}
                 </p>
               }
             </section>
@@ -656,6 +661,7 @@ export class EstimateSet {
   protected readonly systemName = systemName;
   protected readonly rateName = rateName;
   protected readonly reduces = reduces;
+  protected readonly unassigned = unassigned;
   protected readonly ownLabels = ownLabels;
   protected readonly sharedLabels = sharedLabels;
   protected readonly openSpan = openSpan;

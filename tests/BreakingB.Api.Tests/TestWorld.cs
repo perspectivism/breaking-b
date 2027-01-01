@@ -267,6 +267,18 @@ public static class TestWorld
             [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]), Always),
     };
 
+    /// <summary><see cref="Snapshot"/> with the modifiers that say Medicare is expected to deny a line, and that the service is not covered.</summary>
+    public static readonly Snapshot ForDenialNotices = Snapshot with
+    {
+        Codes = Dataset("hcpcs", new CodeSet([Code(Cane, pricing: "32")], Modifiers.Concat(["GA", "GY"]).Select(m => Code(m))), Always),
+    };
+
+    /// <summary><see cref="ForPayees"/> where the clinician's claim takes one unit of <see cref="Visit"/> a line, and the hospital's any number.</summary>
+    public static readonly Snapshot ForPayeesWithLimit = ForPayees with
+    {
+        PractitionerUnitLimits = Dataset("ncci-mue-practitioner", new UnitLimits(new Dictionary<string, UnitLimit> { [Visit] = new(1, 1, "Synthetic rationale", Row("edit_mue", 1)) }.ToFrozenDictionary(), false), Always),
+    };
+
     /// <summary>
     /// <see cref="ForPayees"/> with the equipment, which its supplier bills on a claim of its own, and <see cref="Packaged"/>.
     /// </summary>
@@ -384,6 +396,17 @@ public static class TestWorld
     /// 5 base units at a conversion factor of $20.00.
     /// </summary>
     public const string Timed = "G0500";
+
+    /// <summary>
+    /// The sedation code <see cref="Timed"/> under the physician fee schedule, $60.00 (synthetic), with the share a patient
+    /// pays for a screening that became diagnostic (modifier PT), as data/rules/policy.json states it.
+    /// </summary>
+    public static readonly Snapshot ForScreening = ForQualifyingStatus with
+    {
+        Policy = new Policy([.. ForQualifyingStatus.Policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => p.Name == "screening-became-diagnostic")]),
+        Codes = Dataset("hcpcs", new CodeSet([Code(Timed, pricing: "11")], [Code("PT")]), Always),
+        Physician = Dataset("physician-fee-schedule", new PhysicianRelease([(Timed, string.Empty, Work(2))], [], [("0", "0", new Gpci(1, 1, 1, Row("pfs_gpci", 1)))]), Always),
+    };
 
     /// <summary><see cref="Snapshot"/> with <see cref="Timed"/> as an anesthesia code; on bundle 4, which jobs can pin.</summary>
     public static readonly Snapshot ForAnesthesia = Snapshot with

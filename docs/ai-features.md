@@ -107,8 +107,10 @@ While AI features are on, **Ask about this price** follows every result, includi
 Three more questions use no AI, because Breaking B's own checks and amounts answer them for every line:
 
 - **What is wrong with this claim?** lists what the checks found on each line, what to confirm before the claim is sent, and, as good to know, what was not checked or how Medicare pays the service.
-- **What does the patient owe for each line?** gives the patient's part of each line and of the claim, for each answer still open and each deductible case, then why: a denial, no deductible or coinsurance, or the coinsurance rate.
+- **What does the patient owe for each line?** gives the patient's part of each line and of the claim, for each answer still open and each deductible case, then why: a denial, no deductible or coinsurance, the coinsurance rate and a limit that holds it down, or, on a claim that is not assigned, the limiting charge. Where the hospital and the clinician each bill for a line, each part says whose claim it is.
 - **Which modifiers does each line need?** gives the modifiers each line has, those its rate depends on, and the coding edits one of them lets through or would. It cannot see the medical record, and says so.
+
+These answer for the claim as it is. A question with anything more in it, such as another date or "if it were a rental", goes to the AI, and so does every question on an estimate with [earlier rates](pricing-explanations.md).
 
 What else a question can bring up ([decision 0080](adr/0080-what-the-ask-box-may-look-up.md)):
 

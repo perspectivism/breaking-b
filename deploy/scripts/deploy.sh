@@ -84,8 +84,9 @@
 #                              cluster's API server (default none). An update
 #                              keeps its list; none empties it
 #   --app-memory GIB           APP_MEMORY: the most memory each app and worker
-#                              pod may use, 2 to 16 GiB (default 3). Raise it
-#                              when a pod's log says OutOfMemoryException
+#                              pod may use, 2 to 11 GiB (default 3), and at
+#                              most 5 with small. Raise it when a pod's log
+#                              says OutOfMemoryException
 #   --update-window DAY-TIME   UPDATE_WINDOW: when Azure may upgrade the
 #                              cluster each week, which restarts the app: a day
 #                              and a time in UTC, for four hours (default
@@ -134,6 +135,7 @@ readonly MIN_BICEP=0.36.1
 STAMPED_RELEASE=""
 STAMPED_RELEASE_COMMIT=""
 STAMPED_IMAGE_DIGEST=""
+STAMPED_CHART_DIGEST=""
 STAMPED_REPOSITORY=""
 # The system node pool's smallest and largest size, from
 # deploy/bicep/modules/cluster.bicep.
@@ -365,16 +367,22 @@ summary() {
     attention+=("Import the certificate for $host${grafana:+ and $grafana} (or, if it is there, ask for read access to the vault): az keyvault certificate import --vault-name $vault -n $CERTIFICATE -f <certificate.pfx>. The file holds the certificate, its chain and the private key; if it has a password, add --password. HTTPS starts once it is there (ADR 0031).")
   fi
   # Flux's state: whether the requested release is what runs (DEP-06, DEP-07).
-  local flux release
+  local flux release stopped=0
   release=$(par releaseTag)
+  if [[ $(az aks show -g "$group" -n "$cluster" --query powerState.code -o tsv 2>/dev/null || true) == Stopped ]]; then
+    stopped=1
+    attention+=("The cluster is stopped, so nothing answers at these addresses. Start it: az aks start -g $group -n $cluster")
+  fi
   flux=$(az resource show --ids "$(az aks show -g "$group" -n "$cluster" --query id -o tsv 2>/dev/null)/providers/Microsoft.KubernetesConfiguration/fluxConfigurations/breaking-b" \
     --api-version 2025-04-01 --query properties.complianceState -o tsv 2>/dev/null || true)
-  [[ $flux == Compliant ]] ||
+  [[ $flux == Compliant || $stopped == 1 ]] ||
     attention+=("Flux reports ${flux:-no state} for release $release, so that release may not be running yet. Check again later with deploy.sh --show-endpoints; if it stays so, see Troubleshooting in the deployment docs.")
   local name record held app unread=""
   ip=$(gateway_address "$node_rg" 2>/dev/null) || unread=1
   if [[ -n $unread ]]; then
     attention+=("The gateway's public address could not be read, so $([[ -n $zone ]] && echo "whether the DNS zone ${zone##*/} points to it is not known" || echo "the address to point $host${grafana:+ and $grafana} to is not shown here"). $(address_access "$node_rg") With that role, run deploy.sh $([[ -n $zone ]] && echo "again to write the DNS records" || echo "--show-endpoints again").")
+  elif [[ -z $ip && -n $zone ]]; then
+    attention+=("The gateway has no public address yet, so the DNS zone ${zone##*/} does not point to it. In a few minutes, write the DNS records with: deploy.sh --after-deployment --subscription $sub --resource-group $group --deployment-id $id")
   elif [[ -z $ip ]]; then
     attention+=("The gateway has no public address yet. Run deploy.sh --show-endpoints again in a few minutes: it shows the address to point $host${grafana:+ and $grafana} to.")
   elif [[ -z $zone ]]; then
@@ -396,7 +404,9 @@ summary() {
     done
   fi
   app=$(out urls | jq -r .app)
-  if ! curl -fsS -o /dev/null --max-time 10 "$app"; then
+  if ((stopped)); then
+    :
+  elif ! curl -fsS -o /dev/null --max-time 10 "$app"; then
     attention+=("HTTPS is not answering yet at $app: it needs the certificate, the DNS record and the first start; Flux installs the chart within about 30 minutes of the deployment. If it stays so, see HTTPS does not answer in the troubleshooting guide (docs/deployment/troubleshooting.md).")
   elif [[ -n $grafana ]] && ! curl -fsS -o /dev/null --max-time 10 "$(out urls | jq -r .grafana)api/health"; then
     attention+=("Grafana is not answering yet at $(out urls | jq -r .grafana): the certificate must be for $grafana too, and the name needs its own DNS record.")
@@ -534,6 +544,19 @@ after_deployment() {
     admin_groups=$(jq '[.admins.value[]? | select(.type == "Group")] | length' <<<"$PARAMETERS")
     held=$((admin_groups - $(missing_groups "$OUTPUTS" "$PARAMETERS" | grep -c '^Admin .* missing$' || true)))
     ((held > 0)) || NO_ADMIN=1
+  fi
+
+  # The budget on the subscription counts this group too, so one an earlier
+  # run made on the group alone would send every alert twice.
+  if [[ $(jq -r '.budgetCoversNodes.value' <<<"$PARAMETERS") == true ]]; then
+    local scope budget earlier
+    scope=/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$GROUP
+    earlier=$(bb_budgets "$scope" "$ID" | jq -r '.[] | select(.ours) | .id') ||
+      bb_warn "Could not read the budgets in $GROUP. If an earlier run made one there, its alerts come beside the subscription's."
+    while IFS= read -r budget; do
+      [[ -z $budget ]] || az rest --method delete --url "https://management.azure.com$budget?api-version=2024-08-01" -o none ||
+        bb_warn "Could not delete the earlier budget ${budget##*/} in $GROUP. Its alerts come beside the subscription's."
+    done <<<"$earlier"
   fi
 
   # Audit logging's preload setting takes effect only at a restart, when it
@@ -676,16 +699,23 @@ if [[ $(az group exists -n "$GROUP") == true ]]; then
   HELD=$(az resource list -g "$GROUP" -o json | jq -c '[.[].tags["breaking-b-deployment"] // empty] | unique') ||
     bb_die "Could not list what is in $GROUP; nothing was changed."
   # A run that stopped before its first resource left only the group, which
-  # says who made it: another name would leave the group to nobody.
-  if [[ $HELD == '[]' ]]; then
-    HELD=$(az group show -n "$GROUP" --query 'tags."breaking-b-created-by"' -o tsv) || bb_die "Could not read $GROUP; nothing was changed."
-    HELD=$(jq -nc --arg id "$HELD" '[$id | select(IN("", "None") | not)]')
+  # says who made it: another name would leave the group to nobody. A group
+  # that holds something, or whose maker finished once, was kept by a
+  # teardown, and its maker's settings are not for a new deployment.
+  MAKER=""
+  if [[ $HELD == '[]' && $(az resource list -g "$GROUP" -o json | jq length) == 0 ]]; then
+    MAKER=$(az group show -n "$GROUP" --query 'tags."breaking-b-created-by"' -o tsv) || bb_die "Could not read $GROUP; nothing was changed."
+    if [[ $MAKER == None ]] || ! bb_id_ok "$MAKER"; then MAKER=""; fi
   fi
-  if [[ $HELD != '[]' ]]; then
-    HELD=$({ bb_az_read deployment group list -g "$GROUP" || echo failed; } | jq -c --argjson held "$HELD" 'sort_by(.properties.timestamp)
-      | map(.properties.parameters // {} | select(.releaseTag != null) | {id: .deploymentId.value, name: .name.value}) as $runs
-      | $held | map(. as $id | {id: $id, name: ([$runs[] | select(.id == $id) | .name] | last // $id)})
-      | map(select(.name | test("^[a-z][a-z0-9]{2,15}$")))') ||
+  if [[ $HELD != '[]' || -n $MAKER ]]; then
+    HELD=$({ bb_az_read deployment group list -g "$GROUP" || echo failed; } | jq -c --argjson held "$HELD" --arg maker "$MAKER" --arg new "$NAME_DEFAULT" '
+      def named: test("^[a-z][a-z0-9]{2,15}$");
+      sort_by(.properties.timestamp) | map(select(.properties.parameters.releaseTag != null)
+        | {id: .properties.parameters.deploymentId.value, name: .properties.parameters.name.value, state: .properties.provisioningState}) as $runs
+      | def name: . as $id | [$runs[] | select(.id == $id) | .name] | last // $id;
+      if $maker == "" then $held | map({id: ., name: name} | select(.name | named))
+      elif any($runs[]; .id == $maker and .state == "Succeeded") then []
+      else [{id: $maker, name: ($maker | name | if named then . else $new end)}] end') ||
       bb_die "Could not read the deployments in $GROUP; nothing was changed."
   fi
 fi
@@ -728,12 +758,27 @@ SIZE=$(bb_value SIZE "$(was size small)" "Size (small, standard, large)")
 [[ $SIZE =~ ^(small|standard|large)$ ]] || bb_die "The size is small, standard or large, not $SIZE."
 HOST=$(lower "$(bb_value HOSTNAME "$(was hostname "")" "Hostname people use, such as breaking-b.example.com (a domain you own)")")
 [[ $HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || bb_die "Not a hostname: $HOST"
+# kept NAME PREVIOUS: an optional setting an update keeps, unless it is none.
+kept() {
+  local value
+  value=$(bb_optional "$1")
+  [[ $(lower "$value") == none ]] || printf '%s' "${value:-$2}"
+}
 # Grafana's own name (ADR 0087): beside the app's, so that a certificate for
-# *.example.com is for both. A name such as example.com or example.co.uk,
-# whose second level countries give out, has no room beside it, so Grafana's
-# goes under it.
+# *.example.com is for both. A name such as example.com or example.co.uk has
+# no room beside it: that name would be in a domain registrars sell from, and
+# could be someone else's. Grafana's then goes under it. The Azure DNS zone,
+# when there is one, says where the domain ends; without one, the second
+# levels registrars commonly sell from do.
+DNS_ZONE=$(kept DNS_ZONE "$(was dnsZoneResourceId "")")
 GRAFANA_DEFAULT=${HOST%%.*}-grafana.${HOST#*.}
-[[ $HOST == *.*.* && ! $HOST =~ ^[^.]+\.(ac|co|com|edu|go|gob|gov|govt|id|ltd|me|ne|net|nom|or|org|plc|sch)\.[a-z]{2}$ && ${GRAFANA_DEFAULT%%.*} =~ ^.{1,63}$ ]] || GRAFANA_DEFAULT=grafana.$HOST
+if [[ $HOST != *.*.* || ! ${GRAFANA_DEFAULT%%.*} =~ ^.{1,63}$ ]]; then
+  GRAFANA_DEFAULT=grafana.$HOST
+elif [[ -n $DNS_ZONE ]]; then
+  [[ $GRAFANA_DEFAULT == *."$(lower "${DNS_ZONE##*/}")" ]] || GRAFANA_DEFAULT=grafana.$HOST
+elif [[ $HOST =~ ^[^.]+\.(ac|asso|biz|co|com|edu|firm|go|gob|gouv|gov|govt|gv|id|in|info|ltd|me|mil|name|ne|net|nom|or|org|plc|pro|sch|web)\.[a-z]{2}$ || $HOST =~ ^[^.]+\.[a-z]{2}\.(com|net|org)$ ]]; then
+  GRAFANA_DEFAULT=grafana.$HOST
+fi
 if jq -e 'has("grafanaHostname")' <<<"$PREVIOUS" >/dev/null; then
   GRAFANA_DEFAULT=$(was grafanaHostname "")
   GRAFANA_DEFAULT=${GRAFANA_DEFAULT:-none}
@@ -742,13 +787,6 @@ GRAFANA_HOST=$(lower "$(bb_value GRAFANA_HOSTNAME "$GRAFANA_DEFAULT" "Grafana's 
 [[ $GRAFANA_HOST != none ]] || GRAFANA_HOST=""
 [[ -z $GRAFANA_HOST || $GRAFANA_HOST =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || bb_die "Not a hostname: $GRAFANA_HOST"
 [[ $GRAFANA_HOST != "$HOST" ]] || bb_die "Grafana needs an address of its own, not $HOST. Give another --grafana-hostname, or none to leave Grafana out."
-# kept NAME PREVIOUS: an optional setting an update keeps, unless it is none.
-kept() {
-  local value
-  value=$(bb_optional "$1")
-  [[ $(lower "$value") == none ]] || printf '%s' "${value:-$2}"
-}
-DNS_ZONE=$(kept DNS_ZONE "$(was dnsZoneResourceId "")")
 if [[ -n $DNS_ZONE ]]; then
   zone_name=$(az resource show --ids "$DNS_ZONE" --query name -o tsv 2>/dev/null) ||
     bb_die "No DNS zone $DNS_ZONE, or you may not read it."
@@ -777,7 +815,7 @@ UPDATE_WINDOW=$(lower "$(opt UPDATE_WINDOW "$(was updateWindow Sunday-07:00)")")
   bb_die "The update window is a day and a time in UTC, such as Sunday-07:00, not $UPDATE_WINDOW."
 UPDATE_WINDOW=${UPDATE_WINDOW^}
 APP_MEMORY=$(opt APP_MEMORY "$(was appMemoryGiB 3)")
-[[ $APP_MEMORY =~ ^([2-9]|1[0-6])$ ]] || bb_die "The app's memory is 2 to 16, in GiB, not $APP_MEMORY."
+[[ $APP_MEMORY =~ ^([2-9]|1[01])$ ]] || bb_die "The app's memory is 2 to 11, in GiB, not $APP_MEMORY."
 # Optional security features, off by default for their cost (SEC-15).
 DEFENDER=$(opt DEFENDER "$(was defender off)")
 AUDIT_LOGS=$(opt AUDIT_LOGS "$(was auditLogs off)")
@@ -804,6 +842,15 @@ RELEASE_COMMIT=""
 # that workflow's signature, so a fork's release installs the fork's own.
 REPOSITORY=$(opt REPOSITORY "${STAMPED_REPOSITORY:-$(was repository perspectivism/breaking-b)}")
 [[ $REPOSITORY =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || bb_die "The repository is OWNER/NAME, as GitHub shows it: $REPOSITORY"
+# The chart by its digest, which its version tag cannot be moved from
+# (SEC-13): the stamped release's, or the one this release was last deployed
+# with; for any other, a checkout's among them, Flux takes the version tag.
+CHART_DIGEST=""
+if [[ $RELEASE == "$STAMPED_RELEASE" && $REPOSITORY == "$STAMPED_REPOSITORY" ]]; then
+  CHART_DIGEST=$STAMPED_CHART_DIGEST
+elif [[ $RELEASE == "$(was releaseTag "")" && $REPOSITORY == "$(was repository "")" ]]; then
+  CHART_DIGEST=$(was chartDigest "")
+fi
 BUDGET=$((($(cost "$SIZE") + 99) / 100 * 100))
 [[ $SIZE != "$(was size "")" ]] || BUDGET=$(was budgetAmount "$BUDGET")
 BUDGET=$(opt BUDGET "$BUDGET")
@@ -825,11 +872,16 @@ jq -e 'all(test("^[0-9]{1,3}(\\.[0-9]{1,3}){3}(/[0-9]{1,2})?$"))' <<<"$API_CIDRS
   bb_die "API server addresses are IPv4 addresses or ranges: $CIDRS"
 
 bb_step "3. Preflight"
+# What the subscription offers can be read only with a role on it: Azure
+# answers someone whose roles are on the resource group alone with a refusal,
+# which is never taken for "not offered" or "taken". Such checks go in
+# UNCHECKED and are left to the deployment itself.
+UNCHECKED=()
 # Provider registrations.
 missing=()
 for provider in "${PROVIDERS[@]}" $(on "$AI" && echo Microsoft.CognitiveServices); do
-  state=$(az provider show -n "$provider" --query registrationState -o tsv 2>/dev/null || echo NotRegistered)
-  [[ $state == Registered ]] || missing+=("$provider")
+  state=$(bb_az_read provider show -n "$provider" --query registrationState 2>/dev/null) || { UNCHECKED+=("the resource providers and what $LOCATION offers"); break; }
+  [[ $state == '"Registered"' ]] || missing+=("$provider")
 done
 if ((${#missing[@]})); then
   bb_die "These resource providers are not registered: ${missing[*]}. Run, then try again:$(printf '\n  az provider register --wait --namespace %s' "${missing[@]}")"
@@ -840,9 +892,11 @@ offers() {
   az provider show -n "$1" --query "resourceTypes[?resourceType=='$2'].locations[]" -o json |
     jq -e --arg loc "$LOCATION" 'any(.[]; (ascii_downcase | gsub(" "; "")) == $loc)' >/dev/null
 }
-offers Microsoft.ContainerService managedClusters || bb_die "AKS is not offered in $LOCATION. Choose another --location."
-offers Microsoft.DBforPostgreSQL flexibleServers ||
-  bb_die "Azure Database for PostgreSQL flexible server is not offered in $LOCATION. Choose another --location."
+if ((${#UNCHECKED[@]} == 0)); then
+  offers Microsoft.ContainerService managedClusters || bb_die "AKS is not offered in $LOCATION. Choose another --location."
+  offers Microsoft.DBforPostgreSQL flexibleServers ||
+    bb_die "Azure Database for PostgreSQL flexible server is not offered in $LOCATION. Choose another --location."
+fi
 
 # Whether this is an update: anything in the group tagged with the
 # deployment's ID, not only its cluster, so a deployment that stopped
@@ -883,12 +937,17 @@ fi
 PRESET=$(bb_preset "$TEMPLATE" "$SIZE") || bb_die "The template's $SIZE preset is missing or is not literal values; use a release's own deploy.sh."
 VM_SIZE=$(jq -r .vmSize <<<"$PRESET")
 SYSTEM_VM_SIZE=$(jq -r .systemVmSize <<<"$PRESET")
-SKUS=$(for size in $(printf '%s\n' "$SYSTEM_VM_SIZE" "$VM_SIZE" | sort -u); do
+SKUS='[]'
+SIZES=("$SYSTEM_VM_SIZE")
+[[ $VM_SIZE == "$SYSTEM_VM_SIZE" ]] || SIZES+=("$VM_SIZE")
+for size in "${SIZES[@]}"; do
   # --all: without it, a size this subscription may not use looks like one that is not offered.
-  az vm list-skus -l "$LOCATION" --size "$size" --resource-type virtualMachines --all -o json
-done | jq -cs --arg user "$VM_SIZE" --arg system "$SYSTEM_VM_SIZE" 'add | map(select(.name == $user or .name == $system))')
+  found=$(bb_az_read vm list-skus -l "$LOCATION" --size "$size" --resource-type virtualMachines --all 2>/dev/null) ||
+    { UNCHECKED+=("the node sizes and your vCPU quota in $LOCATION"); SIZES=(); break; }
+  SKUS=$(jq -c --argjson found "${found:-[]}" --arg size "$size" '. + ($found | map(select(.name == $size)))' <<<"$SKUS")
+done
 # Each pool's size must be offered, unrestricted and, with zones, in three.
-for size in "$SYSTEM_VM_SIZE" "$VM_SIZE"; do
+for size in ${SIZES[@]+"${SIZES[@]}"}; do
   sku=$(jq -c --arg size "$size" 'map(select(.name == $size)) | first // empty' <<<"$SKUS")
   [[ -n $sku ]] || bb_die "$size is not offered in $LOCATION. Choose another --location."
   jq -e '[.restrictions[]? | select(.type == "Location")] | length == 0' <<<"$sku" >/dev/null ||
@@ -898,25 +957,40 @@ for size in "$SYSTEM_VM_SIZE" "$VM_SIZE"; do
       bb_die "$size has fewer than three zones for this subscription in $LOCATION. Choose another --location, or --zone-redundant off."
   fi
 done
-vcpus() { jq -r --arg size "$1" 'map(select(.name == $size)) | first | [.capabilities[]? | select(.name == "vCPUs") | .value] | first // 0' <<<"$SKUS"; }
+vcpus() { jq -r --arg size "$1" 'map(select(.name == $size)) | first // {} | [.capabilities[]? | select(.name == "vCPUs") | .value] | first // 0' <<<"$SKUS"; }
 family() { jq -r --arg size "$1" 'map(select(.name == $size)) | first | .family' <<<"$SKUS"; }
 SYSTEM_VCPUS=$(vcpus "$SYSTEM_VM_SIZE")
 VCPUS=$(vcpus "$VM_SIZE")
-NODE_MEMORY=$(jq -r --arg size "$VM_SIZE" 'map(select(.name == $size)) | first | [.capabilities[]? | select(.name == "MemoryGB") | .value | tonumber | floor] | first // 0' <<<"$SKUS")
-((NODE_MEMORY == 0 || APP_MEMORY < NODE_MEMORY)) ||
-  bb_die "The $SIZE size's nodes have $NODE_MEMORY GiB of memory in all, so the app cannot have $APP_MEMORY. Give a smaller --app-memory$([[ $SIZE == small ]] && echo ", or deploy with --size standard")."
-USAGE=$(az vm list-usage -l "$LOCATION" -o json)
+# What Azure and the other pods leave of a node's memory: AKS keeps up to a
+# quarter of it for itself
+# (https://learn.microsoft.com/azure/aks/node-resource-reservations,
+# retrieved 2026-12-31). The rest of the margin is this script's own.
+NODE_MEMORY=$(jq -r --arg size "$VM_SIZE" 'map(select(.name == $size)) | first // {} | [.capabilities[]? | select(.name == "MemoryGB") | .value | tonumber | floor] | first // 0' <<<"$SKUS")
+MOST_MEMORY=$((NODE_MEMORY * 7 / 10))
+((NODE_MEMORY == 0 || APP_MEMORY <= MOST_MEMORY)) ||
+  bb_die "The $SIZE size's nodes have $NODE_MEMORY GiB of memory, of which a pod can have $MOST_MEMORY: Azure and the other pods need the rest. Give an --app-memory of $MOST_MEMORY or less$([[ $SIZE == small ]] && echo ", or deploy with --size standard")."
+USAGE='[]'
+if ((${#SIZES[@]})); then
+  USAGE=$(bb_az_read vm list-usage -l "$LOCATION" 2>/dev/null) || { UNCHECKED+=("your vCPU quota in $LOCATION"); SIZES=(); }
+fi
 # An update already holds its nodes, which the usage counts: they are free
 # for it (DEP-04). A node pool's machine size cannot change in place, so an
 # update stops before deploying when either pool has another.
 POOLS='[]'
 if ((REDEPLOY)); then
-  CLUSTER=$(az aks show -g "$GROUP" -n "aks-$NAME" --query '{power: powerState.code, pools: agentPoolProfiles[].{name: name, vmSize: vmSize, count: count, zones: availabilityZones}}' -o json 2>/dev/null) || CLUSTER='{}'
+  # A cluster that cannot be read is not one that is not there: its nodes
+  # would go back to their first number.
+  CLUSTER=$(bb_az_read aks show -g "$GROUP" -n "aks-$NAME" --query '{power: powerState.code, pools: agentPoolProfiles[].{name: name, vmSize: vmSize, count: count, zones: availabilityZones}}') ||
+    bb_die "Could not read the cluster aks-$NAME; nothing was changed. See the message above."
+  CLUSTER=${CLUSTER:-"{}"}
   POOLS=$(jq -c '.pools // []' <<<"$CLUSTER")
   [[ $(jq -r '.power // empty' <<<"$CLUSTER") != Stopped ]] ||
     bb_die "The cluster aks-$NAME is stopped, and Azure changes no stopped cluster; nothing was changed. Start it, then run this again: az aks start -g $GROUP -n aks-$NAME"
   ! on "$ZONES" || jq -e 'all((.zones // []) != [])' <<<"$POOLS" >/dev/null ||
     bb_die "The cluster's nodes are not spread over zones, and Azure cannot change that in a node pool that exists; nothing was changed. Use --zone-redundant off, or deploy a second one with a new --name and hostname."
+  # From what it was made with: Azure's own answer can name zones it chose itself.
+  on "$ZONES" || [[ $(was zoneRedundant off) != on || $POOLS == '[]' ]] ||
+    bb_die "The cluster's nodes are spread over zones, and Azure cannot change that in a node pool that exists; nothing was changed. Leave --zone-redundant on, or deploy a second one with a new --name and hostname."
   held=$(jq -r --arg name system '[.[] | select(.name == $name) | .vmSize] | first // empty' <<<"$POOLS")
   [[ -z $held || $held == "$SYSTEM_VM_SIZE" ]] ||
     bb_die "The cluster's system node pool runs $held; this release needs $SYSTEM_VM_SIZE (AKS system pools need at least 4 vCPUs, and a node pool's size cannot change in place). Tear the deployment down and deploy again, or keep the earlier release."
@@ -926,7 +1000,8 @@ if ((REDEPLOY)); then
 fi
 # Quota in each family the pools use, and in total.
 # An automatic upgrade adds one node of a pool while it replaces the others.
-for quota in $(printf '%s\n' "$(family "$SYSTEM_VM_SIZE")" "$(family "$VM_SIZE")" | sort -u) cores; do
+# SIZES is empty when the sizes or the quota could not be read.
+for quota in $( ((${#SIZES[@]} == 0)) || { printf '%s\n' "$(family "$SYSTEM_VM_SIZE")" "$(family "$VM_SIZE")" | sort -u; echo cores; }); do
   start=0 max=0 held=0 spare=0
   if [[ $quota == cores || $quota == "$(family "$SYSTEM_VM_SIZE")" ]]; then
     start=$((start + SYSTEM_MIN_NODES * SYSTEM_VCPUS)) max=$((max + SYSTEM_MAX_NODES * SYSTEM_VCPUS)) spare=$SYSTEM_VCPUS
@@ -987,23 +1062,35 @@ else
 fi
 
 # Names that must be unique across Azure, and soft-deleted ones (INF-03).
-name_free() {
-  local kv=kv-$1 pg=psql-$1 ai=ai-$1 api=https://management.azure.com/subscriptions/$SUBSCRIPTION/providers
+# name_state NAME: free, taken, or unread when Azure would not say.
+name_state() {
+  local kv=kv-$1 pg=psql-$1 ai=ai-$1 api=https://management.azure.com/subscriptions/$SUBSCRIPTION/providers answer answers=()
   kv=${kv:0:24}
-  az rest --method post --url "$api/Microsoft.KeyVault/checkNameAvailability?api-version=2025-05-01" \
-    --body "{\"name\":\"$kv\",\"type\":\"Microsoft.KeyVault/vaults\"}" --query nameAvailable -o tsv | grep -qx true || return 1
-  [[ -z $(az keyvault list-deleted --resource-type vault --query "[?name=='$kv'].name" -o tsv) ]] || return 1
-  az rest --method post --url "$api/Microsoft.DBforPostgreSQL/checkNameAvailability?api-version=2025-08-01" \
-    --body "{\"name\":\"$pg\",\"type\":\"Microsoft.DBforPostgreSQL/flexibleServers\"}" --query nameAvailable -o tsv | grep -qx true || return 1
+  # ask ARGS...: whether one name is free, true or false; deleted ARGS...: the
+  # same from a list of the soft-deleted ones that have it.
+  ask() { answers+=("$(bb_az_read rest --method post "$@" 2>/dev/null || echo unread)"); }
+  deleted() { answers+=("$(bb_az_read "$@" 2>/dev/null | jq -r 'length == 0' || echo unread)"); }
+  ask --url "$api/Microsoft.KeyVault/checkNameAvailability?api-version=2025-05-01" \
+    --body "{\"name\":\"$kv\",\"type\":\"Microsoft.KeyVault/vaults\"}" --query nameAvailable
+  deleted keyvault list-deleted --resource-type vault --query "[?name=='$kv'].name"
+  ask --url "$api/Microsoft.DBforPostgreSQL/checkNameAvailability?api-version=2025-08-01" \
+    --body "{\"name\":\"$pg\",\"type\":\"Microsoft.DBforPostgreSQL/flexibleServers\"}" --query nameAvailable
   if on "$AI"; then
-    az rest --method post --url "$api/Microsoft.CognitiveServices/checkDomainAvailability?api-version=2025-12-01" \
-      --body "{\"subdomainName\":\"$ai\",\"type\":\"Microsoft.CognitiveServices/accounts\"}" --query isSubdomainAvailable -o tsv | grep -qx true || return 1
-    [[ -z $(az cognitiveservices account list-deleted --query "[?name=='$ai'].name" -o tsv) ]] || return 1
+    ask --url "$api/Microsoft.CognitiveServices/checkDomainAvailability?api-version=2025-12-01" \
+      --body "{\"subdomainName\":\"$ai\",\"type\":\"Microsoft.CognitiveServices/accounts\"}" --query isSubdomainAvailable
+    deleted cognitiveservices account list-deleted --query "[?name=='$ai'].name"
   fi
+  for answer in "${answers[@]}"; do [[ $answer != false ]] || { echo taken; return; }; done
+  for answer in "${answers[@]}"; do [[ $answer == true ]] || { echo unread; return; }; done
+  echo free
 }
 if ((!REDEPLOY)); then
   tries=0
-  until name_free "$NAME"; do
+  while state=$(name_state "$NAME"); [[ $state != free ]]; do
+    if [[ $state == unread ]]; then
+      UNCHECKED+=("whether the names built from $NAME are free")
+      break
+    fi
     [[ $NAME == "$NAME_DEFAULT" ]] ||
       bb_die "A name built from $NAME is taken, or held by a soft-deleted Key Vault or Foundry resource. Choose another --name, or purge the deleted one (teardown.sh --purge)."
     ((++tries < 5)) || bb_die "Could not find a free name; pass --name."
@@ -1012,6 +1099,8 @@ if ((!REDEPLOY)); then
   done
 fi
 ID=${ID:-$NAME}
+((${#UNCHECKED[@]} == 0)) ||
+  bb_warn "Could not check $(printf '%s\n' "${UNCHECKED[@]}" | paste -sd ';' - | sed 's/;/; /g'). Checking takes the Reader role on the subscription. The deployment goes on and stops partway if Azure refuses one of them."
 
 # Permission to create resources and assign roles.
 GROUP_SCOPE=/subscriptions/$SUBSCRIPTION/resourceGroups/$GROUP
@@ -1025,7 +1114,7 @@ fi
 for action in Microsoft.Resources/deployments/write Microsoft.ContainerService/managedClusters/write \
   Microsoft.Authorization/roleAssignments/write; do
   bb_may "$PERMISSION_SCOPE" "$action" ||
-    bb_die "You may not $action in $GROUP. Deploying needs Owner, or Contributor with Role Based Access Control Administrator, on the resource group."
+    bb_die "You may not $action in $GROUP. Deploying needs Owner, or Contributor with Role Based Access Control Administrator, on the resource group, and Reader on the subscription."
 done
 if [[ -n $DNS_ZONE ]]; then
   bb_may "$DNS_ZONE" Microsoft.Network/dnsZones/A/write ||
@@ -1044,19 +1133,23 @@ if bb_may "$SUB_SCOPE" Microsoft.Consumption/budgets/write 2>/dev/null && bb_may
   ! jq -e --arg name "/budget-$NAME" 'any(.[]; (.id | endswith($name)) and (.ours | not))' <<<"$BUDGETS" >/dev/null ||
     bb_die "The subscription's budget budget-$NAME does not belong to deployment $ID in $GROUP; nothing was changed. Choose another --name."
 else
-  attend "The budget alert counts only what is in $GROUP, not the cluster's nodes, which are most of the cost: you may not create budgets on the subscription. For an alert on all of it, someone who also has Contributor on the subscription runs deploy.sh again with the same --name and settings."
+  attend "The budget alert counts only what is in $GROUP, not the cluster's nodes, which are most of the cost: you may not create budgets on the subscription. For an alert on all of it, someone who also has Contributor on the subscription runs deploy.sh again with the same --name and settings.$([[ $(was budgetCoversNodes off) != on ]] || echo " The budget an earlier run made on the subscription counts the nodes and stays, with that run's amount and addresses.")"
 fi
 # An update keeps its budget's start date, which names the month it was made in.
 BUDGET_START=$(jq -r --arg name "/budget-$NAME" 'first(.[] | select(.ours and (.id | endswith($name))) | .start) // empty' <<<"${BUDGETS:-[]}")
 
 # Directory: app registrations, sign-in consent, people and groups.
+ROLES_READ=1
 DIRECTORY_ROLES=$(az rest --method get --url "https://graph.microsoft.com/v1.0/$DEPLOYER_PATH/memberOf/microsoft.graph.directoryRole?\$select=displayName" \
-  --query "value[].displayName" -o json 2>/dev/null || echo '[]')
+  --query "value[].displayName" -o json 2>/dev/null) || { ROLES_READ=0; DIRECTORY_ROLES='[]'; }
+readonly READ_DIRECTORY="A service principal, such as the one GitHub Actions signs in with, reads the directory only with the Directory Readers role in Microsoft Entra ID; ask an administrator to give it."
 has_role() { jq -e --argjson want "$1" 'any(.[]; . as $r | $want | index($r))' <<<"$DIRECTORY_ROLES" >/dev/null; }
 if ! has_role '["Application Administrator","Application Developer","Cloud Application Administrator","Global Administrator"]'; then
   [[ $(az rest --method get --url https://graph.microsoft.com/v1.0/policies/authorizationPolicy \
-    --query defaultUserRolePermissions.allowedToCreateApps -o tsv 2>/dev/null) == true && $DEPLOYER_TYPE == User ]] ||
+    --query defaultUserRolePermissions.allowedToCreateApps -o tsv 2>/dev/null) == true && $DEPLOYER_TYPE == User ]] || {
+    ((ROLES_READ)) || bb_die "Could not read which directory roles you hold, so whether you may create app registrations is not known. $READ_DIRECTORY"
     bb_die "You may not create app registrations in this tenant. Ask for the Application Developer role, or ask an Application Administrator to run deploy.sh."
+  }
 fi
 # An app registration with this deployment's unique name may be another's: the
 # same ID in another subscription or resource group of the tenant. Deploying
@@ -1096,26 +1189,41 @@ fi
 
 # principal ENTRY: prints {objectId, name, type} for a user principal name or
 # an object ID, or for a display name that only one user or group has (IAM-05);
-# prints the matches as an array when it is not exactly one.
+# prints the matches as an array when it is not exactly one, and "refused"
+# when Microsoft Graph refuses to look, which is not "no such person".
 principal() {
-  local found quoted
+  local found="" groups="" quoted status=0 type=User
   if [[ $1 == *@* || $1 =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
-    if found=$(az ad user show --id "$1" --query '{objectId: id, name: userPrincipalName}' -o json 2>/dev/null); then
-      jq -c '. + {type: "User"}' <<<"$found"
-    elif found=$(az ad group show --group "$1" --query '{objectId: id, name: displayName}' -o json 2>/dev/null); then
-      jq -c '. + {type: "Group"}' <<<"$found"
-    else
-      echo '[]'
+    found=$(look user show --id "$1" --query '{objectId: id, name: userPrincipalName}') || status=$?
+    if ((status == 1)); then
+      status=0 type=Group
+      found=$(look group show --group "$1" --query '{objectId: id, name: displayName}') || status=$?
     fi
+    case $status in 0) jq -c --arg type "$type" '. + {type: $type}' <<<"$found" ;; 1) echo '[]' ;; *) echo '"refused"' ;; esac
     return
   fi
   # OData quotes a single quote by doubling it. --display-name would match prefixes.
   quoted=${1//\'/\'\'}
   # shellcheck disable=SC2016 # backticks are JMESPath literals
-  {
-    az ad user list --filter "displayName eq '$quoted'" --query '[].{objectId: id, name: userPrincipalName, type: `User`}' -o json
-    az ad group list --filter "displayName eq '$quoted'" --query '[].{objectId: id, name: displayName, type: `Group`}' -o json
-  } | jq -c -s 'add | if length == 1 then .[0] else . end'
+  found=$(look user list --filter "displayName eq '$quoted'" --query '[].{objectId: id, name: userPrincipalName, type: `User`}') || status=$?
+  # shellcheck disable=SC2016
+  ((status)) || groups=$(look group list --filter "displayName eq '$quoted'" --query '[].{objectId: id, name: displayName, type: `Group`}') || status=$?
+  case $status in
+    0) jq -c -s 'add | if length == 1 then .[0] else . end' <<<"$found $groups" ;;
+    1) return 1 ;;
+    *) echo '"refused"' ;;
+  esac
+}
+# look ARGS...: what an az ad command answers, as JSON. Fails with 1 when it
+# finds nothing, and with 2 when Microsoft Graph refuses, which az says only
+# in words.
+look() {
+  local errors status=0
+  errors=$(mktemp)
+  az ad "$@" -o json 2>"$errors" || status=1
+  if ((status)) && grep -qiE 'insufficient privileges|Authorization_RequestDenied|forbidden' "$errors"; then status=2; fi
+  rm -f -- "$errors"
+  return "$status"
 }
 
 # principals KIND LIST: sets PRINCIPALS to the entries as [{objectId, type,
@@ -1126,6 +1234,8 @@ principals() {
   local entry found result='[]'
   while IFS= read -r entry; do
     found=$(principal "$entry") || bb_die "Could not look up $entry in this tenant (in the $1 list)."
+    [[ $found != '"refused"' ]] ||
+      bb_die "You may not look up $entry in this tenant (in the $1 list). $READ_DIRECTORY"
     if [[ $(jq -r type <<<"$found") == array ]]; then
       [[ $(jq length <<<"$found") -gt 0 ]] || bb_die "No user or group $entry in this tenant (in the $1 list)."
       bb_die "$entry names $(jq length <<<"$found") users or groups (in the $1 list); give a user principal name or an object ID instead:
@@ -1180,8 +1290,9 @@ if on "$AI"; then
   SEARCH_CAPACITY=$(bb_optional AI_EMBEDDINGS_CAPACITY)
   SEARCH_CAPACITY=${SEARCH_CAPACITY:-$(ran embeddings capacity)}
   [[ $AI_CAPACITY =~ ^[1-9][0-9]*$ && ${SEARCH_CAPACITY:-1} =~ ^[1-9][0-9]*$ ]] || bb_die "The AI capacity is a whole number of thousands of tokens per minute."
-  MODELS_JSON=$(bb_az_json cognitiveservices model list -l "$LOCATION")
-  AI_USAGE=$(bb_az_json cognitiveservices usage list -l "$LOCATION")
+  # Without these no model can be chosen, so they are not left to the deployment.
+  { MODELS_JSON=$(bb_az_read cognitiveservices model list -l "$LOCATION") && AI_USAGE=$(bb_az_read cognitiveservices usage list -l "$LOCATION") && [[ -n $MODELS_JSON && -n $AI_USAGE ]]; } ||
+    bb_die "Could not read the AI models and quota your subscription has in $LOCATION. That takes the Reader role on the subscription. Nothing was created."
   # Roles that share a model share its quota: thousands planned per model, as
   # JSON.
   planned='{}'
@@ -1298,12 +1409,20 @@ fi
 # operator to delete, since something else may use it by now. One whose name is
 # still in use, no other zone having been named, is still needed.
 OLD_ZONE=$(was dnsZoneResourceId "")
-if [[ -n $OLD_ZONE ]]; then
+# Every other zone deploy.sh wrote in before, so that teardown.sh looks there too.
+EARLIER_ZONES=$(jq -c --arg now "$DNS_ZONE" '[.earlierDnsZones.value[]?, (.dnsZoneResourceId.value // empty)]
+  | map(select(. != "" and ascii_downcase != ($now | ascii_downcase))) | unique_by(ascii_downcase)' <<<"$PREVIOUS")
+if [[ -z $OLD_ZONE ]]; then
+  for name in $(was hostname "") $(was grafanaHostname ""); do
+    [[ $name == "$HOST" || $name == "$GRAFANA_HOST" ]] ||
+      attend "The address record for $name at your DNS provider, if you made one, pointed at this deployment before; delete it if nothing else uses it."
+  done
+else
   for name in $(was hostname "") $(was grafanaHostname ""); do
     if [[ $name != "$HOST" && $name != "$GRAFANA_HOST" ]] || [[ -n $DNS_ZONE && $(lower "$OLD_ZONE") != "$(lower "$DNS_ZONE")" ]]; then
       attend "The A record for $name in the DNS zone ${OLD_ZONE##*/} pointed at this deployment before; delete it if nothing else uses it."
     elif [[ -z $DNS_ZONE ]]; then
-      attend "The A record for $name in the DNS zone ${OLD_ZONE##*/} still points at this deployment and is needed. From now on, deploy.sh does not update it and teardown.sh does not remove it."
+      attend "The A record for $name in the DNS zone ${OLD_ZONE##*/}, if there is one, is still needed. deploy.sh does not update it from now on; teardown.sh still removes this deployment's address from it."
     fi
   done
 fi
@@ -1323,22 +1442,22 @@ ATTENTION_JSON=$(if ((${#ATTENTION[@]})); then printf '%s\n' "${ATTENTION[@]}" |
 jq -n \
   --arg id "$ID" --arg name "$NAME" --arg location "$LOCATION" --arg size "$SIZE" --arg host "$HOST" --arg grafana "$GRAFANA_HOST" --argjson verified "$HOSTNAME_VERIFIED" \
   --arg codex "$CODEX_CALLBACK" \
-  --arg zone "$DNS_ZONE" --argjson created "$CREATED_GROUP" --arg deployer "$DEPLOYER" --arg type "$DEPLOYER_TYPE" \
+  --arg zone "$DNS_ZONE" --argjson earlier "$EARLIER_ZONES" --argjson created "$CREATED_GROUP" --arg deployer "$DEPLOYER" --arg type "$DEPLOYER_TYPE" \
   --argjson admins "$ADMINS_PARAM" --argjson users "$USERS_PARAM" --argjson readers "$READERS" \
   --argjson consent "$CONSENT" --argjson cidrs "$API_CIDRS" --argjson zones "$(on "$ZONES" && echo true || echo false)" \
   --arg window "$UPDATE_WINDOW" --argjson memory "$APP_MEMORY" --argjson disk "$DB_GIB_NOW" \
   --argjson defender "$(on "$DEFENDER" && echo true || echo false)" --argjson audit "$(on "$AUDIT_LOGS" && echo true || echo false)" \
   --argjson ai "$(on "$AI" && echo true || echo false)" --argjson deployments "$AI_DEPLOYMENTS" \
   --arg limits "$([[ $LIMITS == '{}' ]] || echo "$LIMITS")" --argjson budget "$BUDGET" --argjson emails "$BUDGET_EMAILS" \
-  --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --arg repository "$REPOSITORY" --argjson attention "$ATTENTION_JSON" \
+  --arg release "$RELEASE" --arg commit "$RELEASE_COMMIT" --arg digest "$DIGEST" --arg chart "$CHART_DIGEST" --arg repository "$REPOSITORY" --argjson attention "$ATTENTION_JSON" \
   --argjson pools "$POOLS" --argjson nodes "$BUDGET_COVERS_NODES" --arg start "$BUDGET_START" '
   def nodes($pool): [$pools[] | select(.name == $pool) | .count] | first // 0;
   {"$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#", contentVersion: "1.0.0.0",
    parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, grafanaHostname: $grafana, hostnameVerified: $verified, mcpClientCallbacks: [$codex],
-     dnsZoneResourceId: $zone, systemNodeCount: nodes("system"), userNodeCount: nodes("user"), createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
+     dnsZoneResourceId: $zone, earlierDnsZones: $earlier, systemNodeCount: nodes("system"), userNodeCount: nodes("user"), createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
      admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
      zoneRedundant: $zones, updateWindow: $window, appMemoryGiB: $memory, databaseStorageGiB: $disk, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
-     budgetEmails: $emails, budgetCoversNodes: $nodes, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, repository: $repository, attention: $attention}
+     budgetEmails: $emails, budgetCoversNodes: $nodes, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, chartDigest: $chart, repository: $repository, attention: $attention}
      + (if $start == "" then {} else {budgetStartDate: $start} end)
      | map_values({value: .}))}' >"$WORK/parameters.json"
 

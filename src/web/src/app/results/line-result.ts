@@ -55,7 +55,8 @@ import { sourceText } from '../shared/source-text';
         <!-- With its fee schedule amount below, a denied line would read as one Medicare pays. -->
         <p class="denial">
           <app-status kind="critical" class="reason"
-            >Medicare pays nothing for this line. {{ denial() }}</app-status
+            >Medicare pays {{ e.payee ? 'the ' + e.payee + ' ' : '' }}nothing for this line.
+            {{ denial() }}</app-status
           >
         </p>
       }

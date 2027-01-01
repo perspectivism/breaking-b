@@ -57,4 +57,7 @@ public static class CommonRules
     public const string Sequestration = "common.sequestration";
     public const string SuppliedRate = "common.supplied-rate";
     public const string Validity = "common.validity";
+
+    /// <summary>The step that holds a coinsurance to its limit, by its name: the limits are rules of the payment systems.</summary>
+    public const string LimitedCoinsurance = "Coinsurance after its limit";
 }

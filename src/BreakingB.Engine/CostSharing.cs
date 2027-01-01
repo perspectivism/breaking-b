@@ -297,7 +297,7 @@ internal static class CostSharing
                 most = most.Value >= 0 ? most : trace.Add(cap.Rule, "Most left for the line", Operation.GreaterOf, [most, new TraceValue("None", 0, new StatedByRule(cap.Rule))], when: when);
             }
 
-            coinsurance = trace.Add(cap.Rule, "Coinsurance after its limit", Operation.LesserOf, [coinsurance, most], when: when);
+            coinsurance = trace.Add(cap.Rule, CommonRules.LimitedCoinsurance, Operation.LesserOf, [coinsurance, most], when: when);
             if (cap.Monthly && when != DeductibleCase.Met)
             {
                 Count(draft, cap, coinsurance, keys, months, when);

@@ -29,6 +29,8 @@ param mcpClientCallbacks array = []
 
 @description('An Azure DNS zone\'s resource ID, where deploy.sh writes the address records; empty when the operator adds them elsewhere. Kept as a setting for updates and teardown.sh: nothing in Azure or the cluster is given access to the zone.')
 param dnsZoneResourceId string = ''
+@description('The other Azure DNS zones deploy.sh wrote address records in before, by resource ID; teardown.sh looks there too, for the records this deployment marked as its own.')
+param earlierDnsZones array = []
 
 @description('Whether this deployment created its resource group (INF-02); teardown deletes the group only then.')
 param createdResourceGroup bool = false
@@ -69,7 +71,7 @@ param updateWindow string = 'Sunday-07:00'
 
 @description('The most memory each app and worker pod may use, in GiB: they hold Medicare\'s data in memory.')
 @minValue(2)
-@maxValue(16)
+@maxValue(11)
 param appMemoryGiB int = 3
 
 param aiEnabled bool = false
@@ -98,6 +100,8 @@ param releaseTag string
 param releaseCommit string = ''
 @description('The application image\'s digest for that release (SEC-13).')
 param imageDigest string
+@description('The chart\'s digest in the registry for that release (SEC-13), stamped into the release\'s deploy.sh; Flux then installs that chart, whatever its version tag names later. Empty: the version tag.')
+param chartDigest string = ''
 
 var namespace = 'breaking-b'
 var release = 'breaking-b'
@@ -335,6 +339,7 @@ module gitops 'modules/gitops.bicep' = {
       archive_account: storage.outputs.name
       archive_group: '\'${resourceGroup().name}\''
       certificate_uri: '${vault.outputs.uri}certificates/${certificateName}'
+      chart_digest: '\'${chartDigest}\''
       chart_url: chartUrl
       chart_version: startsWith(releaseTag, 'v') ? substring(releaseTag, 1) : releaseTag
       client_id: directory.outputs.clientId
@@ -399,6 +404,7 @@ output identities array = identity.outputs.identities
 output attention array = attention
 @description('Where deploy.sh wrote the address records; teardown.sh looks there.')
 output dnsZoneResourceId string = dnsZoneResourceId
+output earlierDnsZones array = earlierDnsZones
 output owned object = {
   resources: concat(
     [

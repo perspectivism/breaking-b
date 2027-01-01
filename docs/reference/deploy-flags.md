@@ -94,8 +94,9 @@ file; flags win, then the environment, then the file, then a prompt):
                              cluster's API server (default none). An update
                              keeps its list; none empties it
   --app-memory GIB           APP_MEMORY: the most memory each app and worker
-                             pod may use, 2 to 16 GiB (default 3). Raise it
-                             when a pod's log says OutOfMemoryException
+                             pod may use, 2 to 11 GiB (default 3), and at
+                             most 5 with small. Raise it when a pod's log
+                             says OutOfMemoryException
   --update-window DAY-TIME   UPDATE_WINDOW: when Azure may upgrade the
                              cluster each week, which restarts the app: a day
                              and a time in UTC, for four hours (default

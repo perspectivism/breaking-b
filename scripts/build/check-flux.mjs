@@ -55,7 +55,7 @@ export function placeholder(name) {
   // Free text that YAML would not read as a string.
   if (name === "ai_limits") return LIMITS;
   if (name === "archive_group") return "12345";
-  if (name === "image_digest") return `sha256:${"0".repeat(64)}`;
+  if (name === "image_digest" || name === "chart_digest") return `sha256:${"0".repeat(64)}`;
   if (name === "public_url") return "https://breaking-b.example.com";
   if (name === "hostname") return "breaking-b.example.com";
   if (name === "grafana_enabled") return "true";

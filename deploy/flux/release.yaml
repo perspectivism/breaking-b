@@ -14,7 +14,10 @@ metadata:
 spec:
   interval: 10m
   url: "${chart_url}"
+  # The digest, which nobody can move to another chart, counts before the tag; an empty one leaves the tag
+  # (https://fluxcd.io/flux/components/source/ocirepositories/, retrieved 2026-12-31).
   ref:
+    digest: "${chart_digest}"
     tag: "${chart_version}"
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip

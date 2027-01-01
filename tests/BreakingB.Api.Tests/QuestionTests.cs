@@ -4,6 +4,7 @@ using System.Text.Json;
 using BreakingB.Admin;
 using BreakingB.Ai;
 using BreakingB.Api.Hosting;
+using BreakingB.Engine;
 using BreakingB.Identity;
 using BreakingB.Pricing;
 using Dapper;
@@ -368,7 +369,7 @@ public sealed class QuestionTests : IAsyncLifetime
     public async Task What_the_patient_owes_says_to_whom()
     {
         _api.Services.GetRequiredService<Snapshots>().Use(ForPayees);
-        object Visited(string id, string code, string? ccn) => new { id, code, dateOfService = "2026-05-01", zip = Zip, setting = "outpatientHospital", ccn };
+        object Visited(string id, string code, string? ccn) => new { id, code, dateOfService = "2026-05-01", location = new { zip = Zip, ccn }, setting = "outpatientHospital" };
 
         var said = Texts(await SaysAsync("What does the patient owe for each line?", Visited("1", Mammogram, GeneralCcn), Visited("2", Visit, null)));
 
@@ -377,6 +378,162 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Contains(said, s => s.StartsWith("Line 2: To the facility, no price.", StringComparison.Ordinal));
         Assert.Empty(Responses);
     }
+
+    // On a claim that is not assigned the limiting charge sets what the patient owes, the cut to Medicare's payment included:
+    // the answer gave a coinsurance the amount does not come from, and said the patient does not owe the cut.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "ADJ-08")]
+    public async Task What_the_patient_owes_on_a_claim_that_is_not_assigned_names_the_limiting_charge()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForQualifyingStatus with { Policy = With(ForQualifyingStatus.Policy, "pfs-nonparticipating", "pfs-limiting-charge") });
+        object line = new { id = "1", code = PhysicianService, dateOfService = "2026-05-01", setting = "nonFacility", qpStatus = "notQp", location = new { zip = Zip } };
+
+        var said = Texts(await (await _client.Post(Path, new { question = "What does the patient owe for each line and why?", request = new { lines = new[] { line, CaneOn("2") }, settings = new { participation = "nonAssigned" } } })).JsonAsync());
+
+        Assert.Contains(said, s => s.StartsWith("Line 1: Not assigned: the patient can owe up to the limiting charge of $", StringComparison.Ordinal));
+        Assert.DoesNotContain(said, s => s.StartsWith("Line 1", StringComparison.Ordinal) && s.Contains("coinsurance", StringComparison.Ordinal));
+        Assert.Contains("Medicare's own payment is cut by 2% (sequestration). The patient's amount includes that cut for line 1, not assigned, and for no other line.", said);
+        Assert.Empty(Responses);
+    }
+
+    // What the estimate says of the patient's amount goes with it: a denial that is expected, and a charge that is missing.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "ADJ-05")]
+    public async Task What_the_patient_owes_says_what_would_change_it()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForDenialNotices);
+        object With(string id, string modifier) => new { id, code = Cane, modifiers = new[] { "NU", modifier }, dateOfService = "2026-05-01", location = new { zip = Zip }, units = 1 };
+        var said = Texts(await SaysAsync("What does the patient owe for each line?", CaneOn("1"), With("2", "GA"), With("3", "GY")));
+
+        Assert.Contains(said, s => s.StartsWith("Line 2: Modifier GA says you expect Medicare to deny this line", StringComparison.Ordinal));
+        Assert.Contains("Line 3: What the patient pays is not known. The patient owes your charge for this line. Enter the charge to see it here.", said);
+        Assert.DoesNotContain(said, s => s.StartsWith("Lines 1, 2 and 3: The patient pays", StringComparison.Ordinal));
+    }
+
+    // A screening that became diagnostic has no deductible, and a hospital's copayment stops at the inpatient deductible.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "ADJ-06")]
+    public async Task What_the_patient_owes_gives_the_share_the_amount_comes_from()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForScreening);
+        var screening = Texts(await SaysAsync("What does the patient owe for each line?", new { id = "1", code = Timed, modifiers = ScreeningBecameDiagnostic, dateOfService = "2026-05-01", setting = "nonFacility", qpStatus = "notQp", location = new { zip = Zip } }));
+        Assert.Contains("Line 1: The patient pays a coinsurance of 15% of what Medicare allows.", screening);
+
+        _api.Services.GetRequiredService<Snapshots>().Use(ForPayees with
+        {
+            Policy = new Policy([.. ForPayees.Policy.Parameters.Select(p => p.Name == "opps-copayment-cap" ? p with { Value = 5m } : p)]),
+        });
+        var visit = Texts(await SaysAsync("What does the patient owe for each line?", new { id = "1", code = Visit, dateOfService = "2026-05-01", setting = "outpatientHospital", location = new { zip = Zip, ccn = GeneralCcn } }));
+        Assert.Contains(visit, s => s.StartsWith("Line 1: To the facility, the patient pays any of the yearly deductible still open, then a coinsurance of ", StringComparison.Ordinal) && s.EndsWith(", held to Medicare's limit of $5.00 for the line.", StringComparison.Ordinal));
+        Assert.Contains("Line 1: To the clinician, the patient pays a coinsurance of 20% of what Medicare allows.", visit);
+        Assert.Empty(Responses);
+    }
+
+    // The clinician's part is denied and the hospital's is paid: whose claim the denial is on is said.
+    [Theory]
+    [InlineData("What does the patient owe for each line?")]
+    [InlineData("What is wrong with this claim?")]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "PS-04")]
+    public async Task A_denial_of_one_part_says_whose_claim_it_is_on(string question)
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForPayeesWithLimit);
+        var said = Texts(await SaysAsync(question, new { id = "1", code = Visit, dateOfService = "2026-05-01", location = new { zip = Zip, ccn = GeneralCcn }, setting = "outpatientHospital", units = 2 }));
+        Assert.Contains(said, s => s.Contains("On the clinician's claim: Medically unlikely edit:", StringComparison.Ordinal));
+    }
+
+    // With earlier rates accepted the lines have amounts, which these answers do not read: the model answers from both.
+    [Theory]
+    [InlineData("What does the patient owe for each line?")]
+    [InlineData("Which modifiers does each line need?")]
+    [InlineData("What is wrong with this claim?")]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "ENG-12")]
+    public async Task A_claim_with_earlier_rates_is_not_answered_as_one_without_a_price(string question)
+    {
+        object late = new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = "2026-12-10", location = new { zip = Zip } };
+        Foundry.Answer(NoAnswer(price: true));
+        await _client.Post(Path, new { question, request = new { lines = new[] { late }, referenceDates = new[] { new { lines = FirstLine, date = "2026-06-30" } } } });
+        Assert.Contains("estimate with earlier rates", Assert.Single(Responses), StringComparison.Ordinal);
+    }
+
+    // A question about another case, or about Medicare in general, was answered for the claim as entered.
+    [Theory]
+    [InlineData("Which modifiers does line 1 need as a rental?")]
+    [InlineData("What modifier does line 1 need for a telehealth visit?")]
+    [InlineData("Which modifiers does each line need in 2025?")]
+    [InlineData("What modifiers does Medicare require on a claim for oxygen?")]
+    [InlineData("What modifiers are required for a claim to be paid by a secondary payer?")]
+    [InlineData("What modifiers should not be on this claim?")]
+    [InlineData("Which modifiers do I need to remove from line 2?")]
+    [InlineData("What mistakes on claims cause denials?")]
+    [InlineData("What issues with claims does Medicare see most?")]
+    [InlineData("What problems with a claim lead to a denial?")]
+    [InlineData("What is wrong with the claim total?")]
+    [InlineData("Is there a mistake in the estimate for the deductible?")]
+    [InlineData("What does the patient cost Medicare for each line?")]
+    [InlineData("What is the patient part of the deductible on each line?")]
+    [InlineData("What does the patient owe for each line at a hospital?")]
+    [Trait("Req", "AI-01")]
+    public async Task A_question_about_another_case_goes_to_the_model(string question)
+    {
+        Foundry.Answer(NoAnswer(price: false));
+        Foundry.Answer(NoAnswer(price: false));
+        await SaysAsync(question, CaneOn("1"), CaneOn("2"));
+        Assert.NotEmpty(Responses);
+    }
+
+    [Theory]
+    [InlineData("What's the patient's share of each line?")]
+    [InlineData("How much does the patient owe per line?")]
+    [InlineData("What does the patient owe for each line of this claim?")]
+    [InlineData("What does the patient owe on each line item?")]
+    [InlineData("What are the patient's costs for each line?")]
+    [InlineData("Tell me what the patient owes for each line.")]
+    [InlineData("What does the patient owe for each line? Explain why.")]
+    [InlineData("Patient responsibility for each line?")]
+    [InlineData("What modifiers are missing on this claim?")]
+    [InlineData("Do any lines need a modifier?")]
+    [InlineData("Which modifiers does line 1 need?")]
+    [InlineData("Which modifiers do I need to put on line 2, and why?")]
+    [InlineData("What is wrong with lines 1 and 2?")]
+    [InlineData("Is anything wrong here?")]
+    [InlineData("Are there any errors on this claim that I should fix?")]
+    [Trait("Req", "AI-01")]
+    public async Task The_usual_ways_to_ask_need_no_model(string question)
+    {
+        Assert.NotEmpty(Texts(await SaysAsync(question, CaneOn("1"), CaneOn("2"))));
+        Assert.Empty(Responses);
+    }
+
+    // The answer keeps to its length, and never ends on a heading with nothing under it.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task What_is_wrong_never_ends_on_a_heading()
+    {
+        var said = Texts(await SaysAsync("What is wrong with this claim?", [.. Enumerable.Range(1, 13).Select(i => CaneOn($"{i}", 10 + i)), CaneOn("14", modifier: "RR")]));
+        var rest = said.IndexOf("The estimate shows the rest on each line.");
+        Assert.True(rest < 0 || !said[rest - 1].EndsWith(':'), string.Join('\n', said));
+    }
+
+    // With two modifiers that set the rate together, both are named.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task Modifiers_that_count_together_are_named_together()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForModifierSets);
+        var said = Texts(await SaysAsync("Which modifiers does each line need?", new { id = "1", code = Grip, modifiers = CompetitiveNew, dateOfService = "2026-05-01", location = new { zip = Zip }, units = 1 }));
+        Assert.StartsWith("Line 1: Has NU and KE. KE with NU is one of the choices the rate depends on", said[0], StringComparison.Ordinal);
+    }
+
+    private static readonly string[] CompetitiveNew = ["NU", "KE"];
+    private static readonly string[] FirstLine = ["1"];
+    private static readonly string[] ScreeningBecameDiagnostic = ["PT"];
+
+    private static Policy With(Policy policy, params string[] names) => new([.. policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => names.Contains(p.Name))]);
 
     // A drug's rate is the same everywhere, so it adds to the others, as on the worksheet: such a claim had no total here.
     [Fact]

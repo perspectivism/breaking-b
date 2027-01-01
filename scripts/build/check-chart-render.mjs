@@ -50,6 +50,14 @@ export function findings() {
     if (from?.namespaceSelector?.matchLabels?.["kubernetes.io/metadata.name"] !== "ingress-nginx")
       out.push(`${unit}: an ingress namespace named with the gateway off is not let in`);
   }
+  // OBS-05: that ingress may listen on any port, where policy applies to its pods and not to its service.
+  const toIngress = find(own, "NetworkPolicy", "breaking-b-api")?.spec?.egress?.find((e) =>
+    e.to?.some(
+      (t) => t.namespaceSelector?.matchLabels?.["kubernetes.io/metadata.name"] === "ingress-nginx",
+    ),
+  );
+  if (!toIngress || toIngress.ports)
+    out.push("api: the ingress namespace is not reached on every port");
   const closed = render(portable);
   for (const unit of ["api", "grafana"]) {
     if ((find(closed, "NetworkPolicy", `breaking-b-${unit}`)?.spec?.ingress ?? []).length !== 0)

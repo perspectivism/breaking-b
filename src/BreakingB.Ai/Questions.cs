@@ -333,13 +333,14 @@ public sealed partial class Questions(
             }
 
             // What would be wrong with other units or without a modifier is not what is wrong now: the model has it priced.
-            if (WhatIsWrong().IsMatch(question) && !lastYear && !Supposes().IsMatch(question) && priced.Result is { } reviewed)
+            if (WhatIsWrong().IsMatch(question) && !lastYear && !Supposes().IsMatch(question) && priced.Result is { Provisional: null } reviewed)
             {
                 return new QuestionOutcome(ClaimReview.Answer(reviewed, Named(request, body.Line, question)), [], null);
             }
 
-            // Asked of every line, a model stopped early and mixed the lines up; a scenario with supplied rates is left to it.
-            if (priced.Result is { Supplied: null } claim)
+            // Asked of every line, a model stopped early and mixed the lines up; a scenario with supplied or earlier rates is
+            // left to it.
+            if (priced.Result is { Provisional: null, Supplied: null } claim)
             {
                 if (body.Line is null && LineAnswers.AsksPatient(question))
                 {
@@ -1121,7 +1122,12 @@ public sealed partial class Questions(
 
     /// <summary>A question about what is wrong with the claim or a line, which Breaking B's own checks answer.</summary>
     [GeneratedRegex(
-        @"\b(?:wrong|errors?|issues?|mistakes?|problems?)\s+(?:with|on|in)\s+(?:it\b|(?:any\s+of\s+)?(?:(?:any|each|every|my|our|the|these|this)\s+)?(?:\w+\s+)?(?:bill|claims?|estimate|lines?)\b|(?:these|this)\W*$)|\bready\s+to\s+(?:bill|send|submit)\b|\b(?:what|which\s+lines?)\s+(?:do|must|should)\s+I\s+(?:need\s+to\s+|have\s+to\s+)?(?:correct|fix)\b",
+        @"\b(?:wrong|errors?|issues?|mistakes?|problems?)\s+(?:with|on|in)\s+(?:any\s+line|it|lines?\s*#?\s*[0-9]+(?:\s*(?:,\s*and|,|and|or|through|to|-)\s*[0-9]+)*|these|this|(?:(?:all|any|each)\s+of\s+)?(?:each|every|my|our|the|these|this)\s+(?:(?:entire|patient['’]s|whole)\s+)?(?:bill|claim|estimate|lines?))"
+        // Then the question ends, or goes on with what to do: "the claim total" and "claims that Medicare denies" are something else.
+        + @"(?:\s+(?:in|of|on)\s+(?:my|the|this)\s+claim)?(?=\W*$|\s*[.?!;,]|\s+(?:and|before|or|so)\b|\s+that\s+(?:I|must|needs?|should)\b)"
+        + @"|^\W*(?:are|is)\s+(?:there\s+)?any(?:thing)?\s+(?:wrong|errors?|issues?|mistakes?|problems?)(?:\s+here)?\W*$"
+        + @"|\b(?:are|is)\s+(?:it|these|this|(?:my|our|the|these|this)\s+(?:bill|claim|estimate|lines?))\s+ready\s+to\s+(?:be\s+(?:billed|sent|submitted)|bill|send|submit)\b"
+        + @"|\b(?:what|which\s+lines?)\s+(?:do|must|should)\s+I\s+(?:need\s+to\s+|have\s+to\s+)?(?:correct|fix)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex WhatIsWrong();
 
@@ -1180,8 +1186,8 @@ public sealed partial class Questions(
     [GeneratedRegex(@"\b(?:but|except|if|most|never|not|other|rather|some|unless|unlike)\b|n['’]t\b", RegexOptions.IgnoreCase)]
     private static partial Regex Qualified();
 
-    /// <summary>A question about how often a service is covered, which a limit on the units of a day does not answer.</summary>
-    [GeneratedRegex(@"\b(?:how\s+(?:frequently|many\s+times|often|soon)|(?<!\bdaily\s+)frequency)\b(?![^.?!]*\b(?:(?:a|each|every|one|per|same|single)\s+(?:calendar\s+)?(?:date|day|DOS)|daily)\b)|\bhow\s+long\s+(?:before|until)\b", RegexOptions.IgnoreCase)]
+    /// <summary>A question about how often a service is covered, which a limit on the units of a day does not answer. "Used every day" says what the service is, not what is asked.</summary>
+    [GeneratedRegex(@"\b(?:how\s+(?:frequently|many\s+times|often|soon)|(?<!\bdaily\s+)frequency)\b(?![^.?!]*\b(?<!\b(?:need(?:ed|s)?|takes?|taken|tests?|used?|wears?|worn)\s+(?:\w+\s+)?)(?:(?:a|each|every|one|per|same|single)\s+(?:calendar\s+)?(?:date|day|DOS)\b(?!\s+supply)|daily\b(?![\s-]+(?:dos\w+|supply|use|wear))))|\bhow\s+long\s+(?:before|until)\b", RegexOptions.IgnoreCase)]
     private static partial Regex HowOften();
 
     // More than one thing asked: another sentence or clause.
