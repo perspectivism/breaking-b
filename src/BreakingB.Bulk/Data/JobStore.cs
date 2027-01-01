@@ -332,16 +332,28 @@ public static class JobStore
                 OR EXISTS (SELECT FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(s.modifiers) = 'array' THEN s.modifiers ELSE '[]' END) m WHERE m ~ '^[0-9].$')))
             """);
 
+    /// <summary>
+    /// A page of claims' lines. The page's first and last claim bound what it reads by the primary key. A file just uploaded is
+    /// missing from the table's statistics, so the planner takes it for one row, and a page found with IN read all of the
+    /// job's lines, each time.
+    /// </summary>
+    public static string InputsSql(bool flaggedOnly) =>
+        $"""
+        SELECT claim, line, control_number, fields::text, original_fields::text, flag::text, restriction::text
+        FROM (
+          SELECT *, count(flag) OVER (PARTITION BY claim) AS flags FROM job.job_input
+          WHERE job_id = @job AND claim > @afterClaim AND claim <= (
+            SELECT max(claim) FROM (
+              SELECT DISTINCT claim FROM job.job_input WHERE job_id = @job AND claim > @afterClaim {(flaggedOnly ? "AND flag IS NOT NULL" : string.Empty)}
+              ORDER BY claim LIMIT @claims) page)) i
+        {(flaggedOnly ? "WHERE flags > 0" : string.Empty)}
+        ORDER BY claim, line
+        """;
+
     /// <summary>Lines in claim order, a page at a time, after a claim; for review and for pricing.</summary>
     public static async Task<IReadOnlyList<InputRow>> InputsAsync(NpgsqlConnection connection, Guid job, int afterClaim, int claims, bool flaggedOnly = false) =>
         [.. (await connection.QueryAsync<(int Claim, int Line, string? ControlNumber, string Fields, string? Original, string? Flag, string? Restriction)>(
-            $"""
-            SELECT claim, line, control_number, fields::text, original_fields::text, flag::text, restriction::text FROM job.job_input
-            WHERE job_id = @job AND claim IN (
-              SELECT DISTINCT claim FROM job.job_input WHERE job_id = @job AND claim > @afterClaim {(flaggedOnly ? "AND flag IS NOT NULL" : string.Empty)}
-              ORDER BY claim LIMIT @claims)
-            ORDER BY claim, line
-            """,
+            InputsSql(flaggedOnly),
             new { job, afterClaim, claims })).Select(Input)];
 
     /// <summary>The lines of every claim with one of these control numbers, those with one number together and each claim's in order.</summary>

@@ -364,12 +364,15 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
             """,
             new { release });
 
-    /// <summary>Whether an acceptance of the text stands: not withdrawn, and before any end date the license states (CPT-10).</summary>
+    /// <summary>
+    /// Whether an acceptance of the text stands: not withdrawn, and before any end date the license states (CPT-10). One of a
+    /// text that differs only in the years of its copyright notice counts (ADR 0089).
+    /// </summary>
     /// <param name="license">The license the text is of: ama, or a contractor dataset whose terms are its license (CPT-12).</param>
     public Task<bool> IsAcceptedAsync(string licenseSha256, string license = LicenseIds.Ama) =>
         connection.QuerySingleAsync<bool>(
             """
-            SELECT EXISTS (SELECT FROM ops.license_acceptance WHERE text_sha256 = @licenseSha256 AND license = @license AND withdrawn_at IS NULL
+            SELECT EXISTS (SELECT FROM ops.license_acceptance WHERE release.same_terms(license, text_sha256, @licenseSha256) AND license = @license AND withdrawn_at IS NULL
               AND (ends_on IS NULL OR ends_on >= (now() AT TIME ZONE 'UTC')::date))
             """,
             new { licenseSha256, license });
@@ -411,14 +414,30 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     public async Task<IReadOnlySet<string>> LicensesReadAsync() =>
         (await connection.QueryAsync<string>("SELECT DISTINCT license FROM release.license_text")).ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>Keeps a license page's text verbatim, once per version, with the license it is of.</summary>
-    public Task RecordLicenseTextAsync(string sha256, string sourceUrl, string body, string license = LicenseIds.Ama) =>
-        connection.ExecuteAsync(
+    /// <summary>
+    /// Keeps a license page's text verbatim, once per version, with the license it is of. A new version under which an
+    /// acceptance goes on, since only the years of its copyright notice changed, is noted in the audit log (ADR 0089).
+    /// </summary>
+    public async Task RecordLicenseTextAsync(string sha256, string sourceUrl, string body, string license = LicenseIds.Ama)
+    {
+        var added = await connection.QuerySingleAsync<bool>(
             """
             INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (@sha256, @sourceUrl, @body, @license)
-            ON CONFLICT (sha256, license) DO UPDATE SET last_read_at = now()
+            ON CONFLICT (sha256, license) DO UPDATE SET last_read_at = now() RETURNING xmax = 0
             """,
             new { sha256, sourceUrl, body, license });
+        if (added)
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO ops.audit_entry (actor, action, subject, old_value, new_value)
+                  SELECT 'system', 'keep license acceptance: only the copyright year changed', license, jsonb_build_object('license', text_sha256), jsonb_build_object('license', @sha256)
+                  FROM ops.license_acceptance WHERE license = @license AND withdrawn_at IS NULL AND text_sha256 <> @sha256 AND release.same_terms(license, text_sha256, @sha256)
+                  ORDER BY accepted_at DESC LIMIT 1
+                """,
+                new { sha256, license });
+        }
+    }
 
     /// <summary>Tells the Admins that a dataset's pages cannot be used, until they can be again.</summary>
     public Task NoticePageAsync(string dataset, string? problem) =>

@@ -241,7 +241,7 @@ The [host test](deployment/helm.md#host-test), `scripts/dev/host-test.sh`, follo
 
 ## Load test
 
-`scripts/dev/with-test-db.sh scripts/load-test.sh` runs the reference workload (SCL-10) on this machine: it loads the public CMS data into a disposable database, starts one API process, runs `tests/load/reference.js` with k6, and times a 10,000-line bulk job, then the same job with the worker held to one CPU. It takes about 20 minutes and writes `.tmp/load-test-result.json`. [Testing](specification/testing.md#load-tests) describes the workload; [scaling](architecture/scaling.md#load-test-results) records results.
+`scripts/dev/with-test-db.sh scripts/load-test.sh` runs the reference workload (SCL-10) on this machine: it loads the public CMS data into a disposable database, starts one API process, runs `tests/load/reference.js` with k6, and times a 10,000-line bulk job. Then it measures scaling: eight such files with one, two and four workers that are already running, and one-line prices a second from one and two API processes, each round three times. Each API and worker process is held to one processor, so it needs at least four processor cores. It writes `.tmp/load-test-result.json`, which says nothing about the machine. [Testing](specification/testing.md#load-tests) describes the workload; [scaling](architecture/scaling.md#load-test-results) records results.
 
 ## Guards
 

@@ -253,6 +253,58 @@ public sealed class AdminTests(AdminTests.Factory api) : IClassFixture<AdminTest
             w => w.GetProperty("kind").GetString() == "cpt_withdrawn");
     }
 
+    // CMS changes the year of the copyright notice every January: the same terms, so CPT codes stay on (ADR 0089).
+    [Fact]
+    [Trait("Req", "CPT-10")]
+    public async Task A_license_text_with_only_a_new_copyright_year_keeps_the_permission()
+    {
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Http.Cancel);
+        await connection.ExecuteAsync("UPDATE release.license_text SET body = 'Codes copyright 1995 - 2025 Synthetic Association. ' || body WHERE license = 'ama'");
+        await AcceptDownloadAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at)
+            SELECT repeat('3', 64), source_url, replace(body, '- 2025', '- 2026'), now(), now() FROM release.license_text WHERE license = 'ama'
+            """);
+        var page = await Ok(await _admin.Get(Admin + "/cpt"));
+        Assert.Equal("download", page.GetProperty("mode").GetString());
+        Assert.Equal(JsonValueKind.Null, page.GetProperty("withdrawn").ValueKind);
+        var ama = (await Ok(await _admin.Get(Admin + "/licenses"))).GetProperty("licenses").EnumerateArray().Single(l => l.GetProperty("id").GetString() == "ama");
+        Assert.True(ama.GetProperty("holds").GetBoolean());
+    }
+
+    // One cause, one message: the files that wait for the license are counted in it, not listed one by one.
+    [Fact]
+    [Trait("Req", "ADM-06")]
+    public async Task Files_that_only_wait_for_the_license_are_counted_in_its_message()
+    {
+        await AcceptDownloadAsync();
+        await CountAsync(
+            """
+            INSERT INTO release.notice (kind, message)
+            SELECT 'landing_page', 'Synthetic file ' || n || ' could not be checked for a correction. The version loaded stays in use, and the next check tries again. An Admin has not accepted its license.' FROM generate_series(1, 2) n RETURNING 1::bigint
+            """);
+        try
+        {
+            Assert.Equal(
+                ["notice: 2 files could not be checked for corrections: no one had accepted the license. What is loaded stays in use, and the next check tries again."],
+                await AboutLicenseAsync());
+            await CountAsync("INSERT INTO release.license_text (sha256, source_url, body, first_read_at, last_read_at) VALUES (repeat('3', 64), 'https://www.cms.gov/l', 'Changed.', now(), now()) RETURNING 1::bigint");
+            Assert.Equal(
+                ["cpt_withdrawn: CMS changed its license text. CPT codes are turned off until you accept it. 2 files can't be checked for corrections until then."],
+                await AboutLicenseAsync());
+        }
+        finally
+        {
+            await CountAsync("UPDATE release.notice SET resolved_at = now() WHERE message LIKE 'Synthetic file %' RETURNING 1::bigint");
+        }
+
+        async Task<IReadOnlyList<string>> AboutLicenseAsync() =>
+            [.. (await Ok(await _admin.Get(Admin + "/status"))).GetProperty("warnings").EnumerateArray()
+                .Select(w => $"{w.GetProperty("kind").GetString()}: {w.GetProperty("text").GetString()}")
+                .Where(w => w.Contains("license", StringComparison.Ordinal) && !w.StartsWith("setup", StringComparison.Ordinal))];
+    }
+
     // Files on hold for different reasons are counted in one sentence, not one for each reason.
     [Fact]
     [Trait("Req", "ADM-06")]

@@ -3,6 +3,7 @@ using System.Net;
 using BreakingB.Admin;
 using BreakingB.Catalog;
 using BreakingB.Identity;
+using BreakingB.Ingestion.Storage;
 using Npgsql;
 
 namespace BreakingB.Api.Endpoints;
@@ -201,6 +202,11 @@ public sealed record AdminStatus(
         var alerts = await StatusQueries.OpenAlertsAsync(connection);
         var findings = await StatusQueries.FindingsAsync(connection);
 
+        // Files that only wait for a license are counted in one line, not listed one by one (ADM-06).
+        var unread = notices.Where(n => n.Message.Contains(DefinitionStore.CorrectionUnchecked, StringComparison.Ordinal)
+            && n.Message.EndsWith(DefinitionStore.LicenseUnaccepted, StringComparison.Ordinal)).ToList();
+        notices = [.. notices.Except(unread)];
+
         var warnings = new List<Warning>();
         if (!setup.Complete)
         {
@@ -225,7 +231,11 @@ public sealed record AdminStatus(
 
         if (cpt.Withdrawn is { } withdrawn)
         {
-            warnings.Add(new("cpt_withdrawn", withdrawn, "cpt"));
+            warnings.Add(new("cpt_withdrawn", unread.Count == 0 ? withdrawn : $"{withdrawn} {Count(unread.Count)} can't be checked for corrections until then.", "cpt"));
+        }
+        else if (unread.Count > 0)
+        {
+            warnings.Add(new("notice", $"{Count(unread.Count)} could not be checked for corrections: no one had accepted the license. What is loaded stays in use, and the next check tries again.", "sources"));
         }
 
         if (ai.Enabled && signedIn.State == BreakingB.Ai.SignedIn.SignedOut)
@@ -256,6 +266,8 @@ public sealed record AdminStatus(
             OnHold = [.. held.Select(h => new HeldRelease(h.Dataset, h.Name, h.Reason == "license"))],
         };
     }
+
+    private static string Count(int files) => files == 1 ? "1 file" : $"{files} files";
 
     private static string Files(int count, string one, string many) => count == 1 ? $"1 of Medicare's files {one}" : $"{count} of Medicare's files {many}";
 }

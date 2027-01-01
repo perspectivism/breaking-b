@@ -160,8 +160,10 @@ public static class Licenses
         var cpt = await CptState.ReadAsync(connection, today, transaction);
         var held = (await connection.QueryAsync<HeldRow>(
             """
-            SELECT license, text_sha256 AS TextSha256, ends_on AS EndsOn, accepted_by AS AcceptedBy, accepted_at AS AcceptedAt
-            FROM ops.license_acceptance WHERE withdrawn_at IS NULL AND license <> 'ama'
+            SELECT license, text_sha256 AS TextSha256, ends_on AS EndsOn, accepted_by AS AcceptedBy, accepted_at AS AcceptedAt,
+              release.same_terms(license, text_sha256, (
+                SELECT t.sha256 FROM release.license_text t WHERE t.license = a.license ORDER BY t.last_read_at DESC, t.first_read_at DESC LIMIT 1)) AS SameTerms
+            FROM ops.license_acceptance a WHERE withdrawn_at IS NULL AND license <> 'ama'
             """,
             transaction: transaction)).ToDictionary(h => h.License);
         var texts = (await connection.QueryAsync<TextRow>(
@@ -234,7 +236,7 @@ public static class Licenses
                     DatasetLicenseStatements.All,
                     accepted is null ? null : new LicenseHeld(accepted.TextSha256, accepted.AcceptedBy, Utc(accepted.AcceptedAt)),
                     accepted is null ? null : Ended(accepted, today)
-                        ?? (text is not null && text.Sha256 != accepted.TextSha256 ? "CMS changed the license text. Read and accept the new text." : null),
+                        ?? (text is not null && accepted.SameTerms == false ? "CMS changed the license text. Read and accept the new text." : null),
                     null,
                     text is null ? "Breaking B reads this license when it first checks for these files." : null));
                 continue;
@@ -251,7 +253,7 @@ public static class Licenses
                 ContractorStatements.All,
                 accepted is null ? null : new LicenseHeld(accepted.TextSha256, accepted.AcceptedBy, Utc(accepted.AcceptedAt)),
                 accepted is null ? null : Ended(accepted, today)
-                    ?? (text is not null && text.Sha256 != accepted.TextSha256 ? "The contractor changed its terms. Read and accept the new terms." : null),
+                    ?? (text is not null && accepted.SameTerms == false ? "The contractor changed its terms. Read and accept the new terms." : null),
                 null,
                 text is null ? "Breaking B reads these terms when it first checks for the contractor's files." : null));
         }
@@ -428,6 +430,9 @@ public static class Licenses
         public string License { get; init; } = string.Empty;
 
         public string TextSha256 { get; init; } = string.Empty;
+
+        /// <summary>Whether the text shown now states the terms accepted; null when none was read.</summary>
+        public bool? SameTerms { get; init; }
 
         public DateOnly? EndsOn { get; init; }
 

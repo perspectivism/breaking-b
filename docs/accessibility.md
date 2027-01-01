@@ -21,7 +21,7 @@ Breaking B's web app targets the Web Content Accessibility Guidelines (WCAG) 2.2
 | Lighthouse accessibility score of the worksheet | 100 locally; checked in CI |
 | Manual review against each WCAG 2.2 AA success criterion, with a screen reader | Not done yet; no release is set for it |
 
-Until the manual review is recorded here, the README lists accessibility as **Planned**.
+Until the manual review is recorded here, the README says "designed for" WCAG 2.2 AA, not "built to", and lists accessibility as **In testing**.
 
 ## Automated checks
 

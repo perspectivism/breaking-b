@@ -106,7 +106,7 @@ The rules, the Prometheus and Grafana configuration and the dashboards are files
 | Last Admin removed | A banner | Alert | Assign one in Entra |
 | Bad deployment | Old pods keep serving | Rollout stops on failed probes | Roll the chart back |
 | Migration fails | Old version keeps serving | Rollout does not start | Fix forward; restore only if data was damaged |
-| License text changes | CPT content disabled | Serving stops at once | An Admin reads and accepts |
+| License text changes, other than its copyright year | CPT content disabled | Serving stops at once | An Admin reads and accepts |
 | Certificate not renewed | Browser warnings | Alert 14 days before | Runbook |
 
 **Pricing when the database is down.** The engine could still answer from memory, but the shared rate limit could not be enforced. Failing closed is simpler and safe ([ADR 0008](../adr/0008-pricing-from-memory.md), an architecture decision record).

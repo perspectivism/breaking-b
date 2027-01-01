@@ -151,6 +151,9 @@ public static class DefinitionStore
     /// </summary>
     public const string CorrectionUnchecked = "could not be checked for a correction.";
 
+    /// <summary>Why a file behind a license page cannot be read: nobody has accepted the text the page shows.</summary>
+    public const string LicenseUnaccepted = "An Admin has not accepted its license.";
+
     /// <summary>What the notice says when the landing pages were read and a release on them was not understood.</summary>
     public const string ReleaseUnread = "lists a release in a form Breaking B does not read";
 

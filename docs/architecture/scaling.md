@@ -64,28 +64,46 @@ Two tests check this, with a tolerance of zero inside one window (SCL-11):
 
 ## Load test results
 
-The [reference workload](../specification/testing.md#load-tests) (SCL-10), run with `scripts/load-test.sh` ([development](../development.md#load-test)). These are results for one machine, not for Azure or for any size preset; AKS results come from Phase P (P3).
+The [reference workload](../specification/testing.md#load-tests) (SCL-10), run with `scripts/load-test.sh` ([development](../development.md#load-test)). Measured locally, each API and worker process limited to one processor, with PostgreSQL and the load generator, k6, on the same machine and not limited. These are not results for Azure or for any size preset: AKS results come from Phase P (P3).
 
 |  |  |
 | --- | --- |
-| Date | 2026-12-11 |
-| Code | Commit `9b52989` with the B12 changes, before they were committed |
+| Date | 2027-01-01 |
+| Code | Commit `29c6613` with the changes to bulk jobs, the load test and license texts that follow it |
 | Seed | 20261211 |
-| Machine | One developer workstation, in the dev container |
-| Running together | One API process (Release build, development sign-in), one worker, PostgreSQL and k6 |
-| Data | Public Centers for Medicare & Medicaid Services (CMS) releases in use: ambulance calendar year (CY) 2026 and CY 2027; DMEPOS (durable medical equipment, prosthetics, orthotics and supplies) DME26-A to D; Healthcare Common Procedure Coding System (HCPCS) January 2026 to January 2027; Part B drug payment limits January to October 2026; ZIP code to locality (bundle 19). Downloaded and loaded in 233 s |
+| Data | Public Centers for Medicare & Medicaid Services (CMS) releases for 2026 and 2027 that need no license (bundle 53), loaded in 605 s |
+| Claim lines | Equipment, ambulance and drug services. The National Correct Coding Initiative (NCCI) edits are not among this data, since they need a license, so no line was checked against them |
 
-Measured phase, 10 minutes, 25 users. The server's own time, from its `Server-Timing` header:
+**Requests.** 10 minutes, 25 users, one API process, with a bulk job running at the start. The server's own time, from its `Server-Timing` header:
 
 | Request | Target, 95th percentile | 95th percentile | Median | Requests |
 | --- | --- | --- | --- | --- |
-| One-line pricing | under 200 ms | 6.2 ms | 3.1 ms | 1,830 |
-| Ten-line pricing | recorded, not judged | 9.0 ms | 4.3 ms | 466 |
-| Search | under 300 ms | 126.5 ms | 35.7 ms | 704 |
+| One-line pricing | under 200 ms | 9.9 ms | 2.9 ms | 1,830 |
+| Ten-line pricing | recorded, not judged | 12.9 ms | 4.6 ms | 466 |
+| Search | under 300 ms | 143.6 ms | 39.8 ms | 704 |
 
-No answer differed from what its request expected. Across all 3,000 requests, k6's own timing had a 95th percentile of 80.5 ms.
+No answer differed from what its request expected. Across all 3,000 requests, k6's own timing had a 95th percentile of 86.8 ms.
 
-**Bulk.** The 10,000-line job finished 29 s after it was queued, against a target of 5 minutes, with the worker started after queuing and k6 still running. Run again afterwards with the worker held to one processor, it took 24 s from start to finish: about 416 lines a second for one worker processor, with PostgreSQL not held. That the single processor was not slower fits bulk work being bound by database writes ([Known limits](#known-limits)).
+**One bulk file.** A 10,000-line file finished 43 s after it was queued, against a target of 5 minutes. That includes starting the worker, which loads its prices first.
+
+**More workers.** Eight files of 10,000 lines, queued together for workers already running. Each round ran three times; the median counts:
+
+| Workers | Seconds | Lines a second | The three runs, in seconds |
+| ------- | ------- | -------------- | -------------------------- |
+| 1       | 90.3    | 885            | 79.3, 90.3, 98.3           |
+| 2       | 44.9    | 1,781          | 41.1, 44.9, 46.9           |
+| 4       | 19.8    | 4,040          | 18.0, 19.8, 25.7           |
+
+A worker prices one file at a time and no two share a file, so more workers shorten a queue of files, never one file.
+
+**More API processes.** One-line prices a second, asked for without a pause by 16 users for each process, 45 s after a warm-up. Each round ran three times; the median counts:
+
+| API processes | Prices a second | The three runs      |
+| ------------- | --------------- | ------------------- |
+| 1             | 1,174           | 1,171, 1,174, 1,203 |
+| 2             | 2,209           | 1,978, 2,209, 2,276 |
+
+**Reading a job's lines.** An earlier run the same day found that four workers finished the eight files in 51 s, and two no sooner than one. Each page of a file that had just been uploaded read the whole file, because PostgreSQL had no statistics on its rows yet. The query now bounds its page first ([Queries and indexes](database.md#queries-and-indexes)), and a test fails if it reads more.
 
 **Search before its indexes.** The first run on the same machine, from an earlier working copy whose result was not kept, failed the search target: each search read and stemmed every code of the release. Migration `0024_code_search.sql` added the indexes described in [Queries and indexes](database.md#queries-and-indexes).
 
@@ -93,7 +111,8 @@ No answer differed from what its request expected. Across all 3,000 requests, k6
 
 - **AI features** are bounded by each Foundry deployment's tokens-a-minute quota; preflight checks the quota for the chosen models (SCL-08, SCL-13).
 - **Ingestion** is a single writer per dataset, guarded by a lock; loads of different datasets may run side by side.
-- **Bulk throughput** is bounded by database writes: every priced line is written to the job's results.
+- **Bulk throughput** grows with the workers up to the four measured here. Its bound is the one database every priced line is written to; how far off that is has not been measured.
+- **One bulk file** is priced by one worker, so its time does not fall with more workers.
 - **One region, one database server.** There is no multi-region deployment; zone redundancy is [proposed](../adr/0019-zone-redundancy.md), off by default.
 - **Rate limits** use fixed one-minute windows, so a caller can send up to twice the limit across a window boundary.
 

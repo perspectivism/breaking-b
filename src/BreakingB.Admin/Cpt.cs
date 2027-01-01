@@ -51,16 +51,20 @@ public sealed record CptUpload(Guid Id, string FileName, string Sha256, int Edit
 
 /// <summary>
 /// The CPT content state and the permissions derived from it (CPT-10). Each permission fails closed: it is withdrawn
-/// when its attestation is, when an end date the license states passes, or when CMS shows a new license text.
+/// when its attestation is, when an end date the license states passes, or when CMS shows a new license text. One that
+/// changed only the years of its copyright notice is not new (ADR 0089).
 /// </summary>
 public sealed record CptState(CptSettings Settings, LicenseText? Current, Acceptance? Accepted, IReadOnlyList<AiLine> Ai, IReadOnlyList<CptUpload> Uploads, DateOnly Today)
 {
+    /// <summary>Whether the text CMS shows now states the terms of the one accepted.</summary>
+    public bool SameTerms { get; init; } = true;
+
     /// <summary>Why the acceptance no longer holds, or null when it does or there is none.</summary>
     public string? Withdrawn => Accepted switch
     {
         null => null,
         { EndsOn: { } end } when end < Today => $"The license ended on {end:yyyy-MM-dd}.",
-        _ when Current is not null && Current.Sha256 != Accepted.TextSha256 => "CMS changed its license text. Read and accept the new text.",
+        _ when Current is not null && !SameTerms => "CMS changed its license text. CPT codes are turned off until you accept it.",
         _ => null,
     };
 
@@ -89,10 +93,12 @@ public sealed record CptState(CptSettings Settings, LicenseText? Current, Accept
             transaction: transaction);
         var accepted = await connection.QuerySingleOrDefaultAsync<AcceptanceRow>(
             """
-            SELECT id, text_sha256 AS TextSha256, source_url AS SourceUrl, purpose, statements, ends_on AS EndsOn, accepted_by AS AcceptedBy, accepted_at AS AcceptedAt
+            SELECT id, text_sha256 AS TextSha256, source_url AS SourceUrl, purpose, statements, ends_on AS EndsOn, accepted_by AS AcceptedBy, accepted_at AS AcceptedAt,
+              release.same_terms('ama', text_sha256, @shown) AS SameTerms
             FROM ops.license_acceptance
             WHERE withdrawn_at IS NULL AND license = 'ama' ORDER BY accepted_at DESC LIMIT 1
             """,
+            new { shown = current?.Sha256 },
             transaction: transaction);
         var ai = accepted is null ? [] : await connection.QueryAsync<AiRow>(
             "SELECT destination, statement, accepted_by AS AcceptedBy, accepted_at AS AcceptedAt FROM ops.ai_attestation WHERE withdrawn_at IS NULL AND acceptance_id = @Id", new { accepted.Id }, transaction);
@@ -105,7 +111,10 @@ public sealed record CptState(CptSettings Settings, LicenseText? Current, Accept
                 accepted.Id, accepted.TextSha256, accepted.SourceUrl, accepted.Purpose, accepted.Statements, accepted.EndsOn, accepted.AcceptedBy, Utc(accepted.AcceptedAt)),
             [.. ai.Select(a => new AiLine(a.Destination, a.Statement, a.AcceptedBy, Utc(a.AcceptedAt)))],
             [.. uploads.Select(u => new CptUpload(u.Id, u.FileName, u.Sha256, u.EditionYear, u.Descriptions, u.UploadedBy, Utc(u.UploadedAt)))],
-            today);
+            today)
+        {
+            SameTerms = accepted?.SameTerms ?? current is null,
+        };
     }
 
     private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
@@ -118,6 +127,8 @@ public sealed record CptState(CptSettings Settings, LicenseText? Current, Accept
         public Guid Id { get; init; }
 
         public string TextSha256 { get; init; } = string.Empty;
+
+        public bool? SameTerms { get; init; }
 
         public string SourceUrl { get; init; } = string.Empty;
 

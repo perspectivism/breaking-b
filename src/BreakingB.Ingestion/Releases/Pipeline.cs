@@ -386,7 +386,7 @@ internal sealed class Pipeline(Downloader downloader, FileArchive archive)
         await store.RecordLicenseTextAsync(sha256, page, license, id);
         return await store.IsAcceptedAsync(sha256, id)
             ? await store.KeepsLevelOneAsync()
-            : throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, "An Admin has not accepted its license.");
+            : throw new HoldException(ReleaseStatus.Discovered, HeldReason.License, DefinitionStore.LicenseUnaccepted);
     }
 
     /// <summary>

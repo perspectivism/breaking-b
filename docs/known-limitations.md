@@ -41,7 +41,7 @@ What Breaking B does not do. Each [payment system](payment-systems/README.md) li
 - The rent of a pump for tube or vein feeding is the same in each of its 15 months; whether it falls from month 4 is an open question ([nutrition](payment-systems/dmepos.md#parenteral-and-enteral-nutrition)).
 - Two lines that match in every field are each priced unless together they exceed the code's unit limit. Medicare denies an exact duplicate line without a modifier that sets it apart ([Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/downloads/clm104c01.pdf), 120.2).
 - Coding edits see only the lines of one request: units on other claims for the same day are not counted, and a modifier that bypasses a procedure-to-procedure edit is taken as justified. An add-on code without a primary code on the claim is flagged, not denied ([coding edits](payment-systems/coding-edits.md#limits)).
-- One CPT license text is in force at a time: the one CMS showed most recently. If two CMS license pages ever showed different texts, accepting one would withdraw the other, and files behind the other page would wait.
+- One CPT license text is in force at a time: the one CMS showed most recently. If two CMS license pages ever showed texts that differ in more than the years of the copyright notice, accepting one would withdraw the other, and files behind the other page would wait.
 
 ## Related
 

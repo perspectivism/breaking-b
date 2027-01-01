@@ -77,7 +77,7 @@ Off until an Admin accepts the license. Each use is its own permission, checked 
 | MCP | The same, the MCP line, and the channel turned on |
 | Web search | The same, the web search line, and web lookup on |
 
-Revoking an attestation, a license end date the terms state, or new CMS license text withdraws it at once. Files CMS lists are still subject to their own recorded terms (ING-20); a direct link is not permission. Removal deletes codes, descriptions, embeddings, findings, proposals, job data and archives that hold CPT.
+Revoking an attestation, a license end date the terms state, or new CMS license text withdraws it at once; a new copyright year alone does not ([ADR 0089](../adr/0089-license-copyright-year.md)). Files CMS lists are still subject to their own recorded terms (ING-20); a direct link is not permission. Removal deletes codes, descriptions, embeddings, findings, proposals, job data and archives that hold CPT.
 
 ## Licensing
 

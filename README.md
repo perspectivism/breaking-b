@@ -134,7 +134,7 @@ Architecture details: [docs/architecture/overview.md](docs/architecture/overview
 | Entra ID sign-in with Admin and User roles | Available | [docs/security/access-control.md](docs/security/access-control.md) |
 | Administration: guided setup, release approval and rollback, webhook notifications, audit log | Available | [docs/deployment/first-run.md](docs/deployment/first-run.md) · [docs/security/access-control.md](docs/security/access-control.md) |
 | Monitoring: metrics, dashboards and alerts, with runbooks | Available | [docs/specification/operations.md](docs/specification/operations.md) · [docs/runbooks/](docs/runbooks/README.md) |
-| Accessibility: built to Web Content Accessibility Guidelines (WCAG) 2.2 AA | Planned | [docs/accessibility.md](docs/accessibility.md) |
+| Accessibility: designed for Web Content Accessibility Guidelines (WCAG) 2.2 AA; manual screen reader review still to do | In testing | [docs/accessibility.md](docs/accessibility.md) |
 
 ## Quick start
 
@@ -232,9 +232,32 @@ See [docs/mcp.md](docs/mcp.md).
 
 ## Scaling
 
-Priced 10,000 claim lines of equipment, ambulance and drug services in 29 seconds, measured in December 2026 on one machine with everything running on it ([details](docs/architecture/scaling.md#load-test-results)). With 25 users, the server answered one-line prices in 6.2 ms and searches in 126.5 ms at the 95th percentile. Not yet measured on Azure.
+**Breaking B scales horizontally.** Prices are calculated from memory, so more API pods handle more requests. Bulk jobs run on separate workers that start when a job is queued and stop when the queue is empty.
 
-Breaking B scales horizontally: more API pods for requests, more workers for bulk jobs. The size presets and known limits are in [docs/architecture/scaling.md](docs/architecture/scaling.md).
+| Pods on Azure Kubernetes Service | Small  | Standard | Large   |
+| -------------------------------- | ------ | -------- | ------- |
+| API                              | 1 to 3 | 2 to 6   | 3 to 12 |
+| Bulk job workers                 | 0 to 2 | 0 to 5   | 0 to 10 |
+
+**More workers finish a queue of files sooner, and more API processes price more claims:**
+
+| Running     | Bulk claim lines a second | One-line prices a second |
+| ----------- | ------------------------- | ------------------------ |
+| 1 process   | 885                       | 1,174                    |
+| 2 processes | 1,781                     | 2,209                    |
+| 4 processes | 4,040                     | Not measured             |
+
+**Response times with 25 users:**
+
+| Measured                           | Target          | Result     |
+| ---------------------------------- | --------------- | ---------- |
+| Price one line, 95th percentile    | Under 200 ms    | 9.9 ms     |
+| Search for a code, 95th percentile | Under 300 ms    | 143.6 ms   |
+| Price a 10,000-line file           | Under 5 minutes | 43 seconds |
+
+Measured locally in January 2027, each API and worker process limited to one processor, with equipment, ambulance and drug services and no NCCI edits. Azure results will follow. One worker prices one file, so extra workers shorten the queue, not a single file.
+
+How it was measured, size presets and known limits: [docs/architecture/scaling.md](docs/architecture/scaling.md)
 
 ## Remove Breaking B
 

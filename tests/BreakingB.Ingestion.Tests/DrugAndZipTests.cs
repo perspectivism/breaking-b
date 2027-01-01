@@ -267,6 +267,35 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Equal([Files.LevelOneShape, "J0001"], await _bench.ListAsync<string>("SELECT code FROM ref.rate_drug ORDER BY code COLLATE \"C\""));
     }
 
+    // CMS's page states a new copyright year every January. Nobody is asked again for that, or for it alone (ADR 0089).
+    [Theory]
+    [Trait("Req", "CPT-10")]
+    [Trait("Req", "ING-21")]
+    [InlineData("Codes copyright © 1995 - 2026 Synthetic Association. The terms.", true)]
+    [InlineData("Codes copyright 2026 Synthetic Association. The terms.", false)]
+    [InlineData("Codes copyright © 1995 - 2026 Synthetic Association. The new terms.", false)]
+    [InlineData("Codes copyright © 1995 - 2025 Another Association. The terms.", false)]
+    public async Task A_new_copyright_year_alone_keeps_the_acceptance(string shown, bool kept)
+    {
+        Drugs("/files/zip/october.zip", $"J0001,d,1 MG,10.5,20\n{Files.LevelOneShape},d,1 MG,9.5,20\n");
+        Cms.Links(FakeCms.DrugPage, (October, LicenseLink));
+        License("Codes copyright © 1995 - 2025 Synthetic Association. The terms.");
+        await _bench.CheckAsync();
+        await AcceptAsync("Codes copyright © 1995 - 2025 Synthetic Association. The terms.");
+
+        License(shown);
+        await _bench.CheckAsync();
+        await _bench.CheckAsync();
+        Assert.Equal(kept ? "published" : "held license", await _bench.StatusAsync(October));
+        Assert.Equal(
+            kept ? ["ama t t"] : [],
+            await _bench.ListAsync<string>(
+                """
+                SELECT concat_ws(' ', e.subject, e.old_value ->> 'license' = a.text_sha256, e.new_value ->> 'license' <> a.text_sha256)
+                FROM ops.audit_entry e CROSS JOIN ops.license_acceptance a WHERE e.action LIKE 'keep license acceptance%'
+                """));
+    }
+
     [Theory]
     [Trait("Req", "CPT-02")]
     [Trait("Req", "CPT-03")]

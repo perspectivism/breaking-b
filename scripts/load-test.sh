@@ -14,12 +14,18 @@
 # then starts one worker and times the job from queued to complete
 # (the server's own times). Passes when k6's thresholds hold (server time
 # at the 95th percentile: one line under 200 ms, search under 300 ms)
-# and the job finishes within 5 minutes of queuing. After k6 it runs the
-# same file again with a worker held to one CPU, for throughput per
-# processor (SCL-06); that run is recorded, not judged.
+# and the job finishes within 5 minutes of queuing.
 #
-# Writes .tmp/load-test-result.json: commit, seed, machine, the bundle and
-# releases priced with, k6's measured figures and both jobs' times. A run on one
+# Then it measures scaling (SCL-06), recorded and not judged: eight such
+# files with 1, 2 and 4 warm workers, and one-line prices a second
+# (tests/load/throughput.js) from one and from two API processes.
+#
+# Every API and worker process is held to one processor of its own, as a
+# pod's CPU limit would; PostgreSQL and k6 are not held. Needs four
+# processor cores.
+#
+# Writes .tmp/load-test-result.json: commit, seed, the bundle and releases
+# priced with, and the figures; nothing about the machine. A run on one
 # machine is a result for that machine only (SCL-06).
 # =====================================================================
 set -euo pipefail
@@ -33,7 +39,12 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 : "${TEST_DATABASE_CONNECTION_STRING:?run under scripts/dev/with-test-db.sh}"
-for tool in curl dotnet jq k6 node psql; do command -v "$tool" >/dev/null || { echo "load-test: $tool not found." >&2; exit 1; }; done
+for tool in curl dotnet jq k6 lscpu node psql taskset; do command -v "$tool" >/dev/null || { echo "load-test: $tool not found." >&2; exit 1; }; done
+
+# One processor of each core, so no two held processes share a core; k6 gets the cores left over.
+mapfile -t cpus < <(lscpu -p=CPU,CORE | grep -v '^#' | sort -t, -k2,2n -k1,1n | awk -F, '!seen[$2]++ { print $1 }')
+[ "${#cpus[@]}" -ge 4 ] || { echo "load-test: needs four processor cores." >&2; exit 1; }
+spare="$(lscpu -p=CPU,CORE | grep -v '^#' | sort -t, -k2,2n -k1,1n | awk -F, '!seen[$2]++ { n++ } n > 4 { print $1 }' | paste -sd, -)"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/bb-load.XXXXXX")"
 pids=()
@@ -64,18 +75,23 @@ export Archive__Directory="$work/archive"
 mkdir -p "$Archive__Directory"
 dotnet "$work/worker/BreakingB.Worker.dll" migrate >"$work/migrate.log" 2>&1
 
-# On a port the system gives it, which its log names.
-ASPNETCORE_ENVIRONMENT=Development Authentication__Mode=Development ASPNETCORE_URLS="http://127.0.0.1:0" \
-  dotnet "$work/api/BreakingB.Api.dll" >"$work/api.log" 2>&1 &
-pids+=("$!")
-base=""
-for _ in $(seq 120); do
-  base="$(sed -n 's/.*Now listening on: \(http:[^"]*\)".*/\1/p' "$work/api.log" | head -1)"
-  [ -n "$base" ] && break
-  kill -0 "$!" 2>/dev/null || break
-  sleep 0.5
-done
-[ -n "$base" ] || { echo "load-test: the API did not start:" >&2; tail -n 20 "$work/api.log" >&2; exit 1; }
+# start_api LOG CPU: one API process on that CPU, on a port the system gives it, which its log names; sets $base.
+start_api() {
+  ASPNETCORE_ENVIRONMENT=Development Authentication__Mode=Development ASPNETCORE_URLS="http://127.0.0.1:0" \
+    taskset -c "$2" dotnet "$work/api/BreakingB.Api.dll" >"$work/$1" 2>&1 &
+  pids+=("$!")
+  base=""
+  for _ in $(seq 240); do
+    base="$(sed -n 's/.*Now listening on: \(http:[^"]*\)".*/\1/p' "$work/$1" | head -1)"
+    [ -n "$base" ] && return
+    kill -0 "$!" 2>/dev/null || break
+    sleep 0.5
+  done
+  echo "load-test: the API did not start:" >&2
+  tail -n 20 "$work/$1" >&2
+  exit 1
+}
+start_api api.log "${cpus[0]}"
 scripts/dev/smoke.sh check "$base" >"$work/smoke.log" 2>&1 || { cat "$work/smoke.log" >&2; exit 1; }
 
 log "loading public CMS data (ingest check)"
@@ -86,12 +102,17 @@ log "data loaded in $load_seconds s"
 
 # The API reloads its data when a release is published; wait until it prices with the newest bundle.
 newest="$(psql -X -A -t -q -c 'SELECT max(id) FROM release.bundle')"
-for _ in $(seq 60); do
-  curl -fsS "$base/api/v1/datasets" >"$work/datasets.json"
-  [ "$(jq -r .bundleId "$work/datasets.json")" = "$newest" ] && break
-  sleep 2
-done
-[ "$(jq -r .bundleId "$work/datasets.json")" = "$newest" ] || { echo "load-test: the API did not reach bundle $newest." >&2; exit 1; }
+# reach URL: waits until the API at URL prices with the newest bundle.
+reach() {
+  for _ in $(seq 150); do
+    curl -fsS "$1/api/v1/datasets" >"$work/datasets.json" 2>/dev/null || true
+    [ "$(jq -r .bundleId "$work/datasets.json")" = "$newest" ] && return
+    sleep 2
+  done
+  echo "load-test: the API did not reach bundle $newest." >&2
+  exit 1
+}
+reach "$base"
 
 # Every committed request must price, or the run would measure refusals.
 log "checking that every committed request prices"
@@ -139,9 +160,21 @@ seconds() {
 
 log "submitting the 10,000-line job, no worker running"
 job="$(submit "load-$seed")"
-DOTNET_gcServer=1 dotnet "$work/worker/BreakingB.Worker.dll" jobs run >"$work/worker.log" 2>&1 &
-worker_pid=$!
-pids+=("$worker_pid")
+# start_worker CPU: one worker on that CPU.
+start_worker() {
+  taskset -c "$1" dotnet "$work/worker/BreakingB.Worker.dll" jobs run >>"$work/worker.log" 2>&1 &
+  workers+=("$!")
+  pids+=("$!")
+}
+# stop_workers: ends those running.
+stop_workers() {
+  local pid
+  for pid in "${workers[@]}"; do kill "$pid" 2>/dev/null || true; done
+  for pid in "${workers[@]}"; do wait "$pid" 2>/dev/null || true; done
+  workers=()
+}
+workers=()
+start_worker "${cpus[1]}"
 finish "$job"
 job_state="$(jq -r .state "$work/job.json")"
 job_seconds="$(seconds queuedAt finishedAt)"
@@ -151,33 +184,75 @@ k6_rc=0
 wait "$k6_pid" || k6_rc=$?
 cat "$work/k6.log"
 
-# Throughput for one processor (SCL-06), after k6 so nothing else is running: the same file again, with a worker
-# held to one CPU. PostgreSQL is not held, so this is the worker's share, not a whole deployment's. Not judged.
-kill "$worker_pid" 2>/dev/null || true
-wait "$worker_pid" 2>/dev/null || true
-log "the same job with the worker held to one CPU"
-job="$(submit "load-$seed-one-cpu")"
-DOTNET_gcServer=0 taskset -c 0 dotnet "$work/worker/BreakingB.Worker.dll" jobs run >"$work/worker-one-cpu.log" 2>&1 &
-pids+=("$!")
-finish "$job"
-one_cpu_state="$(jq -r .state "$work/job.json")"
-one_cpu_seconds="$(seconds startedAt finishedAt)"
-log "job $one_cpu_state after $one_cpu_seconds s running"
+# Scaling (SCL-06), after k6 so nothing else is running. One worker prices a file, so more workers finish the same
+# eight files sooner only if they don't wait for each other. Each worker first prices files that are not counted, so
+# starting up is not measured; the workers then pause while the eight are queued, and all go on at once.
+# queue_files NAME COUNT: queues COUNT files, each as another person, since one may queue only ten an hour.
+queue_files() {
+  local file
+  ids=()
+  for file in $(seq "$2"); do
+    people=$((people + 1))
+    owner="X-Development-Identity: 00000000-0000-4000-b000-$(printf '%012d' "$people")"
+    ids+=("$(submit "load-$seed-$1-$file")")
+  done
+}
+# finish_files: waits for the files just queued and fails unless each was priced.
+finish_files() {
+  local left
+  for _ in $(seq 1200); do
+    left="$(psql -X -A -t -q -c "SELECT count(*) FILTER (WHERE state IN ('queued', 'running')), count(*) FILTER (WHERE state = 'complete') FROM job.job WHERE id = ANY ('{$(IFS=,; echo "${ids[*]}")}'::uuid[])")"
+    [ "${left%%|*}" = 0 ] && break
+    sleep 0.5
+  done
+  [ "$left" = "0|${#ids[@]}" ] || { echo "load-test: not every file was priced (unfinished|complete: $left)." >&2; exit 1; }
+}
+stop_workers
+people=0
+jobs_json="[]"
+# Each round runs three times, in turn, and the median counts: one run alone can be off by what else the machine did.
+for round in 1 2 3; do for count in 1 2 4; do
+  log "round $round: eight 10,000-line files with $count worker(s)"
+  for cpu in "${cpus[@]:0:count}"; do start_worker "$cpu"; done
+  queue_files "$round-$count-warm" $((count * 3))
+  finish_files
+  kill -STOP "${workers[@]}"
+  queue_files "$round-$count" 8
+  kill -CONT "${workers[@]}"
+  finish_files
+  stop_workers
+  took="$(psql -X -A -t -q -c "SELECT round(extract(epoch FROM max(finished_at) - min(started_at)), 1) FROM job.job WHERE id = ANY ('{$(IFS=,; echo "${ids[*]}")}'::uuid[])")"
+  log "finished in $took s"
+  jobs_json="$(jq -c --argjson workers "$count" --argjson seconds "$took" \
+    '. + [{workers: $workers, seconds: $seconds}]' <<<"$jobs_json")"
+done; done
+jobs_json="$(jq -c 'group_by(.workers) | map((map(.seconds) | sort) as $all
+  | {workers: .[0].workers, files: 8, lines: 80000, seconds: $all[1], linesPerSecond: (80000 / $all[1] | floor), runs: $all})' <<<"$jobs_json")"
+
+first="$base"
+log "starting a second API process"
+start_api api-two.log "${cpus[1]}"
+reach "$base"
+for round in 1 2 3; do for bases in "$first" "$first,$base"; do
+  processes="$(tr ',' '\n' <<<"$bases" | wc -l)"
+  log "round $round: one-line prices a second from $processes API process(es)"
+  (cd tests/load && BASE_URLS="$bases" SUMMARY_FILE="$work/throughput-$processes-$round.json" \
+    ${spare:+taskset -c "$spare"} k6 run --quiet throughput.js) >"$work/throughput.log" 2>&1 || { tail -n 20 "$work/throughput.log" >&2; exit 1; }
+done; done
 
 mkdir -p .tmp
 jq -n --arg commit "$(git rev-parse HEAD)" --arg dirty "$(git status --porcelain --untracked-files=no | wc -l)" \
-  --argjson seed "$seed" --arg cpu "$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ //')" \
-  --argjson cpus "$(nproc)" --arg memory "$(free -g | awk '/^Mem:/ {print $2 " GiB"}')" \
+  --argjson seed "$seed" \
   --argjson load "$load_seconds" --slurpfile datasets "$work/datasets.json" --slurpfile k6 "$work/k6.json" \
   --arg state "$job_state" --argjson jobSeconds "${job_seconds:-null}" --argjson k6rc "$k6_rc" \
-  --arg oneCpuState "$one_cpu_state" --argjson oneCpuSeconds "${one_cpu_seconds:-null}" \
+  --argjson workers "$jobs_json" --argjson prices "$(jq -s -c 'map(if type == "array" then .[] else . end) | group_by(.processes)
+    | map((map(.pricesPerSecond) | sort) as $all | {processes: .[0].processes, pricesPerSecond: $all[1], unexpected: (map(.unexpected) | add), runs: $all})' "$work"/throughput-?-?.json)" \
   '{commit: $commit, uncommittedFiles: ($dirty | tonumber), seed: $seed,
-    machine: {cpu: $cpu, cpus: $cpus, memory: $memory, note: "one machine: API, worker, PostgreSQL and k6 together"},
+    note: "one machine: API, workers, PostgreSQL and k6 together; each API and worker process held to one processor",
     dataLoadSeconds: $load, bundle: $datasets[0].bundleId, releases: [$datasets[0].items[] | {dataset, releases: [.releases[].name]}],
     measured: ($k6[0].metrics | with_entries(select(.key | test("phase:measured") or . == "unexpected_answers")) | map_values(.values)),
     job: {lines: 10000, state: $state, secondsFromQueued: $jobSeconds},
-    oneCpuJob: {lines: 10000, state: $oneCpuState, secondsRunning: $oneCpuSeconds,
-      linesPerSecond: (if $oneCpuSeconds and $oneCpuSeconds > 0 then (10000 / $oneCpuSeconds | floor) else null end)},
+    workerScaling: $workers, apiScaling: $prices,
     pass: ($k6rc == 0 and $state == "complete" and ($jobSeconds // 99999) <= 300)}' >.tmp/load-test-result.json
-jq '{pass, job, oneCpuJob, dataLoadSeconds}' .tmp/load-test-result.json
+jq '{pass, job, workerScaling, apiScaling, dataLoadSeconds}' .tmp/load-test-result.json
 [ "$(jq -r .pass .tmp/load-test-result.json)" = true ]

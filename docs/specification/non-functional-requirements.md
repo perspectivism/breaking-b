@@ -75,7 +75,7 @@ Full text: [Spec 2, section 10](../../specs/02-application/spec.md#10-user-inter
 | RESP-03 | Touch | Targets are at least 24 px; nothing needs hover |
 | RESP-04 | Tests at four widths | Playwright and axe run at 320, 375, tablet and desktop |
 | RESP-05 | Phone version of the primary screenshot | The manifest lists it |
-| A11Y-01 | Target WCAG 2.2 AA | axe passes on every screen and keyboard flows pass; a manual review precedes any README claim |
+| A11Y-01 | Target WCAG 2.2 AA | axe passes on every screen and keyboard flows pass; a manual review precedes "built to" in the README |
 
 ## Security
 
