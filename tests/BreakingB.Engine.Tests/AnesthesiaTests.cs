@@ -132,6 +132,48 @@ public sealed class AnesthesiaTests
         Assert.Contains(estimate.Checks, c => c.Status == CheckStatus.Skipped && c.Reasons.Any(r => r.Text.Contains("anesthesia minutes", StringComparison.Ordinal)));
     }
 
+    // NCCI Policy Manual, chapter II, sections A and E.1: the edits are for services of one physician, and the pair of an
+    // operation and its anesthesia denies anesthesia the operating physician gave. Modifiers AA to QZ name someone else, so
+    // the anesthesia is paid beside the operation: (5 + 4) x 20 = 180.00, half of it medically directed.
+    [Theory]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    [InlineData("AA", "180.00")]
+    [InlineData("QZ", "180.00")]
+    [InlineData("QK", "90.00")]
+    [InlineData("QX", "90.00")]
+    public void Anesthesia_is_paid_beside_the_operation_it_was_given_for(string modifier, string allowed)
+    {
+        foreach (var ofPair in new[] { '0', '1' })
+        {
+            var world = Operating((Operation, Anesthesia, ofPair));
+            var both = Beside(world, Case(60, modifier), Work("2", Operation));
+            Assert.Equal(allowed, both.Estimate("1").Amounts[AmountKind.Allowed].Show());
+            Assert.Equal("93.00", both.Estimate("2").Amounts[AmountKind.Allowed].Show());
+            Assert.DoesNotContain(both.Estimate("1").Checks.SelectMany(c => c.Findings), f => f.Reason.Code.StartsWith("ptp_", StringComparison.Ordinal));
+        }
+    }
+
+    // A service in column two of anesthesia is included in it when one person gave both (chapter II). Beside an operation it
+    // may be the surgeon's, whose own edits decide.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.ptp-edits")]
+    public void A_service_included_in_anesthesia_is_denied_only_without_an_operation()
+    {
+        var world = Operating((Operation, Anesthesia, '0'), (Anesthesia, Visit, '0'));
+        Assert.Equal("0.00", Beside(world, Case(60, "AA"), Work("2", Visit)).Estimate("2").Amounts[AmountKind.Allowed].Show());
+        Assert.Equal("93.00", Beside(world, Case(60, "AA"), Work("2", Visit), Work("3", Operation)).Estimate("2").Amounts[AmountKind.Allowed].Show());
+
+        // An operation CMS lists no pair for with this anesthesia is one all the same; a service CMS includes in it is not.
+        Assert.Equal("93.00", Beside(Operating((Anesthesia, Visit, '0')), Case(60, "AA"), Work("2", Visit), Work("3", Operation)).Estimate("2").Amounts[AmountKind.Allowed].Show());
+        Assert.Equal("0.00", Beside(Operating((Anesthesia, Visit, '0'), (Anesthesia, Operation, '0')), Case(60, "AA"), Work("2", Visit), Work("3", Operation)).Estimate("2").Amounts[AmountKind.Allowed].Show());
+
+        // The surgeon's own edit still denies it.
+        var own = Operating((Operation, Anesthesia, '0'), (Anesthesia, Visit, '0'), (Operation, Visit, '0'));
+        Assert.Equal("0.00", Beside(own, Case(60, "AA"), Work("2", Visit), Work("3", Operation)).Estimate("2").Amounts[AmountKind.Allowed].Show());
+    }
+
     [Theory]
     [Trait("Req", "ENG-03")]
     [Trait("Rule", "anesthesia.time-units")]
@@ -373,6 +415,23 @@ public sealed class AnesthesiaTests
         Assert.Equal([allowed, paid, patient], estimate.Show()[1..]);
         Assert.Equal(CheckStatus.Checked, estimate.Checks.Single(c => c.Rule == "anesthesia.modifiers").Status);
     }
+
+    // Synthetic: an operation with a 90-day global period and a visit, each at (2 + 1 + 0.1) x 30 = 93.00, national.
+    private const string Operation = "TEST-0003";
+    private const string Visit = "TEST-0004";
+
+    private static Snapshot Operating(params (string One, string Two, char Modifier)[] pairs) => World.WithEdits(Pairs(edits: pairs)) with
+    {
+        Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease([(Operation, "", PhysicianTests.Rate("A", 2, 1, 1, 0.1m, globalDays: "090")), (Visit, "", PhysicianTests.Rate("A", 2, 1, 1, 0.1m))], [], []), Always)),
+        Codes = Dataset("hcpcs", Release(new CodeSet(
+            [Code(Anesthesia, pricing: "12"), Code(Operation, pricing: "11"), Code(Visit, pricing: "11")],
+            World.Codes.On(Day)!.Data.Modifiers.Values))),
+    };
+
+    private static LineRequest Work(string id, string code) => Line(id, code, on: Day) with { Qualifying = false, Setting = PhysicianSystem.Facility };
+
+    private static Encounter Beside(Snapshot world, params LineRequest[] lines) =>
+        Synthetic.Price(Request(lines), world, new AnesthesiaSystem(), new PhysicianSystem()).Requested!;
 
     private static LineRequest Case(decimal? minutes, params string[] modifiers) =>
         Line("1", Anesthesia, on: Day) with { Units = minutes, Modifiers = modifiers, Zip = Local, Qualifying = false };

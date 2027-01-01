@@ -998,8 +998,8 @@ public sealed class OppsSystem : PaymentSystem
     // APC payment", then to the next largest; the contractor applies what is left to the claim's other services.
     public override bool DeductibleByShare => true;
 
-    // The beneficiary payment percentage: the national copayment over the national rate, or 20 percent where addendum A or
-    // B lists only a minimum copayment. It applies to the hospital's adjusted rate, so the copayment follows every
+    // The beneficiary payment percentage: the national copayment over the national rate, or the minimum copayment's share
+    // where addendum A or B lists only that. It applies to the hospital's adjusted rate, so the copayment follows every
     // adjustment (90 FR 53448, section II.I.3; chapter 4, 30.2), and is capped at the inpatient deductible.
     public override CostShare CostShare(LineContext line)
     {
@@ -1024,7 +1024,13 @@ public sealed class OppsSystem : PaymentSystem
         // equal to the cap, it is the national copayment capped, which the cap below applies to the hospital's amount instead.
         // A final rule's own addenda cap it at the year before's deductible, the one known when they were made. A drug at the
         // 340B rate does not take the lowered one (91 FR 70284, section V.C.7).
+        // CMS's OPPS Pricer 2026.2 pays the listed copayment's share of the rate, not 20 percent, also where the addenda list only
+        // a minimum, whose rounding to the cent makes it slightly more or less. Medicare's share is 80 percent when the copayment
+        // is 20 percent of the rate rounded to the cent, and otherwise what the copayment leaves, to six decimals
+        // (ApcRateHistoryEntry, calculateReimbursementRate). Its tables have no drugs (G and K).
         TraceValue share;
+        var ofRate = (paidAs?.Indicator ?? row!.Indicator) is not ("G" or "K") && listed > 0 && listed != Math.Round(rate.Value * 0.2m, 2, MidpointRounding.AwayFromZero);
+        decimal Listed() => 1 - Math.Round(1 - Math.Round(listed / rate!.Value, 9, MidpointRounding.AwayFromZero), 6, MidpointRounding.AwayFromZero);
         var reduced = paidAs is null && OppsDrug340B.Decide(line, row!).Reduced;
         if (!reduced && adjusted is { } lower && lower < listed && lower != cap?.Value && lower != line.Data.Policy.Find(CopaymentCap, line.Day.AddYears(-1))?.Value)
         {
@@ -1036,7 +1042,11 @@ public sealed class OppsSystem : PaymentSystem
         }
         else if (!reduced && copayment is { } national)
         {
-            share = new TraceValue("Coinsurance, as the national copayment's share of the rate", national / rate.Value, source("copayment"), ValueFormat.Percent);
+            share = new TraceValue("Coinsurance, as the national copayment's share of the rate", ofRate ? Listed() : national / rate.Value, source("copayment"), ValueFormat.Percent);
+        }
+        else if (!reduced && copayment is null && ofRate)
+        {
+            share = new TraceValue("Coinsurance, as the minimum copayment's share of the rate", Listed(), source("minimum_copayment"), ValueFormat.Percent);
         }
         else if (standard.Coinsurance is { } twenty)
         {

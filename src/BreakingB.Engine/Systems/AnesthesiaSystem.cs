@@ -50,6 +50,12 @@ public sealed class AnesthesiaSystem : PaymentSystem
     // Furnished by a physician, so the shortage area bonus is payable (chapter 12, 90.4.5.B).
     private static readonly FrozenSet<string> ByPhysician = new[] { Personal, Supervised, DirectsMany, DirectsOne }.ToFrozenSet();
 
+    /// <summary>
+    /// Whether the line has an anesthesia payment modifier, so it belongs to whoever gave the anesthesia and never to the
+    /// operating physician (Claims Processing Manual, chapter 12, sections 50.I and 140.3.3).
+    /// </summary>
+    internal static bool ByAnesthetist(LineRequest line) => line.Modifiers.Any(Payment.Contains);
+
     public override string Id => "anesthesia";
 
     public override bool ReadsLevelOneModifiers => true;

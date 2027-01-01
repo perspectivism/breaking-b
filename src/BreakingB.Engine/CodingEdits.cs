@@ -243,6 +243,24 @@ internal static class CodingEdits
         bool Confirmed(string role) => data.PaymentModifiers.TryGetValue(role, out var listed) && listed.Count > 0;
     }
 
+    // The edits are for services of one provider. A pair of an operation and its anesthesia denies anesthesia the operating
+    // physician gave (NCCI Policy Manual, chapter II, sections A and E.1), which an anesthesia payment modifier rules out:
+    // that line is another person's. The other way around, a service in column two of anesthesia, such as a visit or an
+    // intubation, is included in it when the same person gave both. Entered with an operation it may as well be the
+    // surgeon's, whose own edits it is checked against, so it is denied only without one.
+    private static bool AnotherGaveAnesthesia(LineContext line, LineContext other, IReadOnlyList<LineContext> others, IReadOnlyList<Served<PairEdits>> parts)
+    {
+        if (AnesthesiaSystem.ByAnesthetist(line.Line) == AnesthesiaSystem.ByAnesthetist(other.Line))
+        {
+            return false;
+        }
+
+        return AnesthesiaSystem.ByAnesthetist(line.Line)
+            || others.Any(o => !AnesthesiaSystem.ByAnesthetist(o.Line)
+                && (Find(parts, o.Line.Code, other.Line.Code, line.Day) is { Edit.Modifier: not '9' }
+                    || (PhysicianSystem.RateOf(o)?.GlobalDays is "000" or "010" or "090" && Find(parts, other.Line.Code, o.Line.Code, line.Day) is null)));
+    }
+
     private static Outcome PairOutcome(EditSetting setting, LineContext line, IReadOnlyList<LineContext> others, Snapshot data)
     {
         const string name = PairsName;
@@ -268,6 +286,10 @@ internal static class CodingEdits
             }
 
             var (release, edit) = found;
+            if (AnotherGaveAnesthesia(line, other, others, parts))
+            {
+                continue;
+            }
 
             var source = dataset.Source(release, edit.Row, "column_two", line.Day) with
             {
@@ -502,6 +524,18 @@ internal static class CodingEdits
         if (pairs.Exists(p => !isDenied(p.With.Line.Id)))
         {
             var (paired, with) = pairs.Find(p => !isDenied(p.With.Line.Id));
+            switch (VisitComplexityRule.AddOnPaid(line, [.. pairs.Where(p => !isDenied(p.With.Line.Id)).Select(p => p.With)]))
+            {
+                case { Paid: false } refused:
+                    var visit = dataset.Source(release, paired.Row, "primary_code", line.Day);
+                    var why = new Reason(ReasonCodes.VisitComplexityAddOnNotPaid, ("code", line.Line.Code), ("separate", refused.Modifier), ("visitLine", refused.Visit));
+                    return new Outcome(AddOns, name, status, gaps, [new Finding(why, [line.Line.Id, refused.Visit], visit)]) { Denial = (why, new TraceValue("Add-on code edit", paired.Type, visit, ValueFormat.Number)) };
+                case { Paid: null } open:
+                    return new Outcome(AddOns, name, CheckStatus.PartiallyChecked, [new Reason(ReasonCodes.ModifierRuleUnconfirmed, ("modifier", open.Modifier)), .. gaps], []) { Unevaluated = true };
+                default:
+                    break;
+            }
+
             return new Outcome(AddOns, name, status, gaps, [new Finding(new Reason(ReasonCodes.AddOnWithPrimary, ("code", line.Line.Code), ("primary", paired.Primary!), ("primaryLine", with.Line.Id), ("release", release.Name)), [line.Line.Id, with.Line.Id], dataset.Source(release, paired.Row, "primary_code", line.Day))]);
         }
 

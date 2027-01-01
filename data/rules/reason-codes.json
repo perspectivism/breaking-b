@@ -1537,6 +1537,13 @@
       "nextSteps": []
     },
     {
+      "code": "visit_complexity_add_on_not_paid",
+      "text": "Medicare does not pay {code} with a visit billed with modifier {separate} (line {visitLine}), unless the same practitioner also gave a vaccine or a preventive service that day. If there was one, add its line.",
+      "summary": "The visit complexity add-on code is not paid with a visit billed as separate from another service.",
+      "appliesTo": ["charge", "finding", "label"],
+      "nextSteps": []
+    },
+    {
       "code": "visit_complexity_not_paid",
       "text": "Medicare does not pay the increase of modifier {modifier} on a visit billed with modifier {separate}, unless the same practitioner also gave a vaccine or a preventive service that day. This estimate leaves the increase out. If there was one, add its line.",
       "summary": "The visit complexity increase is not paid on a visit billed as separate from another service.",

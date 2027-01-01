@@ -864,6 +864,24 @@ public sealed class OppsTests
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(NoCopayment), DeductibleStatus.NotMet).Show()[3]);
     }
 
+    // CMS's OPPS Pricer 2026.2 (ApcRateHistoryEntry, calculateReimbursementRate; CalculateLineReimbursement2026): Medicare
+    // pays 1 - 27.21 / 136.02 = 0.799956 of a rate whose listed minimum is not 20 percent to the cent (27.20), as addendum B
+    // of October 2026 lists for APC 5012, and the patient the rest: 136.02 x 0.799956 = 108.81, which leaves 27.21.
+    [Theory]
+    [Trait("Req", "ADJ-06")]
+    [Trait("Rule", "opps.cost-sharing")]
+    [InlineData(136.02, 27.21, "27.21")]
+    [InlineData(136.02, 27.20, "27.20")]
+    [InlineData(136.02, 27.19, "27.19")]
+    public void The_patient_pays_the_listed_minimum_copayments_share_of_the_rate(decimal rate, decimal minimum, string patient)
+    {
+        var data = World with
+        {
+            Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate> { [Service] = Rate("S", "5012", rate) with { MinimumCopayment = minimum } }.ToFrozenDictionary()))),
+        };
+        Assert.Equal(("136.02", patient), (Estimate(Done(Service, ccn: Plain), DeductibleStatus.Met, data).Show()[1], Estimate(Done(Service, ccn: Plain), DeductibleStatus.Met, data).Show()[3]));
+    }
+
     // October 2026 addendum B lists no national copayment and a minimum of $0.00 for drugs that prevent HIV, which have no
     // deductible either (chapter 18, 250.3), and for new drugs that would otherwise be packaged. The minimum is 20 percent
     // to the cent, so for a drug at $0.01 it is $0.00 too: 100 units at 20 percent are $0.20.

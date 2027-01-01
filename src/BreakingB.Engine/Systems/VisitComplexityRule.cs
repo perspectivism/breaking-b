@@ -21,6 +21,9 @@ internal sealed class VisitComplexityRule(int position) : Adjustment
 
     private static readonly DateOnly Start = new(2027, 1, 1);
 
+    // From when a preventive service or a vaccine of the day keeps the add-on code paid.
+    private static readonly DateOnly Excepted = new(2025, 1, 1);
+
     // The Level II codes in attachment 1 of Transmittal R13753CP that are not among the built-in preventive services,
     // because the patient shares their cost.
     private static readonly FrozenSet<string> AlsoListed = FrozenSet.Create("G0102", "G0108", "G0109", "G0136", "G0403", "G0404", "G0405");
@@ -32,6 +35,25 @@ internal sealed class VisitComplexityRule(int position) : Adjustment
     /// <summary>Why the add-on code the modifiers replaced is not paid: from 2027 the visit's own line has the modifier.</summary>
     public static Reason? Replaced(string code, DateOnly day) =>
         code == AddOn && day >= Start ? new Reason(ReasonCodes.VisitComplexityReplaced, ("code", code), ("field", "code")) : null;
+
+    /// <summary>
+    /// Whether Medicare pays the add-on code beside the visits of its date, until 2027: not when each is billed as separate
+    /// from another service, unless one of those is a preventive service or the giving of a vaccine (Claims Processing
+    /// Manual, chapter 12, 30.6.19, for 2025 and later; before 2025, not even then). Null when nothing limits it; its Paid is
+    /// null when only a list no Admin confirmed could tell.
+    /// </summary>
+    public static (bool? Paid, string Modifier, string Visit)? AddOnPaid(LineContext line, IReadOnlyList<LineContext> visits)
+    {
+        if (line.Line.Code != AddOn || visits.Count == 0 || visits.Any(v => Separate(v) == false))
+        {
+            return null;
+        }
+
+        var visit = visits[0];
+        var separate = PaymentModifierRoles.On(visit, PaymentModifierRoles.SameDayVisitModifier) ?? PaymentModifierRoles.On(visit, PaymentModifierRoles.SeparatePayment)!;
+        var kept = line.Line.DateOfService >= Excepted ? Keeps(line) : false;
+        return kept == true ? null : (visits.Any(v => Separate(v) is null) || kept is null ? null : false, separate, visit.Line.Id);
+    }
 
     /// <summary>Whether the modifier is one of the two.</summary>
     public static bool Is(string modifier) => modifier is Complex or InOrganization;

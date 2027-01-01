@@ -1481,6 +1481,7 @@ export const denials: ReadonlySet<string> = new Set([
   'ptp_denied',
   'ptp_denied_same_modifier',
   'ptp_denied_without_modifier',
+  'visit_complexity_add_on_not_paid',
 ]);
 
 /** Why Medicare denies all of an estimate, by a modifier or its coding edits; null where it does not. */

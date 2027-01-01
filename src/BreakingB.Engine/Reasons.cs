@@ -307,6 +307,7 @@ public static class ReasonCodes
     public const string UnitsDiffer = "units_differ";
     public const string Unmatched = "unmatched";
     public const string UnusualServices = "unusual_services";
+    public const string VisitComplexityAddOnNotPaid = "visit_complexity_add_on_not_paid";
     public const string VisitComplexityNotPaid = "visit_complexity_not_paid";
     public const string VisitComplexityReplaced = "visit_complexity_replaced";
     public const string UnverifiedOnDate = "unverified_on_date";

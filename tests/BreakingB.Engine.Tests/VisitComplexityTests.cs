@@ -147,6 +147,54 @@ public sealed class VisitComplexityTests
     public void Neither_modifier_is_valid_before_2027() =>
         Assert.Equal(ReasonCodes.ModifierNotYet, Assert.Single(Price(Request(Of(Visit, "1", "B1") with { DateOfService = On("2026-12-31") }), World, new PhysicianSystem()).Requested!.Lines).Unavailable?.Code);
 
+    // Claims Processing Manual, chapter 12, 30.6.19: from 2025 the add-on code beside a visit billed as separate is paid
+    // only on a day with a preventive service or a vaccine, and before 2025 not at all. Its synthetic rate is the visit's.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "common.add-on-edits")]
+    [Trait("Rule", "physician-fee-schedule.visit-complexity")]
+    public void Before_2027_the_add_on_code_is_denied_beside_a_visit_billed_as_separate()
+    {
+        const string addOn = "G2211";
+        var physician = World.Physician.On(On("2026-11-17"))!.Data;
+        var world = World with
+        {
+            Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease(
+                [.. new[] { Visit, Screening, Exam, Vaccine, Other, addOn }.Select(c => (c, "", physician.Find(Visit, "")!))], [], []), Always)),
+            Codes = Dataset("hcpcs", Release(new CodeSet([.. new[] { Visit, Screening, Exam, Vaccine, Other, addOn }.Select(c => Code(c, pricing: "11"))], []))),
+            AddOnEdits = Dataset("ncci-add-on", Release(AddOns((addOn, 1, Visit)))),
+        };
+
+        // Beside the plain visit it is paid, and so with another visit that is not separate.
+        Assert.Equal("108.00", Of2026(addOn, "2026-11-17", On2026(Visit, "2")));
+        Assert.Equal("108.00", Of2026(addOn, "2026-11-17", On2026(Visit, "2", Separate), On2026(Visit, "3")));
+
+        // Beside the separate one it is denied, whatever else CMS does not list, or a listed service on another day.
+        Assert.Equal("0.00", Of2026(addOn, "2026-11-17", On2026(Visit, "2", Separate)));
+        Assert.Equal("0.00", Of2026(addOn, "2026-11-17", On2026(Visit, "2", Separate), On2026(Other, "3")));
+        Assert.Equal("0.00", Of2026(addOn, "2026-11-17", On2026(Visit, "2", Separate), On2026(Screening, "3") with { DateOfService = On("2026-11-18") }));
+        foreach (var kept in new[] { Screening, Exam, Vaccine })
+        {
+            Assert.Equal("108.00", Of2026(addOn, "2026-11-17", On2026(Visit, "2", Separate), On2026(kept, "3")));
+        }
+
+        var denied = Encounter2026("2026-11-17", world, On2026(addOn, "1"), On2026(Visit, "2", Separate)).Estimate("1");
+        var reason = Assert.Single(denied.Attention, a => a.Reason.Code == ReasonCodes.VisitComplexityAddOnNotPaid).Reason;
+        Assert.Equal($"Medicare does not pay {addOn} with a visit billed with modifier {Separate} (line 2), unless the same practitioner also gave a vaccine or a preventive service that day. If there was one, add its line.", reason.Text);
+        Assert.Equal("0.00", denied.Amounts[AmountKind.PatientResponsibility].Show());
+
+        // Before an Admin confirmed the services, a Level I one may keep it: no amount is denied, and the check is open.
+        var unread = world with { PaymentModifiers = Confirmed.Where(c => c.Key != "visit-complexity-services").ToDictionary() };
+        var open = Encounter2026("2026-11-17", unread, On2026(addOn, "1"), On2026(Visit, "2", Separate), On2026(Vaccine, "3")).Estimate("1");
+        Assert.Equal("108.00", open.Amounts[AmountKind.Allowed].Show());
+        Assert.Equal(CheckStatus.PartiallyChecked, Assert.Single(open.Checks, c => c.Rule == "common.add-on-edits").Status);
+
+        LineRequest On2026(string code, string id, params string[] modifiers) => Of(code, id, modifiers) with { DateOfService = On("2026-11-17") };
+        string Of2026(string code, string day, params LineRequest[] others) => Encounter2026(day, world, [On2026(code, "1"), .. others]).Estimate("1").Amounts[AmountKind.Allowed].Show();
+        static Encounter Encounter2026(string day, Snapshot data, params LineRequest[] lines) =>
+            Assert.IsType<Encounter>(Price(Request(lines).With(DeductibleStatus.Met, year: On(day).Year), data, new PhysicianSystem()).Requested);
+    }
+
     // The final rule deletes G2211 for 2027 (91 FR 71098 and 71103), whether or not the code file still has it.
     [Fact]
     [Trait("Req", "ENG-03")]

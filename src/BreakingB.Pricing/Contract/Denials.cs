@@ -18,6 +18,7 @@ public static class Denials
         ReasonCodes.PtpDenied,
         ReasonCodes.PtpDeniedSameModifier,
         ReasonCodes.PtpDeniedWithoutModifier,
+        ReasonCodes.VisitComplexityAddOnNotPaid,
     };
 
     /// <summary>What denies all of an estimate; null where nothing does.</summary>
