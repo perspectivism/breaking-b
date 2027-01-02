@@ -505,7 +505,7 @@ export class WorksheetStore {
     this.edit((ws) => setLine(ws, key, { suppliedRate: '', rateSystem: '' }));
   }
 
-  /** Adds pasted or imported lines, with their upload marks, in place of empty lines (WS-05). */
+  /** Adds pasted or imported lines in place of empty lines (WS-05). */
   addRows(lines: readonly LineDraft[]): void {
     this.edit((ws) => ({
       ...ws,

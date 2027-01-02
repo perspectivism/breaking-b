@@ -24,6 +24,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
     private static readonly string[] SecondLine = ["L2"];
     private static readonly string[] FirstLine = ["1"];
     private static readonly string[] FirstStep = ["S1"];
+    private static readonly string[] PastedLine = ["L1"];
     private static readonly string[] WebPage = ["N1"];
     private static readonly string[] NewEquipment = ["NU"];
 
@@ -782,7 +783,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
                 await route.ContinueAsync();
             });
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
-            await Expect(ask).ToContainTextAsync("Your question and the code it is about are sent, so leave out patient details.");
+            await Expect(ask).ToContainTextAsync("Only your question and the code it is about are sent there.");
             await ask.GetByLabel("Ask a question").FillAsync("Why this payment system?");
             web.Foundry.Answer(new { answer = new[] { new { text = "It is equipment.", kind = "fact", citations = FirstStep } }, noSource = false, priceAgain = (object?)null });
             await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
@@ -1084,6 +1085,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
 
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
             await Expect(ask).ToContainTextAsync("Ask questions to learn more about this result, such as why a line could or couldn't be priced");
+            await Expect(ask).ToContainTextAsync("Your question is sent to AI as typed, with the claim's codes and amounts, so leave out patient details.");
             await Expect(ask.GetByRole(AriaRole.Button, new() { Name = "What would it take to price it?" })).ToBeVisibleAsync();
             await ask.GetByRole(AriaRole.Button, new() { Name = "Why couldn't this be priced?" }).ClickAsync();
             await Expect(ask.GetByLabel("Ask a question")).ToHaveValueAsync("Why couldn't this be priced?");
@@ -1102,7 +1104,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
     [Fact]
     [Trait("Req", "BULK-08")]
     [Trait("Req", "WS-05")]
-    public async Task Pasted_lines_get_only_general_questions_and_no_question_box()
+    public async Task Pasted_lines_are_asked_about_as_typed_ones_are()
     {
         await web.AiAsync(true);
         try
@@ -1119,9 +1121,86 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
 
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
-            await Expect(ask.GetByRole(AriaRole.Button, new() { Name = "How do Medicare fee schedules work?" })).ToBeVisibleAsync();
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Why this payment system?" }).ClickAsync();
+            web.Foundry.Answer(new { answer = new[] { new { text = "Line 1 is on the synthetic schedule.", kind = "fact", citations = PastedLine } }, noSource = false, priceAgain = (object?)null });
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
+            await Expect(ask).ToContainTextAsync("Line 1 is on the synthetic schedule.");
+            Assert.Contains(TestWorld.Cane, web.Foundry.LastSent().Input, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await web.AiAsync(false);
+        }
+    }
+
+    // A claim opened from an uploaded file: no question of one's own, no request to AI, nothing kept in the browser, and a
+    // search with AI asks for today instead of the file's date.
+    [Theory]
+    [InlineData(320, true)]
+    [InlineData(1280, false)]
+    [Trait("Req", "BULK-08")]
+    [Trait("Req", "WS-05")]
+    [Trait("Req", "AI-04")]
+    public async Task A_claim_opened_from_an_uploaded_file_gets_only_general_questions_and_is_never_saved(int width, bool dark)
+    {
+        const string Uploaded = "2026-04-07";
+        await web.AiAsync(true, webLookup: true);
+        try
+        {
+            var page = await web.OpenAsync(width, identity: $"user-{Guid.NewGuid():N}");
+            await page.EmulateMediaAsync(new() { ColorScheme = dark ? ColorScheme.Dark : ColorScheme.Light });
+            await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
+            await page.GotoAsync("/jobs");
+            await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Bulk jobs", Level = 1, Exact = true })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Region, new() { Name = "Estimate what Medicare should pay" }).Locator("input[type=file]").SetInputFilesAsync(new FilePayload
+            {
+                Name = "claims.csv",
+                MimeType = "text/csv",
+                Buffer = System.Text.Encoding.UTF8.GetBytes($"claim,code,modifier,units,date,zip\n1,{TestWorld.Cane},NU,1,{Uploaded},{TestWorld.Zip}\n"),
+            });
+            await page.GetByRole(AriaRole.Button, new() { Name = "Price all" }).ClickAsync(new() { Timeout = 15_000 });
+            await Expect(page.GetByText("Waiting to price", new() { Exact = false }).First).ToBeVisibleAsync();
+            await web.RunJobsAsync();
+            await page.ReloadAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Open claim 1 in the worksheet" }).ClickAsync();
+            await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(TestWorld.Cane);
+            await Expect(page.GetByText("Imported", new() { Exact = true })).ToHaveCountAsync(1);
+            var asked = web.Foundry.Requests.Count;
+            await page.Locator("#price").ClickAsync();
+            await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
+
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
+            await Expect(ask).ToContainTextAsync("This claim has details from an uploaded file, so only these general questions can be asked. They are answered without AI.");
             await Expect(ask.GetByRole(AriaRole.Textbox)).ToHaveCountAsync(0);
             await Expect(ask.GetByRole(AriaRole.Button, new() { Name = "Why this payment system?" })).ToHaveCountAsync(0);
+            await ask.GetByRole(AriaRole.Button, new() { Name = "How do Medicare fee schedules work?" }).ClickAsync();
+            await Expect(ask).ToContainTextAsync("Breaking B's answer");
+            Assert.Equal(asked, web.Foundry.Requests.Count);
+            Assert.Null(await page.EvaluateAsync<string?>("sessionStorage.getItem('breakingb.draft')"));
+            Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at {width} px.");
+            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
+            {
+                await page.WaitForTimeoutAsync(500);
+                await ask.ScreenshotAsync(new() { Path = Path.Combine(look, $"uploaded-{width}.png") });
+            }
+
+            // The lookup asks for today, never the file's date (BULK-08).
+            var sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            page.Request += (_, request) =>
+            {
+                if (request.Url.Contains("/api/", StringComparison.Ordinal) && request.Url.Contains("lookup", StringComparison.OrdinalIgnoreCase))
+                {
+                    sent.Enqueue(request.PostData ?? string.Empty);
+                }
+            };
+            await page.GetByLabel("Search for a code or a service").FillAsync("cane any material");
+            var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
+            await Expect(options.Last).ToHaveTextAsync("Not listed? Find the code with AI");
+            await options.Last.ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Dialog, new() { Name = "Find a code with AI" }).GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
+            Assert.NotEmpty(sent);
+            Assert.All(sent, b => Assert.DoesNotContain(Uploaded, b, StringComparison.Ordinal));
+            Assert.Contains(sent, b => b.Contains("2026-05-01", StringComparison.Ordinal));
         }
         finally
         {
@@ -1523,59 +1602,6 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
 
     [Fact]
     [Trait("Req", "AI-04")]
-    [Trait("Req", "BULK-08")]
-    public async Task A_search_with_Foundry_never_sends_a_date_the_worksheet_took_from_pasted_rows()
-    {
-        // A synthetic pasted date, other than the browser's today.
-        const string Pasted = "2025-02-03";
-        await web.AiAsync(true, webLookup: true);
-        try
-        {
-            var page = await web.OpenAsync(1280, identity: $"user-{Guid.NewGuid():N}");
-            await page.Clock.SetSystemTimeAsync(new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc));
-            var sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
-            page.Request += (_, request) =>
-            {
-                if (request.Url.Contains("/api/", StringComparison.Ordinal) && request.Url.Contains("lookup", StringComparison.OrdinalIgnoreCase))
-                {
-                    sent.Enqueue(request.PostData ?? string.Empty);
-                }
-            };
-            await page.GotoAsync("/");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Paste rows", Exact = true }).ClickAsync();
-            var paste = page.GetByRole(AriaRole.Dialog, new() { Name = "Paste rows" });
-            await paste.GetByLabel("Rows copied from a spreadsheet, with the column names in the first row").FillAsync($"HCPCS\tDOS\n{TestWorld.Cane}\t{Pasted}\n");
-            await paste.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 1 line" }).ClickAsync();
-            await Expect(page.GetByLabel("Line 1 date of service")).ToHaveValueAsync(Pasted);
-
-            await page.GetByLabel("Search for a code or a service").FillAsync("cane any material");
-            var options = page.GetByRole(AriaRole.Listbox, new() { Name = "Codes found" }).GetByRole(AriaRole.Option);
-            await Expect(options.Last).ToHaveTextAsync("Not listed? Find the code with AI");
-            await options.Last.ClickAsync();
-            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Find a code with AI" });
-            await Expect(dialog).ToContainTextAsync("the year 2026");
-            await Expect(dialog.GetByRole(AriaRole.Link, new() { Name = "terms", Exact = false })).ToBeVisibleAsync();
-            if (Environment.GetEnvironmentVariable("LOOK") is { } look)
-            {
-                await page.WaitForTimeoutAsync(500);
-                await page.ScreenshotAsync(new() { Path = Path.Combine(look, "phrase-1280.png") });
-            }
-
-
-            // The lookup asks for today, never the pasted date or its year (BULK-08).
-            var bodies = sent.ToList();
-            Assert.NotEmpty(bodies);
-            Assert.All(bodies, b => Assert.DoesNotContain(Pasted, b, StringComparison.Ordinal));
-            Assert.Contains(bodies, b => b.Contains("2026-05-01", StringComparison.Ordinal));
-        }
-        finally
-        {
-            await web.AiAsync(false);
-        }
-    }
-
-    [Fact]
-    [Trait("Req", "AI-04")]
     [Trait("Req", "ENG-13")]
     [Trait("Req", "EXP-09")]
     public async Task A_missing_rate_is_looked_up_from_the_result_and_used_only_when_chosen()
@@ -1771,6 +1797,8 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         public RecordedFoundry Foundry { get; } = new();
 
         public FakeWeb Web { get; } = new();
+
+        protected override bool Jobs => true;
 
         public override async ValueTask InitializeAsync()
         {

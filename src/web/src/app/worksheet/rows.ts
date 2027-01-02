@@ -3,16 +3,7 @@ import type { Schemas } from '../api/api';
 import { inputShapes } from '../core/input-shapes';
 import { amountName, freeText } from '../results/view';
 import { sourceText } from '../shared/source-text';
-import {
-  type LineDraft,
-  type LineField,
-  holds,
-  matches,
-  money,
-  newLine,
-  normalize,
-  plain,
-} from './model';
+import { type LineDraft, holds, matches, money, newLine, normalize, plain } from './model';
 import { distinctModifiers } from './modifier-choices';
 
 /** The pricing columns a paste or a CSV file may bring in (WS-05); every other column is dropped in the browser. */
@@ -113,7 +104,8 @@ export function letter(position: number): string {
 /**
  * Reads rows copied from a spreadsheet (tab-separated) or a CSV file. The first row must name the columns. Every
  * cell is read as text, so leading zeros stay; only recognized pricing columns are kept, each checked by the field
- * rules the server applies (DSN-09). A row without a date takes `date`, and its upload mark when `dateMarked` (WS-05).
+ * rules the server applies (DSN-09). Its lines count as typed (ADR 0091); a row without a date takes `date`, and its
+ * upload mark when `dateMarked` (WS-05).
  */
 export function parseRows(text: string, date: string, dateMarked = false): Parsed {
   if (text.length > mostCharacters) {
@@ -194,13 +186,6 @@ function row(
   if (cells.some((c) => c.error)) {
     return { number, cells, line: null };
   }
-  // A date taken from the worksheet keeps the mark it has there: a pasted date is still one (WS-05).
-  const marked = [
-    ...new Set([
-      ...cells.filter((c) => c.text.trim() !== '').map((c) => c.kept),
-      ...(fields.dateOfService === undefined && dateMarked ? (['dateOfService'] as const) : []),
-    ]),
-  ] as LineField[];
   return {
     number,
     cells,
@@ -211,7 +196,8 @@ function row(
       units: fields.units ?? '',
       zip: fields.zip ?? '',
       charge: fields.charge ?? '',
-      uploadMarked: marked,
+      // A date taken from a claim opened from an uploaded file is still that file's (WS-05).
+      uploadMarked: fields.dateOfService === undefined && dateMarked ? ['dateOfService'] : [],
     }),
   };
 }

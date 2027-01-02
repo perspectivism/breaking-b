@@ -114,7 +114,7 @@ Rows copied from a spreadsheet, or a CSV file, add lines; the first row must nam
 
 Only code, modifiers, units, date of service, ZIP code and charge are kept; every other column is dropped in the browser and never sent.
 
-A preview shows each row with its number, column letters and any cell that fails its check, and only rows that pass are added, up to 50 lines. Added lines say **Imported**, and while any remain the worksheet is not saved as a draft.
+A preview shows each row with its number, column letters and any cell that fails its check, and only rows that pass are added, up to 50 lines. Added lines then work like typed ones: a refresh brings them back, and [**Ask about this price**](ai-features.md#ask-about-this-price) answers questions about them. Only a claim opened from a [bulk job](bulk-and-edi.md) says **Imported**: it is never kept in the browser, and its amounts and dates are never sent to AI.
 
 ### Export CSV
 

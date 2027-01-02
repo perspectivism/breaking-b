@@ -48,15 +48,22 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Add 1 of 2 lines" }).ClickAsync();
         await Expect(dialog).ToBeHiddenAsync();
         await Expect(page.GetByLabel("Line 2 code")).ToHaveValueAsync(Cane);
-        await Expect(page.GetByText("Imported", new() { Exact = true })).ToHaveCountAsync(1);
-        Assert.Null(await Draft(page));
+
+        // Added rows count as typed (ADR 0091): no mark, and the draft keeps them, without the dropped column.
+        await Expect(page.GetByText("Imported", new() { Exact = true })).ToHaveCountAsync(0);
+        await page.WaitForFunctionAsync("JSON.parse(sessionStorage.getItem('breakingb.draft') ?? '{}').worksheet?.lines?.length === 2");
+        Assert.DoesNotContain(Patient, await Draft(page), StringComparison.Ordinal);
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Price claim", Exact = true }).ClickAsync();
         await Expect(page.Locator("app-line-result")).ToHaveCountAsync(2);
         Assert.All(sent(), body => Assert.DoesNotContain(Patient, body, StringComparison.Ordinal));
         Assert.NotEmpty(sent());
-        Assert.Null(await Draft(page));
         Assert.False(await page.OverflowsAsync());
+
+        // A refresh brings them back.
+        await page.ReloadAsync();
+        await Expect(page.GetByText("Your claim was restored")).ToBeVisibleAsync();
+        await Expect(page.GetByLabel("Line 2 code")).ToHaveValueAsync(Cane);
     }
 
     // A claim's 50 lines, each its own question, are asked about 25 at a time: one request each would use up most of the
@@ -239,25 +246,19 @@ public sealed class ImportTests(ImportTests.App web) : IClassFixture<ImportTests
     [Fact]
     [Trait("Req", "WS-05")]
     [Trait("Req", "WS-07")]
-    public async Task A_date_taken_from_pasted_rows_stays_marked_on_the_lines_that_take_it()
+    public async Task A_pasted_date_is_kept_in_the_draft_on_the_lines_that_take_it()
     {
         var page = await OpenAsync();
 
-        // A row with a date, then a row without one, which takes the worksheet's date: the pasted one.
+        // A row with a date, then a row without one and a typed line, which take the worksheet's date: the pasted one.
         await PasteAsync(page, $"HCPCS\tMod\tDOS\n{Cane}\tNU\t{Day}\n", "Add 1 of 1 line");
         await PasteAsync(page, $"HCPCS\tMod\n{Cane}\tNU\n", "Add 1 of 1 line");
         await page.GetByRole(AriaRole.Button, new() { Name = "Add a line" }).First.ClickAsync();
         await page.GetByLabel("Line 3 code").FillAsync(Cane);
+        await Expect(page.GetByLabel("Line 3 date of service")).ToHaveValueAsync(Day);
 
-        // With the pasted lines gone, the typed line still has the pasted date, so it is still never saved (WS-05).
-        // Apart, since a second press at once is taken for the same one (DSN-09).
-        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
-        await page.WaitForTimeoutAsync(600);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Remove line 1" }).ClickAsync();
-        await Expect(page.GetByLabel("Line 1 code")).ToHaveValueAsync(Cane);
-        await Expect(page.GetByLabel("Line 2 code")).ToHaveCountAsync(0);
-        await page.WaitForTimeoutAsync(500);
-        Assert.Null(await Draft(page));
+        // All three count as typed (ADR 0091), so the draft has them.
+        await page.WaitForFunctionAsync("d => JSON.parse(sessionStorage.getItem('breakingb.draft') ?? '{}').worksheet?.lines?.filter(l => l.dateOfService === d).length === 3", Day);
     }
 
     // Rows pasted over a blank line take its place, and lines that gain the same fields are said together

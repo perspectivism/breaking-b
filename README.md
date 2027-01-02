@@ -62,12 +62,13 @@ Breaking B is an independent open-source project. It is not affiliated with, end
 **Who it is for.**
 
 - **Billers and coders.** Price a claim before it goes out: what Medicare allows for each line, what Medicare and the patient each pay, which lines Medicare's coding edits would deny, and what could not be checked.
-- **Practice and billing managers.** Upload a claim file and get every claim priced. When Medicare pays, add its remittance file and get the lines paid less or more than estimated, or denied, for a person to check, the most money first. An uploaded file is never stored: only the fields pricing needs are kept, for 24 hours by default, and nothing from it goes to AI. Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act (HIPAA): your organization decides where it may run ([privacy](docs/bulk-and-edi.md#privacy)).
+- **Practice and billing managers.** Upload a claim file and get every claim priced. When Medicare pays, add its remittance file and get the lines paid less or more than estimated, or denied, for a person to check, the most money first. An uploaded file is never stored: only the fields pricing needs are kept, for 24 hours by default, and no patient, provider or claim identifier, date or amount from it goes to AI. If you select **Explain in plain language** on a line, only its code and official description are sent. Breaking B makes no claim of compliance with the Health Insurance Portability and Accountability Act (HIPAA): your organization decides where it may run ([privacy](docs/bulk-and-edi.md#privacy)).
 - **Developers and AI agents.** The same estimates over a Representational State Transfer (REST) application programming interface (API) and a Model Context Protocol (MCP) server, each number with its source, and the same result every time for the same inputs and data.
 
 **What makes it different.**
 
 - **One place for Part B pricing.** Physician fee schedule, hospital outpatient (Outpatient Prospective Payment System, OPPS), ambulatory surgical center (ASC), anesthesia, ambulance, durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), clinical lab, Part B drugs, vaccine administration and the clinicians a critical access hospital bills for, priced side by side. Results are Original Medicare Part B estimates, not adjudicated payments: Breaking B prices contractor-priced services from Medicare contractor fee schedules where it has them, flags the rest, and says which checks it could not complete.
+- **Hospital outpatient claims, start to finish.** Medicare uses two programs: the Integrated Outpatient Code Editor (IOCE) decides which services are paid separately, bundled or discounted, and the OPPS Pricer prices them. Breaking B does both with its own independent implementation of Medicare's published rules. It does not run, call or include code from either program. It shows why each line was paid, bundled or reduced, and prices the physician, drug, lab and equipment lines beside it. In testing, its [results were compared](docs/specification/testing.md#cms-pricer-programs) with both: bundling with the IOCE for 2026 and 2027, and prices with the OPPS Pricer for 2026, the newest CMS has published. It does not replace all of the IOCE's claim checks: diagnosis and revenue codes, for example, are not checked.
 - **Office visits and surgeries too.** Services billed with Current Procedural Terminology (CPT) codes are priced once an Admin accepts, during setup, the license CMS shows for its files. Medicare's coding edit tables need the same acceptance, also to check other codes; without it each line says that the edits were not checked. Your organization needs the right to use CPT: [Code set licensing](#code-set-licensing).
 - **Every number explained.** Each result shows the formula with the real values substituted, every adjustment in the order CMS applies it, the dataset version, the source file and row each value came from, and a link to the CMS source.
 - **Checked against CMS.** The [accuracy report](docs/accuracy.md) compares equipment, ambulance, drug and laboratory travel prices with amounts CMS publishes, to the cent, on every change, and says what each comparison can and cannot prove. Physician, hospital outpatient, surgical center and laboratory prices are compared where the licensed files are held; each [payment system's page](docs/payment-systems/README.md) says how.
@@ -93,7 +94,7 @@ flowchart TD
   W --> E["Pricing engine<br/>finds every applicable payment system"]
   E --> R["Applies CMS rules and adjustments"]
   R --> B["Results: step-by-step math<br/>Estimated Medicare payment · patient responsibility · charge review · sources"]
-  B --> Q["Ask about this price<br/>AI explains, with citations<br/>(uploads: general questions only;<br/>claim details stay in Breaking B)"]
+  B --> Q["Ask about this price<br/>AI explains, with citations<br/>(claims from uploaded files:<br/>general questions only, without AI)"]
   B --> O["Download results (bulk jobs)"]
   B --> C["Optional: compare with an 835 remittance<br/>payment reconciliation report"]
   D[("Versioned CMS and contractor data<br/>updated automatically")] -.-> E
@@ -184,6 +185,11 @@ Open the app at <http://127.0.0.1:8080/>, where you are signed in as an Admin, a
 ### AI features (optional)
 
 AI features run on a Microsoft Foundry resource in your own Azure subscription; pricing works without them.
+
+**What goes to AI when you use these buttons:**
+
+- **Explain in plain language** sends that line's code and its official description, and nothing else from the claim. With web lookup on, it may also search the web for the code.
+- **Ask about this price** sends the question as typed, with the claim's codes, amounts and calculation steps, so leave patient details out of it. For a claim opened from an uploaded file, only ready-made questions are offered, and they are answered without AI.
 
 **Guide:** [AI features](docs/ai-features.md): what each does, setup and administration.
 

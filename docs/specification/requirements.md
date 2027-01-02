@@ -207,7 +207,7 @@ Full text: [Spec 2, section 10](../../specs/02-application/spec.md#10-user-inter
 | WS-02 | Fields appear only when needed | Fields equal the resolver's list, each with its reason |
 | WS-03 | Worksheet settings with line overrides | A line override wins; an unknown setting shows both rates |
 | WS-04 | Add, remove, duplicate and edit lines | A code change clears inputs that no longer apply |
-| WS-05 | CSV import, Paste rows and the upload mark | Unrecognized columns never leave the browser; marks survive edits and limit Ask |
+| WS-05 | CSV import, Paste rows and the upload mark | Unrecognized columns never leave the browser; added rows count as typed; the marks of a claim opened from a job survive edits and limit Ask |
 | WS-06 | Fields announced as they appear | A live region announces each |
 | WS-07 | Edits, pricing and draft recovery | All spec tests for this requirement |
 | WS-08 | Medicare's rate on each line as it is typed | It is the amount the estimate then uses; what is missing is said as what to do |

@@ -37,11 +37,11 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Code of Federal R
 flowchart LR
   subgraph app[Breaking B]
     q[Typed question or search text]
-    t[Lines and trace of a typed estimate]
+    t[Lines and trace of a worksheet estimate]
     d[CMS passages and descriptions]
     s[Layouts and samples]
     a[Fields approved for lookup]
-    up[Uploaded or pasted data and its results]
+    up[Uploaded files and their results]
     cpt[CPT content]
     sec[Tokens and settings]
     gate{Egress gate}

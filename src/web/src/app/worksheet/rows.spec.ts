@@ -44,13 +44,8 @@ describe('parseRows [WS-05]', () => {
       charge: '1250.00',
       dateOfService: date,
     });
-    expect([...(row.line?.uploadMarked ?? [])].sort()).toEqual([
-      'charge',
-      'code',
-      'modifiers',
-      'units',
-      'zip',
-    ]);
+    // They are what a person could type, so they count as typed (ADR 0091).
+    expect(row.line?.uploadMarked).toEqual([]);
   });
 
   it('reads a CSV file with quotes, a byte-order mark and several modifier columns', () => {
@@ -72,7 +67,11 @@ describe('parseRows [WS-05]', () => {
     expect(bad.line).toBeNull();
     expect(bad.cells.filter((c) => c.error).map((c) => c.letter)).toEqual(['A', 'B', 'C', 'D']);
     expect(good.line?.code).toBe('E0100');
-    expect(good.line?.uploadMarked).toEqual(['code']);
+  });
+
+  it('marks only a date taken from a claim opened from an uploaded file', () => {
+    const rows = parseRows('code,date\nE0100,\nE0100,5/2/2026\n', date, true).rows;
+    expect(rows.map((r) => r.line?.uploadMarked)).toEqual([['dateOfService'], []]);
   });
 
   it('takes a modifier written twice once', () => {

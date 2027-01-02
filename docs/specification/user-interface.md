@@ -314,6 +314,8 @@ Estimate unavailable, both widths:
 +-- Ask about this price --------------------------------+
 | Ask questions to learn more about this result, such    |
 | as why a line could or couldn't be priced.             |
+| Your question is sent to AI as typed, with the claim's |
+| codes and amounts, so leave out patient details.       |
 | (Why couldn't this be priced?) (What would it take to  |
 |  price it?)                                            |
 | [ Ask a question                              ] [Ask]  |
@@ -367,6 +369,8 @@ The two-date view shows the first table; a date range adds the step chart and it
 +-- Ask about this price --------------------------------+
 | Ask questions to learn more about this result, such    |
 | as why a line could or couldn't be priced.             |
+| Your question is sent to AI as typed, with the claim's |
+| codes and amounts, so leave out patient details.       |
 | (Why this payment system?) (What changed since last    |
 |  year?)                                                |
 | [ Ask a question                                     ] |

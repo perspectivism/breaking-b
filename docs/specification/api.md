@@ -212,7 +212,7 @@ Optional request members:
 | `bundleId` | Replay an earlier result exactly |
 | `externalFindings[]` (response) | Web findings, apart from amounts (AI-04) |
 
-**Upload marks (WS-05, BULK-08).** Because results are not stored, the request itself says what came from an upload. A line or `settings` may carry `"uploadMarked": ["code", "units"]`, naming its marked fields. The web app always sends it. Then:
+**Upload marks (WS-05, BULK-08).** Because results are not stored, the request itself says what came from an uploaded file; rows pasted or imported into the worksheet count as typed ([ADR 0091](../adr/0091-pasted-rows-count-as-typed.md)). A line or `settings` may carry `"uploadMarked": ["code", "units"]`, naming its marked fields. The web app always sends it. Then:
 
 - `POST /lookups` refuses a marked line.
 - `POST /questions` refuses a pricing body with any mark. For those screens the web app sends only a predefined question, `{"questionId": "<id>"}`, with no pricing body.

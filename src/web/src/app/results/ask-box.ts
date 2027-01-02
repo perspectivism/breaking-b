@@ -78,16 +78,18 @@ const noticeable = 500;
   template: `
     <section class="ask" aria-labelledby="ask-heading">
       <h3 id="ask-heading">Ask about this price</h3>
-      <p class="hint">
-        Ask questions to learn more about this result, such as why a line could or couldn't be
-        priced and what you can do next. Answers cite Breaking B's calculation, its reasons and CMS
-        documents. AI never sets a price.
-      </p>
+      @if (!uploadMarked()) {
+        <p class="hint">
+          Ask questions to learn more about this result, such as why a line could or couldn't be
+          priced and what you can do next. Answers cite Breaking B's calculation, its reasons and
+          CMS documents. AI never sets a price. Your question is sent to AI as typed, with the
+          claim's codes and amounts, so leave out patient details.
+        </p>
+      }
       @if (!uploadMarked() && account.webLookupOn()) {
         <p class="hint">
           If nothing here answers your question, CMS and Medicare contractor websites are searched
-          (paid lookup). Your question and the code it is about are sent, so leave out patient
-          details.
+          (paid lookup). Only your question and the code it is about are sent there.
         </p>
       }
       @if (!uploadMarked()) {
@@ -120,8 +122,8 @@ const noticeable = 500;
         </button>
       } @else {
         <p class="hint">
-          Some inputs came from an upload, so only general questions can be asked: nothing from this
-          estimate is sent to AI.
+          This claim has details from an uploaded file, so only these general questions can be
+          asked. They are answered without AI.
         </p>
       }
       <h4 id="general-heading" class="general">General questions</h4>

@@ -72,6 +72,7 @@ These are never broken. If a rule blocks legitimate work, record the blocker in 
 ### Protected health information (PHI)
 
 - Uploaded claims and remittances (837 and 835 files, CSVs) are untrusted input that may contain PHI. Never store raw uploads, never log their contents, never send them or results derived from them to AI models or web search, never use real PHI in tests. Treat claim identifiers as potentially PHI.
+- Rows a person pastes or imports into the worksheet are not uploads: the browser keeps only the fields that can be typed and drops every other column, so they count as typed ([ADR 0091](docs/adr/0091-pasted-rows-count-as-typed.md)).
 - One exception, started by the user for one line at a time: **Explain in plain language** may send a line's HCPCS code, as it stands in the loaded code set, with that code set's description, to the model and, where that description is a clipped one and web lookup is on, to web search. Nothing else of the line, the claim or the result goes with it: no patient, provider or claim identifier, date, modifier, units, place, charge or amount, and no other line. A code that is not in the loaded code set sends nothing.
 
 ## How to work

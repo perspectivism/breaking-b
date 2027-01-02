@@ -20,7 +20,7 @@ import type * as Rows from './rows';
 /**
  * **Paste rows** and **Import CSV** (WS-05): the text is read in the browser and shown as a read-only preview with
  * row numbers, column letters and each cell's error; only rows with no error are added, and only after the user
- * confirms. Unrecognized columns are dropped here and never sent.
+ * confirms. Unrecognized columns are dropped here and never sent. Lines added this way count as typed (ADR 0091).
  */
 @Component({
   selector: 'app-paste-rows',
@@ -120,7 +120,6 @@ import type * as Rows from './rows';
                 {{ adding().length }} are added.
               </p>
             }
-            <p class="hint">Imported lines are lost if you reload this page.</p>
           }
         }
         <div class="actions">
@@ -143,7 +142,7 @@ import type * as Rows from './rows';
 export class PasteRows {
   /** The date of service for rows without one. */
   readonly date = input.required<string>();
-  /** Whether that date came from an upload, so rows that take it are marked too (WS-05). */
+  /** Whether that date came from an uploaded file, so rows that take it are marked too (WS-05). */
   readonly dateMarked = input(false);
   /** How many lines the worksheet already has. */
   readonly existing = input.required<number>();
