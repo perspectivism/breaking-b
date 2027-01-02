@@ -58,17 +58,46 @@ public sealed class JobPlanTests : IAsyncLifetime
         await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
         var parameters = new { job = _job, afterClaim = 500, claims = flaggedOnly ? 10 : 100 };
         var plan = await connection.QuerySingleAsync<string>("EXPLAIN (ANALYZE, FORMAT JSON) " + JobStore.InputsSql(flaggedOnly), parameters);
-
-        // The most rows any step of the plan reads, over all the times it runs, those it throws away included.
-        using var document = JsonDocument.Parse(plan);
-        var most = Steps(document.RootElement[0].GetProperty("Plan")).Max(s =>
-            (Number(s, "Actual Rows") + Number(s, "Rows Removed by Filter") + Number(s, "Rows Removed by Join Filter")) * Number(s, "Actual Loops"));
-        Assert.True(most <= 3 * lines, $"{most} rows read:\n{plan}");
+        Assert.True(Most(plan) <= 3 * lines, $"{Most(plan)} rows read:\n{plan}");
 
         var read = await JobStore.InputsAsync(connection, _job, 500, parameters.claims, flaggedOnly);
         var claims = read.Select(r => r.Claim).Distinct().ToList();
         Assert.Equal(flaggedOnly ? Enumerable.Range(1, 10).Select(i => 500 + (20 * i)) : Enumerable.Range(501, 100), claims);
         Assert.Equal(claims.Count * 3, read.Count);
+    }
+
+    // Each patient has two claims, 1,000 apart: a page's earlier claims are found by the patient, not by reading the job (EDI-14).
+    [Fact]
+    public async Task The_earlier_claims_of_a_pages_patients_are_found_without_reading_the_file()
+    {
+        await using var connection = await _database.Source.OpenConnectionAsync(Cancel);
+        await connection.ExecuteAsync("ALTER TABLE job.job_claim SET (autovacuum_enabled = false)");
+        foreach (var owner in new[] { "earlier", "fresh" })
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO job.job_claim (job_id, claim, service_at_billing, patient, provider)
+                SELECT id, c, true, 1 + (c - 1) % 1000, 1 FROM job.job, generate_series(1, 2000) c WHERE owner = @owner
+                """,
+                new { owner });
+            if (owner == "earlier")
+            {
+                await connection.ExecuteAsync("VACUUM ANALYZE job.job_claim");
+            }
+        }
+
+        var plan = await connection.QuerySingleAsync<string>("EXPLAIN (ANALYZE, FORMAT JSON) " + JobStore.LinksSql, new { job = _job, afterClaim = 1500, lastClaim = 1600 });
+        Assert.True(Most(plan) <= 900, $"{Most(plan)} rows read:\n{plan}");
+        var links = await JobStore.LinksAsync(connection, _job, 1500, 1600);
+        Assert.Equal(Enumerable.Range(1501, 100), links.Keys.Order());
+    }
+
+    // The most rows any step of the plan reads, over all the times it runs, those it throws away included.
+    private static double Most(string plan)
+    {
+        using var document = JsonDocument.Parse(plan);
+        return Steps(document.RootElement[0].GetProperty("Plan")).Max(s =>
+            (Number(s, "Actual Rows") + Number(s, "Rows Removed by Filter") + Number(s, "Rows Removed by Join Filter")) * Number(s, "Actual Loops"));
     }
 
     private static IEnumerable<JsonElement> Steps(JsonElement step) =>

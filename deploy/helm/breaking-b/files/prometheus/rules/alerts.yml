@@ -57,9 +57,11 @@ groups:
           runbook: docs/runbooks/pods-disagree.md
 
       - alert: ErrorRate
+        # Without the cluster's own health probes: a starting pod answers them with 503, and on a quiet installation they
+        # are most of the requests.
         expr: >-
-          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
-          / sum(rate(http_server_request_duration_seconds_count[5m])) > 0.02
+          sum(rate(http_server_request_duration_seconds_count{http_route!~"/health/.*", http_response_status_code=~"5.."}[5m]))
+          / sum(rate(http_server_request_duration_seconds_count{http_route!~"/health/.*"}[5m])) > 0.02
         for: 10m
         labels:
           severity: critical
@@ -80,12 +82,26 @@ groups:
           runbook: docs/runbooks/latency.md
 
       - alert: CrashLoop
-        expr: sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[15m])) > 3
+        # Kubernetes waits up to 5 minutes between restarts, so a pod that keeps failing restarts 4 to 6 times in 30
+        # minutes, and only 2 or 3 in 15.
+        expr: sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[30m])) > 3
         labels:
           severity: critical
         annotations:
-          summary: A pod restarted over 3 times in 15 minutes.
+          summary: A pod restarted over 3 times in 30 minutes.
           runbook: docs/runbooks/crash-loop.md
+
+      - alert: CopiesMissing
+        # Pods that wait for room on a node or fail their readiness probe never restart, so Crash loop does not see them.
+        expr: >-
+          max by (namespace, deployment) (kube_deployment_spec_replicas{deployment=~".+-api"})
+          > max by (namespace, deployment) (kube_deployment_status_replicas_available{deployment=~".+-api"})
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Fewer copies of Breaking B than wanted have been available for 15 minutes.
+          runbook: docs/runbooks/copies-missing.md
 
       - alert: JobBacklog
         expr: max(breakingb_job_oldest_seconds{state="queued"}) > 900

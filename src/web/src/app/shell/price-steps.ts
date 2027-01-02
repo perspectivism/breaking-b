@@ -15,7 +15,10 @@ import { Component } from '@angular/core';
   `,
   template: `
     <ol>
-      <li>Enter the ZIP code where the services were given, so the estimate uses local rates.</li>
+      <li>
+        Enter the ZIP code where the services were given, so the estimate uses local rates. For
+        equipment, enter where the patient lives; for an ambulance, where the patient was picked up.
+      </li>
       <li>
         Under Lines, search by code or by words and choose a result to add it. Import CSV and Paste
         rows add many lines at once.

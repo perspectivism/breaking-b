@@ -12,8 +12,8 @@ Each pod loads the newest published bundle into memory. One that cannot, for lac
 
 [Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
 
-1. The **Data integrity** dashboard: the bundle each pod serves, and the newest published bundle.
-2. The **Kubernetes** dashboard: memory of the lagging pod against its limit.
+1. The **Data integrity** dashboard: **Copies with older data**, and the data version of each copy, by pod.
+2. The **Kubernetes** dashboard: memory of the lagging pod against the limit.
 3. `kubectl logs <pod> -n breaking-b` for the lagging pod.
 
 ## Fix

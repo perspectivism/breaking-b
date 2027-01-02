@@ -102,7 +102,11 @@ export class JobsApi {
   }
 
   skipped(id: string, after: number, count = 100): Observable<Schemas['JobSkippedBody']> {
-    const query = new URLSearchParams({ after: String(after), count: String(count) });
+    const query = new URLSearchParams({
+      after: String(after),
+      count: String(count),
+      otherInsurer: 'false',
+    });
     return this.http.get<Schemas['JobSkippedBody']>(
       `${jobs}/${encodeURIComponent(id)}/skipped?${query}`,
     );

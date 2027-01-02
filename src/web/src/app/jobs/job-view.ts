@@ -72,6 +72,7 @@ const statusNames: Readonly<Record<string, string>> = {
   denied: 'Denied',
   flagged: 'Flagged',
   noAllowedAmount: 'No allowed amount',
+  otherInsurer: 'For other insurers',
   paidAtCost: 'Paid at cost',
   priced: 'Priced',
   provisional: 'Priced with earlier rates',
@@ -183,6 +184,7 @@ export function dollars(value: string): string {
 
 export function statusKind(status: string): StatusKind {
   switch (status) {
+    case 'otherInsurer':
     case 'paidAtCost':
       return 'muted';
     case 'priced':

@@ -11,6 +11,9 @@ namespace BreakingB.Ai;
 internal sealed record WebPassage(string Title, Uri Url, DateTimeOffset RetrievedAt, string Text)
 {
     public bool LevelOne { get; } = WebFindings.MayHoldLevelOne(Text);
+
+    /// <summary>The words of the whole page and its title, to tell whether it is about the service asked about.</summary>
+    public required IReadOnlySet<string> Words { get; init; }
 }
 
 /// <summary>
@@ -83,7 +86,7 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
     /// <summary>Whether a page holds for one Medicare contractor's states only: its own site, or its LCD or article on CMS's.</summary>
     internal static bool OneContractors(Uri page) =>
         Publishers.Of(page).Kind == Publisher.Contractor
-        || (CoverageDatabase.Holds(page) && (page.AbsolutePath.EndsWith("/lcd.aspx", StringComparison.OrdinalIgnoreCase) || page.AbsolutePath.EndsWith("/article.aspx", StringComparison.OrdinalIgnoreCase)));
+        || CoverageDatabase.Local(page);
 
     /// <summary>A draft, which is not in force.</summary>
     [GeneratedRegex(@"^\s*(?:proposed\s+(?:LCD|local\s+coverage)|draft\s+(?:article|LCD))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -131,8 +134,12 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
 
             var pages = await Task.WhenAll(next.Select(p => TryFetchAsync(p, cancellationToken)));
             useful.AddRange(pages.OfType<FetchedPage>().Where(p => choose([p.Address]).Any() && !(wanted.Code is null && Draft().IsMatch(Own(p))))
-                .Select(p => WebFindings.Passages(CoverageDatabase.Holds(p.Address) ? CoverageDatabase.Rules(p.Text) : p.Text, wanted, mayQuoteLevelOne, mayQuoteDental).Take(MostPassages)
-                    .Select(text => new WebPassage(Title(p), p.Address, p.RetrievedAt, text)).ToArray())
+                .Select(p =>
+                {
+                    var words = Questions.WordsOf($"{Own(p)} {p.Text}");
+                    return WebFindings.Passages(CoverageDatabase.Holds(p.Address) ? CoverageDatabase.Rules(p.Address, p.Text, Today) : p.Text, wanted, mayQuoteLevelOne, mayQuoteDental).Take(MostPassages)
+                        .Select(text => new WebPassage(Title(p), p.Address, p.RetrievedAt, text) { Words = words }).ToArray();
+                })
                 .Where(passages => passages.Length > 0));
         }
 

@@ -97,7 +97,7 @@ Searches and lookups by value are `POST`, with the value in the body, so no code
   "availablePricingDates": [
     { "line": "1", "ranges": [{ "from": "<date>", "to": "<date>" }] }
   ],
-  "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+  "note": "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient's record.",
   "lines": [
     {
       "id": "1",

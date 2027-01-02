@@ -134,7 +134,7 @@ The gap-fill indicator is also `1` on many records with a non-zero amount, so it
 - **Units:** the amount for one, times the units.
 - **Modifiers without an amount:** RT and LT say which side an item is for and KX that its documentation is on file, in the words of CMS's code file, and the fee file has no amount by them, so they change none. EY and others [deny the line](README.md#modifiers-that-say-medicare-does-not-cover-a-line). Any other modifier the fee file does not list leaves the check of modifiers partial, with a note.
 - **Supplies used in a visit:** a supply with status P on the [physician fee schedule](physician-fee-schedule.md#how-breaking-b-prices-it) is priced here and labeled: Medicare pays nothing more for it when it is used during a physician's visit.
-- **Not covered:** American Samoa, Guam, the Northern Mariana Islands and the freely associated states, for which the file has no amounts; maintenance and servicing fees without a published amount; the few nutrition amounts in the former CBA file.
+- **Not priced:** American Samoa, Guam, the Northern Mariana Islands and the freely associated states, for which the file has no amounts; maintenance and servicing fees without a published amount; the few nutrition amounts in the former CBA file.
 - **Validation:** [CMS's published amounts](../accuracy.md), for nutrition those of ten places in the January 2027 grid. No independent CMS calculator was found.
 
 Each rule and its limits: [rule coverage](../reference/rule-coverage.md#durable-medical-equipment-prosthetics-orthotics-and-supplies).

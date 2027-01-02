@@ -102,6 +102,10 @@ file; flags win, then the environment, then the file, then a prompt):
                              cluster each week, which restarts the app: a day
                              and a time in UTC, for four hours (default
                              Sunday-07:00)
+  --node-generation v5|v6|v7 NODE_GENERATION: which generation of Azure's
+                             machines the cluster runs on (default v6). Use
+                             another when your subscription has no quota for
+                             v6; deploy.sh does not change it later
   --zone-redundant on|off    ZONE_REDUNDANT: standard and large only
                              (default off)
   --defender on|off          DEFENDER: Microsoft Defender for Cloud threat

@@ -115,15 +115,22 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
     /// </summary>
     internal async Task<ExplainOutcome> ExplainAsync(string code, DateOnly date, bool fresh, CancellationToken cancellationToken)
     {
-        await using var connection = await database.OpenConnectionAsync(cancellationToken);
-        if (!(await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key)).Enabled)
-        {
-            return new ExplainOutcome(null, false, Unavailable.Off);
-        }
+        DescriptionRow? row;
+        string hash;
+        CachedRow? cached;
 
-        // The description shown first: that of the uploaded edition for the date when it has the code, else CMS's (DESC-01, ADR 0068).
-        var row = await connection.QueryFirstOrDefaultAsync<DescriptionRow>(
-            $"""
+        // Closed before the web is read and the model asked, which can take minutes: a connection held meanwhile is one that
+        // pricing and search do not have.
+        await using (var connection = await database.OpenConnectionAsync(cancellationToken))
+        {
+            if (!(await Settings.ReadAsync<AiSettings>(connection, AiSettings.Key)).Enabled)
+            {
+                return new ExplainOutcome(null, false, Unavailable.Off);
+            }
+
+            // The description shown first: that of the uploaded edition for the date when it has the code, else CMS's (DESC-01, ADR 0068).
+            row = await connection.QueryFirstOrDefaultAsync<DescriptionRow>(
+                $"""
             WITH edition AS ({BreakingB.Catalog.SearchService.EditionSql})
             SELECT c.code, coalesce(c.long_description, c.short_description) AS Text, CASE WHEN c.long_description IS NOT NULL THEN 'long' ELSE 'short' END AS Type,
               'CMS' AS Publisher, NULL::uuid AS UploadId,
@@ -165,19 +172,21 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
             ORDER BY d.long_description IS NOT NULL DESC, r.dataset_id DESC, d.modifier
             LIMIT 1)
             """,
-            new { code, date, levelOne = BreakingB.Catalog.SearchService.LevelOneDatasets });
-        if (row is null)
-        {
-            return new ExplainOutcome(null, true, null);
-        }
+                new { code, date, levelOne = BreakingB.Catalog.SearchService.LevelOneDatasets });
+            if (row is null)
+            {
+                return new ExplainOutcome(null, true, null);
+            }
 
-        var hash = EmbeddingIndex.Hash(row.Text);
-        var cached = await connection.QuerySingleOrDefaultAsync<CachedRow>(
-            """
+            hash = EmbeddingIndex.Hash(row.Text);
+            cached = await connection.QuerySingleOrDefaultAsync<CachedRow>(
+                """
             SELECT text, model_version AS Model, pages::text AS Pages FROM search.code_explanation
             WHERE code = @Code AND description_sha256 = @hash AND release_id IS NOT DISTINCT FROM @ReleaseId AND upload_id IS NOT DISTINCT FROM @UploadId AND prompt_version = @PromptVersion
             """,
-            new { row.Code, hash, row.ReleaseId, row.UploadId, PromptVersion });
+                new { row.Code, hash, row.ReleaseId, row.UploadId, PromptVersion });
+        }
+
         // A clipped description says too little, so the web is read for the code, while web lookup is on, until a page was: an
         // explanation written without one is no final answer. The evaluation measures the model alone, and the ADA license an Admin
         // confirms does not name web search.
@@ -226,7 +235,8 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
         // Every page the model was given, once each, whether or not it would say that it used it.
         ExplanationPage[] pages = [.. (passages ?? []).Select(p => new ExplanationPage(p.Title, p.Url.AbsoluteUri, p.RetrievedAt)).DistinctBy(p => p.Url)];
 
-        await connection.ExecuteAsync(
+        await using var store = await database.OpenConnectionAsync(cancellationToken);
+        await store.ExecuteAsync(
             """
             INSERT INTO search.code_explanation (code, description_sha256, release_id, upload_id, prompt_version, deployment, model_version, text, pages, created_at)
             VALUES (@Code, @hash, @ReleaseId, @UploadId, @PromptVersion, @deployment, @model, @text, @pages::jsonb, @now)
@@ -254,7 +264,8 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
     }
 
     /// <summary>
-    /// The reply's text when it is one Breaking B can show: no address, no amount of money, not too long. A sentence about
+    /// The reply's text when it is one Breaking B can show: no address, no telephone number, no amount of money, in figures or
+    /// in words, not too long. A sentence about
     /// payment or coverage is left out: only Medicare's own data says that here. So is one about the pages it was given,
     /// which are linked below the text.
     /// </summary>
@@ -262,7 +273,7 @@ public sealed partial class CodeExplanations(NpgsqlDataSource database, Gate gat
     {
         var text = Read(reply)?.Text?.Trim();
         text = text is null ? null : string.Join(' ', Sentence().Split(text).Where(s => !Payment().IsMatch(s) && !Given().IsMatch(s))).Trim();
-        return text is { Length: > 0 and <= Longest } && !Address().IsMatch(text) && !Questions.Dollars().IsMatch(text) && !Questions.MoneyWords().IsMatch(text) ? text : null;
+        return text is { Length: > 0 and <= Longest } && !Address().IsMatch(text) && !Questions.Telephone().IsMatch(text) && !Questions.AmountInWords().IsMatch(text) && !Questions.Dollars().IsMatch(text) && !Questions.MoneyWords().IsMatch(text) ? text : null;
     }
 
     private static ExplainCodeResponse Response(DescriptionRow row, string text, string? model, bool cached, IReadOnlyList<ExplanationPage> pages) => new()

@@ -24,6 +24,7 @@ Abbreviations: artificial intelligence (AI), Azure Kubernetes Service (AKS), Kub
 | Error rate | Critical | [error-rate.md](error-rate.md) |
 | Latency | Warning | [latency.md](latency.md) |
 | Crash loop | Critical | [crash-loop.md](crash-loop.md) |
+| Copies missing | Warning | [copies-missing.md](copies-missing.md) |
 | Job backlog | Warning | [job-backlog.md](job-backlog.md) |
 | AI failing | Warning | [ai-failing.md](ai-failing.md) |
 | AI limit | Info | [ai-limit.md](ai-limit.md) |
@@ -73,7 +74,7 @@ What you may do there depends on your Azure role:
 | Role | Covers |
 | --- | --- |
 | Azure Kubernetes Service RBAC Writer on the `breaking-b` namespace, which `deploy.sh` gives the person deploying | That namespace's pods, logs, jobs, CronJobs, Deployments, autoscalers and events |
-| Azure Kubernetes Service RBAC Cluster Admin on the cluster | Everything. KEDA's ScaledObjects and ScaledJobs, the Flux objects in `flux-system`, and nodes need it |
+| Azure Kubernetes Service RBAC Cluster Admin on the cluster | Everything. The Gateway, its routes and the SecretProviderClass, KEDA's ScaledObjects and ScaledJobs, the Flux objects in `flux-system`, and nodes need it |
 
 Someone who may assign roles gives either in the Azure portal, under the cluster's **Access control (IAM)**; it can take a few minutes to apply. Remove Cluster Admin once the work is done. Roles: [Use Azure RBAC for Kubernetes authorization](https://learn.microsoft.com/azure/aks/manage-azure-rbac) (pages retrieved 2026-12-18).
 

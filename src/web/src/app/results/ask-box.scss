@@ -136,6 +136,11 @@ textarea {
   font-size: var(--font-size-small);
 }
 
+.again .which {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-small);
+}
+
 .again dl {
   display: grid;
   grid-template-columns: auto auto;

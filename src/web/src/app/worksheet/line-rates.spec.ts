@@ -172,6 +172,18 @@ describe('ratesOf [WS-08]', () => {
     ]);
   });
 
+  it('says that a surgery center, not a hospital, is paid nothing [WS-08, PS-04]', () => {
+    const visit = line([{ value: '100.00' }, { value: '200.00' }]);
+    const [center, clinician] = visit.estimates;
+    Object.assign(center, { paymentSystem: 'asc', payee: 'facility' });
+    clinician.payee = 'clinician';
+    center.facts.defaults = [{ reason: 'mue_day_denied', text: 'Over 2 units.' }];
+    center.amounts['allowed'] = { status: 'available', value: '0.00', beforeEdits: [] };
+    expect(ratesOf(visit)).toMatchObject({
+      denials: ['Medicare pays the surgery center nothing for this line. Over 2 units.'],
+    });
+  });
+
   it('says beside the rate what a claim needs for Medicare to pay it [WS-08]', () => {
     const kits = line([{ value: '209.40' }]);
     kits.estimates[0].attention = [
@@ -180,6 +192,37 @@ describe('ratesOf [WS-08]', () => {
     expect(ratesOf(kits)).toMatchObject({
       kind: 'rates',
       lacks: ['Paid only with a first and last date'],
+    });
+  });
+
+  it('shows no rate for a part that is packaged into another line [WS-08, PS-04]', () => {
+    const packaged = (l: Line) => {
+      Object.assign(l.estimates[0], { paymentSystem: 'opps', payee: 'facility' });
+      const reason = { reason: 'no_separate_payment', text: 'Packaged into line 1.' };
+      l.estimates[0].amounts['allowed'] = {
+        status: 'unavailable',
+        reason,
+      } as unknown as Line['estimates'][number]['amounts'][string];
+      l.estimates[0].amounts['medicarePayment'] = {
+        status: 'available',
+        value: '0.00',
+      } as unknown as Line['estimates'][number]['amounts'][string];
+      return l;
+    };
+    // The clinician is still paid for the visit.
+    const visit = packaged(line([{ value: '600.00' }, { value: '190.00' }]));
+    visit.estimates[1].payee = 'clinician';
+    expect(ratesOf(visit)).toMatchObject({
+      kind: 'rates',
+      rates: [{ label: 'Physician fee schedule', value: '190.00' }],
+      unpaid: ['Hospital outpatient department: not paid separately'],
+    });
+    // Nobody is paid for an injection its nurse gives: the clinician's part is the hospital's, which is packaged.
+    const given = packaged(line([{ value: '220.00' }, { value: null, why: 'Paid to it.' }]));
+    expect(ratesOf(given)).toEqual({
+      kind: 'none',
+      text: 'Packaged into line 1.',
+      why: { text: 'Not paid separately', mark: null },
     });
   });
 

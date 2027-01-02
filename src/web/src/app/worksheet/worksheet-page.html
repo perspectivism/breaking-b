@@ -420,6 +420,9 @@
                           }}
                         </p>
                       }
+                      @for (text of shown.unpaid; track text) {
+                        <p class="hint">{{ text }}</p>
+                      }
                       @for (text of shown.lacks; track text) {
                         <p>
                           <app-status kind="caution">{{ text }}</app-status>
@@ -1061,7 +1064,7 @@
               (blur)="leave('mipsPercent', null)"
             />
             <p id="mips-hint" class="hint">
-              The percent on the clinician's payments this year, such as -2.25.
+              Changes what Medicare pays, not the allowed amount. From -9 to 27, such as -2.25.
             </p>
             @if (problem("mipsPercent", null); as message) {
               <p class="error" [id]="id('mipsPercent', null) + '-error'">{{ message }}</p>

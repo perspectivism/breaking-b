@@ -5,8 +5,9 @@ namespace BreakingB.Bulk.Jobs;
 
 /// <summary>The remittance claims that answer one of the job's claims, as the lines of both tell.</summary>
 /// <param name="Answers">Where each is: one, several that each answer some of its lines, or none.</param>
-/// <param name="Again">The day the answer compared was paid, when an earlier one paid nothing; else null.</param>
-internal sealed record RepeatedAnswer(IReadOnlyList<(int File, int Claim)> Answers, DateOnly? Again);
+/// <param name="Again">The day the answer compared was paid, when the others paid nothing; else null.</param>
+/// <param name="Later">Whether one of the others came after it.</param>
+internal sealed record RepeatedAnswer(IReadOnlyList<(int File, int Claim)> Answers, DateOnly? Again, bool Later = false);
 
 /// <summary>
 /// Tells apart claims that share a control number by their lines (RCN-02): a practice can send its patient's account number
@@ -77,8 +78,10 @@ internal sealed class RepeatedNumbers
     }
 
     /// <summary>
-    /// What several remittance claims for one claim come to: together, when each answers other lines; or the latest, when
-    /// every earlier one paid nothing. Null when neither is so, since one of them could have replaced another.
+    /// What several remittance claims for one claim come to: together, when each answers other lines; or the one that is not
+    /// a denial, whenever it came, since Medicare changes a payment by taking it back first (S28), and none here was; or,
+    /// when every one denied the claim, the latest. Null when two of them allowed something, since one could have replaced
+    /// the other, or no day tells which is which.
     /// </summary>
     private static RepeatedAnswer? Settle(IReadOnlyList<InputRow> claim, List<StoredRemittance> answers)
     {
@@ -95,10 +98,22 @@ internal sealed class RepeatedNumbers
             return new RepeatedAnswer([.. answers.Select(Place)], null);
         }
 
-        var latest = answers.MaxBy(a => a.Fields!.Paid)!;
-        return latest.Fields!.Paid is { } paid && answers.All(a => a == latest || (a.Fields!.Paid < paid && a.Fields.Payment == 0 && a.Fields.Lines.All(l => l.Payment == 0)))
-            ? new RepeatedAnswer([Place(latest)], paid)
+        var allowed = answers.Where(a => !Denied(a.Fields!)).ToList();
+        var stands = allowed.Count == 0 ? answers.MaxBy(a => a.Fields!.Paid)! : allowed[0];
+        return stands.Fields!.Paid is { } paid && (allowed.Count == 1 || (allowed.Count == 0 && answers.All(a => a == stands || a.Fields!.Paid < paid)))
+            ? new RepeatedAnswer([Place(stands)], paid, answers.Any(a => a != stands && !(a.Fields!.Paid < paid)))
             : null;
+    }
+
+    /// <summary>
+    /// Whether Medicare denied the claim: as a whole, or every line it lists. One that allowed something and paid nothing, as
+    /// when all of it went to the deductible, is no denial. A line with no charge and no payment says nothing either way.
+    /// </summary>
+    private static bool Denied(RemittanceClaim remittance)
+    {
+        var coded = remittance.Lines.Where(Reconciler.Coded).ToList();
+        var charged = coded.Where(l => l.Charge != 0 || l.Payment != 0).ToList();
+        return remittance.Payment == 0 && (remittance.DeniedWhole || ((charged.Count > 0 || coded.Count == 0) && charged.TrueForAll(Reconciler.AllowsNothing)));
     }
 
     private static (int File, int Claim) Place(StoredRemittance remittance) => (remittance.File, remittance.Claim);

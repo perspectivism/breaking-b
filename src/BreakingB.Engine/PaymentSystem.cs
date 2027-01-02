@@ -259,7 +259,15 @@ public sealed record BonusRule(string Rule, Reason Label, TraceValue? Share, IRe
 /// <param name="Label">What to say about the patient's share, if it is not the standard one.</param>
 /// <param name="IfMet">Whether <paramref name="Unknown"/> is only about the deductible, so nothing is unknown once it is met.</param>
 /// <param name="Daily">The limit the line's coinsurance shares with the other lines of its date of service.</param>
-public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, CoinsuranceCap? Cap = null, Reason? Unknown = null, Reason? Label = null, bool IfMet = false, DailyLimit? Daily = null);
+public sealed record CostShare(bool Deductible, TraceValue? Coinsurance, CoinsuranceCap? Cap = null, Reason? Unknown = null, Reason? Label = null, bool IfMet = false, DailyLimit? Daily = null)
+{
+    /// <summary>Where the line stands for the deductible of its claim, where CMS ranks the lines (ADJ-07); null where it does not.</summary>
+    public DeductibleRank? Rank { get; init; }
+}
+
+/// <summary>A line's place in the order Medicare takes one hospital claim's deductible in: the largest share first, then the lowest APC number.</summary>
+/// <param name="Share">The national copayment's share of the APC's rate.</param>
+public sealed record DeductibleRank(decimal Share, int Apc);
 
 /// <summary>
 /// A limit on what the patient's coinsurance for blood adds on a day to that of its most costly procedure or visit.

@@ -1,7 +1,7 @@
 {
   "uid": "breakingb-ai",
   "title": "Breaking B: AI",
-  "description": "Foundry requests, latency, tokens, web lookup use against its limits, estimated cost by model, proposals and evaluation results (OBS-03).",
+  "description": "Foundry requests, failures, response time, tokens, use of the daily limits, estimated cost by model, proposals and evaluation results (OBS-03).",
   "tags": ["breakingb"],
   "timezone": "utc",
   "editable": false,
@@ -34,18 +34,6 @@
     },
     {
       "type": "link",
-      "title": "Kubernetes",
-      "tooltip": "Open the Kubernetes dashboard",
-      "icon": "dashboard",
-      "url": "/d/breakingb-kubernetes",
-      "tags": [],
-      "asDropdown": false,
-      "keepTime": true,
-      "includeVars": false,
-      "targetBlank": false
-    },
-    {
-      "type": "link",
       "title": "Data integrity",
       "tooltip": "Open the Data integrity dashboard",
       "icon": "dashboard",
@@ -62,6 +50,18 @@
       "tooltip": "This dashboard",
       "icon": "dashboard",
       "url": "/d/breakingb-ai",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Kubernetes",
+      "tooltip": "Open the Kubernetes dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-kubernetes",
       "tags": [],
       "asDropdown": false,
       "keepTime": true,
@@ -115,7 +115,12 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "No AI use",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
         },
         "overrides": []
       },
@@ -130,6 +135,7 @@
           "sort": "desc"
         }
       },
+      "maxDataPoints": 1500,
       "targets": [
         {
           "refId": "A",
@@ -137,17 +143,16 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (role, outcome) (increase(breakingb_ai_requests_total{service_name=~\"breakingb-api|breakingb-jobs\"}[1h]) or max_over_time(breakingb_ai_requests_total{service_name!~\"breakingb-api|breakingb-jobs\"}[1h]))",
+          "expr": "sum by (role, outcome) (increase(breakingb_ai_requests_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]) or max_over_time(breakingb_ai_requests_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]))",
           "legendFormat": "{{role}} {{outcome}}"
         }
-      ],
-      "maxDataPoints": 1500
+      ]
     },
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Failure share (api)",
-      "description": "Requests api makes; the AI failing alert fires above half for 15 minutes. A failure in a worker or ingest process fails its run.",
+      "title": "Share of AI requests that failed (api)",
+      "description": "The AI failing alert fires above the line, half, for 15 minutes. A failure in a worker or ingest process fails its run.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -160,7 +165,28 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "noValue": "No AI use",
+          "min": 0,
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 1
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.5
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -182,7 +208,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(breakingb_ai_requests_total{service_name=\"breakingb-api\", outcome!=\"ok\"}[$__rate_interval])) / sum(rate(breakingb_ai_requests_total{service_name=\"breakingb-api\"}[$__rate_interval]))",
+          "expr": "(sum(rate(breakingb_ai_requests_total{service_name=\"breakingb-api\", outcome!=\"ok\"}[$__rate_interval])) or vector(0)) / sum(rate(breakingb_ai_requests_total{service_name=\"breakingb-api\"}[$__rate_interval]))",
           "legendFormat": "failed",
           "interval": "4m"
         }
@@ -191,7 +217,8 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Latency p95 by role (api)",
+      "title": "AI response time, slowest 5% (api)",
+      "description": "Nineteen of twenty are faster than the graph.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -204,7 +231,13 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "noValue": "No AI use",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 5
+          }
         },
         "overrides": []
       },
@@ -226,7 +259,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, role) (rate(breakingb_ai_duration_seconds_bucket{service_name=\"breakingb-api\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, role) (rate(breakingb_ai_duration_seconds_bucket{service_name=\"breakingb-api\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{role}}",
           "interval": "1m"
         }
@@ -248,7 +281,12 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "No AI use",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
         },
         "overrides": []
       },
@@ -263,6 +301,7 @@
           "sort": "desc"
         }
       },
+      "maxDataPoints": 1500,
       "targets": [
         {
           "refId": "A",
@@ -270,11 +309,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (role, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\"}[1h]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\"}[1h]))",
+          "expr": "sum by (role, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]))",
           "legendFormat": "{{role}} {{type}}"
         }
-      ],
-      "maxDataPoints": 1500
+      ]
     },
     {
       "id": 6,
@@ -291,9 +329,9 @@
     },
     {
       "id": 7,
-      "type": "timeseries",
-      "title": "Web lookup use today against its limits",
-      "description": "Requests and billable searches, UTC day. The AI limit alert fires at 80 percent.",
+      "type": "bargauge",
+      "title": "Today's use of each daily limit",
+      "description": "Since 00:00 UTC, when the limits start again. The AI limit alert fires at 80 percent. Change the limits in Administration > Settings > AI.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -306,19 +344,39 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "percentunit",
+          "decimals": 1,
+          "min": 0,
+          "max": 1,
+          "noValue": "Not measured yet",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
         }
       },
       "targets": [
@@ -328,8 +386,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (kind) (breakingb_ai_daily_used)",
-          "legendFormat": "{{kind}} used"
+          "expr": "max(breakingb_ai_daily_used{kind=\"answers\"}) / (max(breakingb_ai_daily_limit{kind=\"answers\"}) > 0)",
+          "legendFormat": "AI requests"
         },
         {
           "refId": "B",
@@ -337,8 +395,17 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (kind) (breakingb_ai_daily_limit)",
-          "legendFormat": "{{kind}} limit"
+          "expr": "max(breakingb_ai_daily_used{kind=\"requests\"}) / (max(breakingb_ai_daily_limit{kind=\"requests\"}) > 0)",
+          "legendFormat": "Web lookup requests"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(breakingb_ai_daily_used{kind=\"searches\"}) / (max(breakingb_ai_daily_limit{kind=\"searches\"}) > 0)",
+          "legendFormat": "Billable web searches"
         }
       ]
     },
@@ -372,7 +439,11 @@
                 }
               }
             }
-          ]
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
         },
         "overrides": []
       },
@@ -392,7 +463,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum ((sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) * on (model, type) max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:1m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:1m])) - 300) / 1000000 or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\") * on (model, type) max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:1m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:1m])) - 300) / 1000 or on (model, type) ((sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) > 0) * NaN)) or vector(0)",
+          "expr": "sum ((sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range])) * on (model, type) max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:5m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:5m])) - 600) / 1000000 or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\") * on (model, type) max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:5m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:5m])) - 600) / 1000 or on (model, type) ((sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) > 0) * NaN)) or vector(0)",
           "legendFormat": "USD",
           "instant": true,
           "range": false
@@ -400,10 +471,10 @@
       ]
     },
     {
-      "id": 13,
+      "id": 9,
       "type": "table",
       "title": "What each model costs (selected range)",
-      "description": "Prices come from Microsoft's public price list (prices.azure.com) for your Foundry region and deployment type. They are read once a day, and within a minute or so of changing a model. They leave out discounts for cached input and higher rates for very long prompts. All use in the range is priced at today's price.\n\nPrice not found: the list has no single price for that model, region and deployment type, or this instance was connected before Breaking B recorded them. Run scripts/ai-setup.sh or deploy.sh again to record them.",
+      "description": "Prices come from Microsoft's public price list (prices.azure.com) for your Foundry region and deployment type. They are read once a day, and within a minute or so of changing a model. They leave out discounts for cached input and higher rates for very long prompts. All use in the range is priced at today's price.\n\nPrice not found in a row: the list has no single price for that model, region and deployment type, or this instance was connected before Breaking B recorded them. Run scripts/ai-setup.sh or deploy.sh again to record them.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -417,7 +488,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Price not found",
+          "noValue": "No AI use in this range",
           "mappings": [
             {
               "type": "special",
@@ -445,6 +516,10 @@
               {
                 "id": "unit",
                 "value": "locale"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
               }
             ]
           },
@@ -457,18 +532,26 @@
               {
                 "id": "unit",
                 "value": "none"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Estimated cost (USD)"
+              "options": "Cost (USD)"
             },
             "properties": [
               {
                 "id": "unit",
                 "value": "currencyUSD"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
               }
             ]
           },
@@ -497,27 +580,49 @@
                     "type": "value",
                     "options": {
                       "input": {
-                        "text": "Input tokens; price per million",
+                        "text": "Input tokens, per 1M",
                         "index": 0
                       },
                       "output": {
-                        "text": "Output tokens; price per million",
+                        "text": "Output tokens, per 1M",
                         "index": 1
                       },
                       "search": {
-                        "text": "Web searches; price per 1,000",
+                        "text": "Web searches, per 1K",
                         "index": 2
                       }
                     }
                   }
                 ]
+              },
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Model"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
               }
             ]
           }
         ]
       },
       "options": {
-        "showHeader": true
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Cost (USD)",
+            "desc": true
+          }
+        ]
       },
       "targets": [
         {
@@ -526,7 +631,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\"))",
+          "expr": "(sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\"))",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -538,7 +643,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:1m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:1m])) - 300) and on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) or on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) * NaN",
+          "expr": "max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:5m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:5m])) - 600) and on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) or on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) * NaN",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -550,7 +655,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) * on (model, type) max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:1m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:1m])) - 300) / 1000000 or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\") * on (model, type) max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:1m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:1m])) - 300) / 1000 or on (model, type) ((sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) > 0) * NaN)",
+          "expr": "(sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range])) * on (model, type) max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:5m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:5m])) - 600) / 1000000 or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\") * on (model, type) max by (model, type) (last_over_time(breakingb_ai_price[$__range]) and max_over_time(timestamp(breakingb_ai_price)[$__range:5m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price)[$__range:5m])) - 600) / 1000 or on (model, type) ((sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) > 0) * NaN)",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -562,7 +667,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (model, type) (last_over_time(breakingb_ai_price_read_seconds[$__range]) and max_over_time(timestamp(breakingb_ai_price_read_seconds)[$__range:1m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price_read_seconds)[$__range:1m])) - 300) * 1000 and on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) or on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) * NaN",
+          "expr": "max by (model, type) (last_over_time(breakingb_ai_price_read_seconds[$__range]) and max_over_time(timestamp(breakingb_ai_price_read_seconds)[$__range:5m]) >= on (model, type) group_left max by (model, type) (max_over_time(timestamp(breakingb_ai_price_read_seconds)[$__range:5m])) - 600) * 1000 and on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) or on (model, type) (sum by (model, type) (increase(breakingb_ai_tokens_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range]) or max_over_time(breakingb_ai_tokens_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\", model!=\"\"}[$__range])) or label_replace(label_replace(sum (increase(breakingb_ai_searches_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_searches_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])), \"model\", \"web search\", \"\", \"\"), \"type\", \"search\", \"\", \"\")) * NaN",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -593,7 +698,7 @@
               "type": "Counted as",
               "Value #A": "Used",
               "Value #B": "Price (USD)",
-              "Value #C": "Estimated cost (USD)",
+              "Value #C": "Cost (USD)",
               "Value #D": "Price read"
             }
           }
@@ -601,9 +706,9 @@
       ]
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "row",
-      "title": "Proposals and evaluation",
+      "title": "Proposals, search by meaning and evaluation",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -614,73 +719,39 @@
       "panels": []
     },
     {
-      "id": 10,
+      "id": 11,
       "type": "table",
-      "title": "Proposals by kind and decision (selected range)",
+      "title": "Proposals decided",
+      "description": "AI proposals an Admin accepted or rejected in the selected range.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 8,
         "x": 0,
         "y": 38
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "None"
         },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (kind, decision) (increase(breakingb_ai_proposals_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ai_proposals_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range]))",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            }
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Proposals"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
           }
-        }
-      ]
-    },
-    {
-      "id": 11,
-      "type": "table",
-      "title": "Latest evaluation results",
-      "description": "Share of cases passed in the latest run of each set, metric and role.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 38
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit"
-        },
-        "overrides": []
+        ]
       },
       "options": {
         "showHeader": true
@@ -692,11 +763,11 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (set, metric, role, model) (last_over_time(breakingb_ai_evaluation_ratio[$__range]) and max_over_time(timestamp(breakingb_ai_evaluation_ratio)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
-          "legendFormat": "__auto",
+          "expr": "sum by (kind, decision) (increase(breakingb_ai_proposals_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_proposals_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range])) > 0",
           "instant": true,
           "range": false,
-          "format": "table"
+          "format": "table",
+          "legendFormat": "__auto"
         }
       ],
       "transformations": [
@@ -705,6 +776,16 @@
           "options": {
             "excludeByName": {
               "Time": true
+            },
+            "indexByName": {
+              "kind": 0,
+              "decision": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "kind": "Kind",
+              "decision": "Decision",
+              "Value": "Proposals"
             }
           }
         }
@@ -712,35 +793,59 @@
     },
     {
       "id": 12,
-      "type": "timeseries",
-      "title": "Embedding model mismatches (per hour)",
-      "description": "Semantic matching stops until a matching index is ready; the Model change alert fires.",
+      "type": "stat",
+      "title": "Searches that used text only",
+      "description": "In the selected range. The embedding model differed from the one the index was built with. Search by meaning stops until a matching index is ready, and the Model change alert fires.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 46
+        "w": 8,
+        "x": 8,
+        "y": 38
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "None",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "None",
+                  "index": 0
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "colorMode": "value",
+        "graphMode": "none"
       },
       "targets": [
         {
@@ -749,11 +854,89 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum (increase(breakingb_ai_embedding_mismatch_total{service_name=~\"breakingb-api|breakingb-jobs\"}[1h]) or max_over_time(breakingb_ai_embedding_mismatch_total{service_name!~\"breakingb-api|breakingb-jobs\"}[1h]))",
-          "legendFormat": "mismatches"
+          "expr": "sum(increase(breakingb_ai_embedding_mismatch_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]) or max_over_time(breakingb_ai_embedding_mismatch_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[$__range]))",
+          "instant": true,
+          "range": false,
+          "legendFormat": "searches"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Latest evaluation results",
+      "description": "Share of cases passed in the latest run of each set, measure and role.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 38
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No evaluation has been run"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Passed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (set, metric, role, model) (last_over_time(breakingb_ai_evaluation_ratio[$__range]) and max_over_time(timestamp(breakingb_ai_evaluation_ratio)[$__range:5m]) >= scalar(max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:5m])) - 600)",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
         }
       ],
-      "maxDataPoints": 1500
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "set": 0,
+              "metric": 1,
+              "role": 2,
+              "model": 3,
+              "Value": 4
+            },
+            "renameByName": {
+              "set": "Set",
+              "metric": "Measure",
+              "role": "Role",
+              "model": "Model",
+              "Value": "Passed"
+            }
+          }
+        }
+      ]
     }
   ]
 }

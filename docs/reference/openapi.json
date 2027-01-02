@@ -6132,6 +6132,14 @@
               ],
               "format": "int32"
             }
+          },
+          {
+            "name": "otherInsurer",
+            "in": "query",
+            "description": "true for only the claims another insurer pays, false for only those that need a correction; both when left out.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -11740,6 +11748,7 @@
           "claimsRead",
           "linesRead",
           "claimsSkipped",
+          "claimsOtherInsurer",
           "claimsFlagged",
           "linesPriced"
         ],
@@ -11768,6 +11777,15 @@
               "string"
             ],
             "description": "Claims that could not be used; each is listed with its position and reason.",
+            "format": "int32"
+          },
+          "claimsOtherInsurer": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Claims another insurer pays, which were not priced and need no correction; not among claimsSkipped.",
             "format": "int32"
           },
           "claimsFlagged": {
@@ -11886,6 +11904,7 @@
           "claimsRead",
           "linesRead",
           "claimsSkipped",
+          "claimsOtherInsurer",
           "counts",
           "totals",
           "reasons",
@@ -11917,6 +11936,15 @@
               "integer",
               "string"
             ],
+            "format": "int32"
+          },
+          "claimsOtherInsurer": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Claims another insurer pays, which were not priced and need no correction; not among claimsSkipped.",
             "format": "int32"
           },
           "counts": {
@@ -14533,7 +14561,7 @@
               "null",
               "string"
             ],
-            "description": "A predefined general question, answered in Breaking B\u0027s own words with CMS links and no AI, so it needs no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ."
+            "description": "A predefined general question, answered in Breaking B\u0027s own words with CMS links and no AI, so it needs no estimate: how-appeals-work, how-cost-sharing-works, how-fee-schedules-work, how-long-to-file, what-is-allowed-amount, what-modifiers-do, when-to-give-an-abn or why-estimates-differ."
           },
           "request": {
             "oneOf": [
@@ -16022,7 +16050,7 @@
               "null",
               "string"
             ],
-            "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified."
+            "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified."
           }
         }
       },
@@ -16344,7 +16372,8 @@
         "required": [
           "claim",
           "position",
-          "reason"
+          "reason",
+          "otherInsurer"
         ],
         "type": "object",
         "properties": {
@@ -16361,6 +16390,9 @@
           },
           "reason": {
             "type": "string"
+          },
+          "otherInsurer": {
+            "type": "boolean"
           }
         }
       },
@@ -17445,7 +17477,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Every line changed, line first: several when another date of service was priced for the claim."
+            "description": "Every line changed, line first: several when the question changes more than one, or another date of service was priced for the claim."
           }
         }
       },

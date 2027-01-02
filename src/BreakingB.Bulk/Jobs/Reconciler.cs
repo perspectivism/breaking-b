@@ -637,7 +637,7 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
         {
             var history = claim.Status == RemittanceClaim.Reversal ? Body(ReasonCodes.PaymentTakenBack)
                 : numbers.Corrected(claim.ControlNumber) ? Body(ReasonCodes.PaymentCorrected)
-                : repeated?.Again is { } paid ? Body(ReasonCodes.ClaimAnsweredAgain, ("date", paid.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
+                : repeated?.Again is { } paid ? Body(repeated.Later ? ReasonCodes.ClaimDeniedAgain : ReasonCodes.ClaimAnsweredAgain, ("date", paid.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))
                 : null;
             return history is null || row.Reasons.Any(o => o.Reason == history.Reason) ? row : row with { Reasons = [.. row.Reasons, history] };
         }
@@ -688,9 +688,9 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
     {
         var (qualifier, code, modifiers) = remittance.Submitted;
         return qualifier is "HC" or "HP"
-            && string.Equals(code, line.Fields.Code, StringComparison.Ordinal)
-            && (ordered ? modifiers.SequenceEqual(line.Fields.Modifiers, StringComparer.Ordinal)
-                : modifiers.Count == line.Fields.Modifiers.Count && modifiers.Order(StringComparer.Ordinal).SequenceEqual(line.Fields.Modifiers.Order(StringComparer.Ordinal), StringComparer.Ordinal))
+            && string.Equals(code, line.Fields.Code, StringComparison.OrdinalIgnoreCase)
+            && (ordered ? modifiers.SequenceEqual(line.Fields.Modifiers, StringComparer.OrdinalIgnoreCase)
+                : modifiers.Count == line.Fields.Modifiers.Count && modifiers.Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(line.Fields.Modifiers.Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase))
             && ChargeOf(line) is { } charge && charge == (takenBack ? -remittance.Charge : remittance.Charge)
             && (remittance.From is not { } from || (line.Fields.DateOfService is { } day && day >= from && day <= (remittance.Through ?? from)));
     }
@@ -707,10 +707,15 @@ public sealed class Reconciler(NpgsqlDataSource database, JobRunner runner, Time
     /// off or the patient's to pay (groups CO and PR, S20 section 60.1), none of them the deductible or coinsurance,
     /// since those, or an amount another insurer paid, come with a service Medicare allowed.
     /// </summary>
-    internal static bool IsDenied(RemittanceLine line) =>
+    internal static bool IsDenied(RemittanceLine line) => AllowsNothing(line) && (line.Allowed == 0 || line.Adjustments.All(a => a.Group is "CO" or "PR"));
+
+    /// <summary>
+    /// Whether nothing was paid or allowed for the line, whoever its adjustments leave the charge to: what an answer that
+    /// changes no other looks like, such as the one a claim sent twice gets.
+    /// </summary>
+    internal static bool AllowsNothing(RemittanceLine line) =>
         line.Charge > 0 && line.Payment == 0 && line.Adjustments.Sum(a => a.Amount) == line.Charge && !line.Adjustments.Any(IsAnotherInsurers)
-        && (line.Allowed == 0
-            || (line.Allowed is null && line.Adjustments.All(a => a.Group is "CO" or "PR") && Sum(line, "PR", "1") == 0 && Sum(line, "PR", "2") == 0));
+        && (line.Allowed == 0 || (line.Allowed is null && Sum(line, "PR", "1") == 0 && Sum(line, "PR", "2") == 0));
 
     /// <summary>
     /// Whether an adjustment is what another insurer's payment took off Medicare's (S21 section 40.5.1: reason 23 conveys

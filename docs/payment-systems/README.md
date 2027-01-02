@@ -1,6 +1,6 @@
 # Payment systems
 
-How Medicare Part B pays for each kind of service, from Centers for Medicare & Medicaid Services (CMS) sources, and what Breaking B does with it.
+How Medicare Part B pays for each kind of service, from Centers for Medicare & Medicaid Services (CMS) sources, and what Breaking B does with it. Billers find the rules and what to enter in the first parts of each page; developers find the sources, the tests and the open questions at its end.
 
 | System | Priced by this version |
 | --- | --- |

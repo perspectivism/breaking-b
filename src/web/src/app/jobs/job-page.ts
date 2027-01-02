@@ -231,7 +231,12 @@ export class JobPage implements OnInit {
   /** The status bars (DSN-08): each count is labeled as claims or lines, and its bar is as long as its share. */
   protected readonly bars = computed(() => {
     const s = this.summary();
-    return s ? barsOf(s).map((b) => ({ ...b, filters: b.status !== 'skipped' })) : [];
+    return s
+      ? barsOf(s).map((b) => ({
+          ...b,
+          filters: b.status !== 'skipped' && b.status !== 'otherInsurer',
+        }))
+      : [];
   });
 
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -312,7 +317,7 @@ export class JobPage implements OnInit {
     this.moreFlagged.set(next);
   }
 
-  /** Skipped claims, a page at a time (BULK-02). */
+  /** The skipped claims that need a correction, a page at a time (BULK-02); another insurer's are only counted. */
   protected async readSkipped(after: number): Promise<void> {
     const page = await firstValueFrom(this.api.skipped(this.id(), after));
     this.skipped.set(after === 0 ? page.skipped : [...this.skipped(), ...page.skipped]);
@@ -662,7 +667,7 @@ export class JobPage implements OnInit {
     this.traces.set((event.target as HTMLInputElement).checked);
   }
 
-  /** Delete job: its inputs and results go at once, and pricing stops (BULK-05). */
+  /** Delete job: it is gone at once, and pricing stops; what is kept for it is removed within minutes (BULK-05). */
   protected async remove(): Promise<void> {
     if (
       !this.document.defaultView?.confirm(

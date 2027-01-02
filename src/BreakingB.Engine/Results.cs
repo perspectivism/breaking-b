@@ -5,7 +5,7 @@ namespace BreakingB.Engine;
 public sealed record PricingResult
 {
     /// <summary>The note every result carries (RES-05).</summary>
-    public const string Note = "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.";
+    public const string Note = "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient's record.";
 
     public required PricingRequest Request { get; init; }
 

@@ -30,9 +30,22 @@ Run the new release's `deploy.sh` with the same resource group, as in [Deploy to
 curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v<version>/deploy.sh | bash -s -- --resource-group rg-breaking-b
 ```
 
-With several deployments in the group it stops and lists them: add `--name`. It starts from the settings the deployment last ran with, such as its size, hostname, AI models and budget; a flag, variable or config file changes one. It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. The database's disk grows as it fills and Azure cannot make it smaller, so an upgrade, or a smaller `--size`, keeps the larger disk. `--size` changes only between `standard` and `large` ([why](azure.md#run-it-again-or-change-settings)).
+With several deployments in the group it stops and lists them: add `--name`. It starts from the settings the deployment last ran with, such as its size, hostname, AI models and budget; a flag, variable or config file changes one. It updates the Azure resources and points Flux at the new release's chart and image digest; Flux runs the migrations and rolls the pods. `deploy.sh --show-endpoints` shows when Flux has finished. The database's disk grows as it fills and Azure cannot make it smaller, so an upgrade, or a smaller `--size`, keeps the larger disk. `--size` changes between `standard` and `large`; to or from `small`, [change the machines](#changing-the-machines) first.
 
 Azure Kubernetes Service (AKS) moves the cluster to newer Kubernetes versions, one behind the newest, and new node images on its own, which restarts the app's pods ([stable channel](https://learn.microsoft.com/azure/aks/auto-upgrade-cluster), retrieved 2027-01-01). It starts them only in a weekly window of four hours, from Sunday 07:00 Coordinated Universal Time (UTC); `--update-window Saturday-22:30` moves it. Azure may still act outside the window for an [urgent fix](https://learn.microsoft.com/azure/aks/planned-maintenance). Each upgrade adds one node for a while, so keep quota for one more: `deploy.sh` says when there is not enough.
+
+The database has [its own maintenance](https://learn.microsoft.com/azure/postgresql/configure-maintain/concepts-maintenance) (retrieved 2027-01-02), about once a month, in the first hour of the same window. It restarts the server: people can see errors for a short time, and a job that was being priced goes on afterwards.
+
+### Changing the machines
+
+A size to or from `small`, and another `--node-generation`, need other machines. Azure [changes them in place](https://learn.microsoft.com/azure/aks/resize-node-pool) (retrieved 2027-01-02), one node at a time, by a command of its own. `deploy.sh` stops and prints that command for each node pool, `user` for the app and `system` for AKS's own pods:
+
+```bash
+az aks nodepool update -g rg-breaking-b --cluster-name <cluster name> \
+  --name user --node-vm-size Standard_D4as_v6
+```
+
+It needs Azure CLI 2.93.0 or later and quota for one more node of the new size. When it has finished, run `deploy.sh` again with the new size or generation. For a generation, change both pools. Azure moves from `v5` to `v6` or `v7`, never back. This project has not tried the change yet. Spreading nodes over zones (`--zone-redundant`) cannot change: deploy a second one with a new `--name` and hostname, then tear down the first.
 
 ## Helm into your own cluster
 

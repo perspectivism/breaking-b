@@ -19,27 +19,27 @@ In US dollars, East US 2, pay as you go, 730 hours, with nodes at their starting
 | Item | Small | Standard | Large |
 | --- | --- | --- | --- |
 | Azure Kubernetes Service (AKS) control plane | 0 (see below) | 73 | 73 |
-| Nodes | 314 | 502 | 753 |
+| Nodes | 332 | 531 | 797 |
 | Node disks, 128 GiB each | 54 | 72 | 108 |
 | PostgreSQL server | 50 | 130 | 260 |
 | PostgreSQL storage | 4 | 7 | 15 |
 | Load balancer and two addresses | 26 | 26 | 26 |
-| **Total** | **about 450** | **about 810** | **about 1,230** |
+| **Total** | **about 470** | **about 840** | **about 1,280** |
 
 Of the total, the deployment's own resource group holds only the database server and its storage: about $54, $137 and $275. A budget on that group counts no more than that ([budget alerts](../runbooks/budget.md)).
 
-Nodes are the two D4as v5 nodes of the system pool, which AKS requires in every size, and the app's starting nodes: one D2as v5 for Small, two and four D4as v5 for Standard and Large. Each has the disk AKS gives a node of its size by default, a [128 GiB Premium SSD](https://learn.microsoft.com/azure/aks/concepts-storage#default-os-disk-sizing-in-aks). The two addresses are the web app's and the one the cluster calls out from. The database's disk grows when it fills, and its cost with it. Autoscaling adds nodes under load, so a busy month costs more. The [budget alert](../runbooks/budget.md) counts nodes only when the person deploying may create budgets on the subscription.
+Nodes are the two D4as v6 nodes of the system pool, which AKS requires in every size, and the app's starting nodes: one D2as v6 for Small, two and four D4as v6 for Standard and Large. The v6 generation costs about 6 percent more than v5, and is the default because a subscription can have no quota for v5 at all; `deploy.sh --node-generation` chooses v5 or v7, which costs the same as v6 (retrieved 2027-01-01). Each has the disk AKS gives a node of its size by default, a [128 GiB Premium SSD](https://learn.microsoft.com/azure/aks/concepts-storage#default-os-disk-sizing-in-aks). The two addresses are the web app's and the one the cluster calls out from. The database's disk grows when it fills, and its cost with it. Autoscaling adds nodes under load, so a busy month costs more. The [budget alert](../runbooks/budget.md) counts nodes only when the person deploying may create budgets on the subscription.
 
 **Uncertain:** Microsoft's documentation says the [Free tier has no cluster management charge](https://learn.microsoft.com/azure/aks/free-standard-pricing-tiers), but its price list has, since October 2026, a meter named `FreeTierInfrastructureCost` at $0.05 an hour. If it applies, Small costs about $37 more. To be checked on a real bill in P5.
 
 ## Unit prices
 
-From the [Azure Retail Prices service](https://prices.azure.com/api/retail/prices), retrieved 2026-12-08, the disk 2026-12-29, for East US 2. The load balancer is the lower of the prices listed across regions.
+From the [Azure Retail Prices service](https://prices.azure.com/api/retail/prices), retrieved 2026-12-08, the disk 2026-12-29 and the nodes 2027-01-01, for East US 2. The load balancer is the lower of the prices listed across regions.
 
 | Meter                           | Price                       |
 | ------------------------------- | --------------------------- |
-| D2as v5 node, Linux             | $0.086 an hour              |
-| D4as v5 node, Linux             | $0.172 an hour              |
+| D2as v6 node, Linux             | $0.0908 an hour             |
+| D4as v6 node, Linux             | $0.182 an hour              |
 | AKS Standard tier               | $0.10 an hour               |
 | Premium SSD P10 disk, LRS       | $17.92 a month              |
 | PostgreSQL B2s                  | $0.068 an hour              |

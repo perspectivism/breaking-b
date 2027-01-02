@@ -115,7 +115,7 @@ public sealed class MappingPackTests
         await using var connection = await database.Source.OpenConnectionAsync(Cancel);
         await connection.ExecuteAsync(
             "INSERT INTO release.notice (kind, message) VALUES ('mapping_pack', 'The newest mapping pack cannot be used: ioce_code.ct_scan is not mapped.'), ('mapping_pack', 'Mapping pack 3 is ready to approve.')");
-        var older = Repository.Source("ioce").Replace("version: 2", "version: 1", StringComparison.Ordinal);
+        var older = Repository.Source("ioce").Replace("version: 3", "version: 1", StringComparison.Ordinal);
         older = older.Replace("      ct_scan:", "      column_since_removed:", StringComparison.Ordinal);
         Assert.Throws<InvalidDataException>(() => SourceDefinition.Read(older));
         var site = new Site();

@@ -148,7 +148,7 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
     public async Task<Found> ForQuestionAsync(string question, IReadOnlyList<(string Code, string? Description)> lines, DateOnly date, bool mayQuoteLevelOne, CancellationToken cancellationToken)
     {
         var asked = new AiPart("question", JsonSerializer.Serialize(new { question, lines = lines.Select(l => new { l.Code, l.Description }) }, Json));
-        var levelOne = WebFindings.MayHoldLevelOne(question) || lines.Any(l => CodeShape.IsLevelOne(l.Code));
+        var levelOne = WebFindings.MayHoldLevelOne(Questions.WithoutZip(question)) || lines.Any(l => CodeShape.IsLevelOne(l.Code));
         var read = await gate.AskAsync(Request(QuestionInstructions, [asked], QuestionSchema, levelOne), cancellationToken);
         if (read.Problem is { } problem)
         {

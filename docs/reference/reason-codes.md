@@ -45,6 +45,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `charge_zero` | The charge is zero. Check it. The amounts do not use it. |  | charge | Enter |
 | `claim_adjustments_not_allocated` | The remittance reports adjustments for the whole claim ({codes}), which are not allocated to its lines, so the payment is not compared. | Claim-level adjustments are not allocated to lines. | reconciliation |  |
 | `claim_answered_again` | Medicare answered this claim more than once. Only the latest answer, paid {date}, is compared: the earlier one paid nothing. | Medicare answered the claim more than once; the latest answer is compared. | reconciliation |  |
+| `claim_denied_again` | Medicare answered this claim again and denied it, as it does a claim sent twice. The earlier payment was not taken back, so the answer paid {date} is the one compared. | Medicare later denied the claim again; the earlier answer stands and is compared. | reconciliation |  |
 | `claim_denied_whole` | Medicare denied the whole claim. The remittance gives its reasons once for the claim, not for each line: {codes}. | Medicare denied the whole claim. | reconciliation |  |
 | `claim_numbers_shortened` | Medicare returns only the first 20 characters of a claim number, and more than one of your claims has the same 20, so this payment cannot be told apart. Compare these lines by hand. |  | reconciliation |  |
 | `claim_repeated` | More than one of your claims has this number, so which one this payment is for is not known. If you sent the claim again, add the files again without the one Medicare did not answer. |  | reconciliation |  |
@@ -87,7 +88,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `facility_list_only` | Breaking B has no fee schedule amount to estimate for {code}. {statuses} | A facility payment system lists the code without a fee schedule amount. | result | Look up |
 | `first_rental_months` | The amount for each of the first three rental months. |  | label | Enter |
 | `home_vaccine_alone` | Medicare won't pay {code} on its own: it is an extra payment for giving a vaccine at home. Add the line for giving the vaccine, such as G0008 for influenza. | The home payment for a vaccine has no line for giving one. | check |  |
-| `hospital_deductible_order` | On a hospital outpatient claim, Medicare takes the deductible first from the service with the highest coinsurance percentage, whatever its date. |  | label |  |
+| `hospital_deductible_order` | On a hospital outpatient claim, Medicare takes the deductible first from the service with the highest coinsurance percentage, whatever its date. This estimate takes the hospital's drugs after those services. |  | label |  |
 | `hospital_not_known` | Estimated at the national rate, which this status indicator is paid at without a wage adjustment, and without the hospital's own adjustments. Enter the hospital's CCN for its own estimate. |  | label | Enter |
 | `hospital_patient` | For {whose} patient, {what}. | Medicare pays less, or nothing, for this service to a facility's patient. | label |  |
 | `hpsa_bonus` | Shortage area bonus: Medicare pays it quarterly, not on the claim. It is not in the totals. |  | bonus |  |

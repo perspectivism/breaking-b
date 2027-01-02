@@ -52,6 +52,15 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     /// </summary>
     internal TraceValue? Whole { get; set; }
 
+    /// <summary>
+    /// The rate of one unit before rounding and the units, where CMS multiplies them by a discount before it rounds the
+    /// amount (OPPS Pricer); null otherwise.
+    /// </summary>
+    internal (TraceValue Rate, TraceValue? Units)? Unrounded { get; set; }
+
+    /// <summary>What CMS multiplies that rounded amount by, and the fact that it applies; null for nothing.</summary>
+    internal (TraceValue Factor, TraceFact Why)? AfterRounding { get; set; }
+
     internal Amount? Medicare { get; set; }
 
     /// <summary>
@@ -114,6 +123,8 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
         Owes = Owes,
         BeforeCap = BeforeCap,
         Whole = Whole,
+        Unrounded = Unrounded,
+        AfterRounding = AfterRounding,
     };
 
     /// <summary>The fee schedule amount for the line, units included.</summary>
@@ -244,6 +255,9 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
             Running = Trace.Add(rule, name, Operation.Take, [by], facts: facts);
         }
     }
+
+    /// <summary>The running amount worked out again, by steps already in the trace.</summary>
+    internal void Becomes(TraceValue value) => Running = Running is null ? null : value;
 
     /// <summary>Applies an operation to the running amount.</summary>
     public void Change(string rule, string name, Operation operation, TraceValue by, bool round = false, IReadOnlyList<TraceFact>? facts = null)

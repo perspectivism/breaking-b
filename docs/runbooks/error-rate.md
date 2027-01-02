@@ -1,6 +1,6 @@
 # Error rate
 
-**Alert** `ErrorRate`, critical: for 10 minutes, over 2 percent of requests to `api` have failed with server errors (Hypertext Transfer Protocol, HTTP, status 5xx).
+**Alert** `ErrorRate`, critical: for 10 minutes, over 2 percent of requests to `api` have failed with server errors (Hypertext Transfer Protocol, HTTP, status 5xx). The cluster's own health probes are not counted.
 
 ## What it means
 
@@ -10,7 +10,7 @@ Users see failures. Common causes: the database is down or out of connections, a
 
 [Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
 
-1. The **Application** dashboard: which routes fail, database connections and operation time.
+1. The **Application** dashboard: **Requests by route** shows which fail; then database connections and time.
 2. The **Kubernetes** dashboard: restarts, and whether a rollout just happened.
 3. `kubectl logs deployment/<api deployment> -n breaking-b`: exception types; logs never hold request contents.
 

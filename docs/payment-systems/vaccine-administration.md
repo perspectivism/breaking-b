@@ -52,7 +52,7 @@ Before a release is published, every rate of a code must fit one national amount
 
 ## The home payment
 
-M0201 is paid beside the dose: $35.50 from 2022 for COVID-19, and from 2024 for any of these vaccines; $42.04 nationally in 2027 (S1, S4). It is paid once for a patient for each home visit, however many vaccines are given (S3). The patient must have difficulty leaving home or getting the vaccine elsewhere, the visit must be only for vaccines, and the home must not be an institution (S4, (h)(3)(iii)). It is not paid when another Medicare service is furnished at the same home that day (S3).
+M0201 is paid beside the dose, for COVID-19 vaccines since June 8, 2021 ([CMS's vaccine prices](https://www.cms.gov/medicare/payment/part-b-drugs/vaccine-pricing), retrieved 2027-01-02) and for any of these vaccines since 2024 (S4). It is $42.04 nationally in 2027 (S1). It is paid once for a patient for each home visit, however many vaccines are given (S3). The patient must have difficulty leaving home or getting the vaccine elsewhere, the visit must be only for vaccines, and the home must not be an institution (S4, (h)(3)(iii)). It is not paid when another Medicare service is furnished at the same home that day (S3).
 
 ## Who is paid another way
 

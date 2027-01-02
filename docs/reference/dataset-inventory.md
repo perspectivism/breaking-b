@@ -617,7 +617,7 @@ Integrated Outpatient Code Editor data files.
 | Terms | [Read 2026-12-17](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
 | Current Procedural Terminology content | yes |
 | Needs | hcpcs |
-| Definition | version 2 |
+| Definition | version 3 |
 
 `Version_Range\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_version`. Service dates: from the quarter that the month its link names starts, until a later release.
 
@@ -646,6 +646,42 @@ Integrated Outpatient Code Editor data files.
 | `DEDUCTIBLE_NA` | `deductible_na` | choice | `0` is 0; `1` is 1 |
 | `DEDUCTIBLE_COINS_NA` | `deductible_coinsurance_na` | choice | `0` is 0; `1` is 1 |
 | `COINS_NA` | `coinsurance_na` | choice | `0` is 0; `1` is 1 |
+| `ADDON_SAAS` | `addon_software` | choice | `0` is 0; `1` is 1 |
+| `ADVANCED_CARE_PLANNING` | `advance_care_planning` | choice | `0` is 0; `1` is 1 |
+| `ANNUAL_WELLNESS_VISIT` | `annual_wellness_visit` | choice | `0` is 0; `1` is 1 |
+| `CAPC_EXCLUSION` | `comprehensive_exclusion` | choice | `0` is 0; `1` is 1 |
+| `CRITICAL_CARE_ANCILLARY` | `critical_care_ancillary` | choice | `0` is 0; `1` is 1 |
+| `CAPC_SRS_PLAN_AND_PREP` | `radiosurgery_planning` | choice | `0` is 0; `1` is 1 |
+| `SEPARATE_PROCEDURE` | `separate_procedure` | choice | `0` is 0; `1` is 1 |
+| `STV_PACKAGED` | `stv_packaged` | choice | `0` is 0; `1` is 1 |
+| `THERAPY_CONDITIONALLY_PAID` | `therapy_conditional` | choice | `0` is 0; `1` is 1 |
+
+`Map_Addon_Saas\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_addon_software`. Service dates: from the quarter that the month its link names starts, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `ADDON` | `add_on` | code |  |
+| `ADDON_PRIMARY` | `primary_code` | code |  |
+| `LO_VERSION` | `lo_version` | number |  |
+| `HI_VERSION` | `hi_version` | number |  |
+
+`Data_CAPC\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_comprehensive`. Service dates: from the quarter that the month its link names starts, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS` | `code` | code |  |
+| `LO_VERSION` | `lo_version` | number |  |
+| `HI_VERSION` | `hi_version` | number |  |
+| `RANK` | `rank` | number |  |
+
+`Offset_HCPCS\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_device_offset`. Service dates: from the quarter that the month its link names starts, until a later release.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS` | `code` | code |  |
+| `LO_VERSION` | `lo_version` | number |  |
+| `HI_VERSION` | `hi_version` | number |  |
+| `AMOUNT` | `offset_amount` | number |  |
 
 `Data_Modifier\.txt`, separated by commas, tabs or `|`, fills `ref.ioce_modifier`. Service dates: from the quarter that the month its link names starts, until a later release.
 

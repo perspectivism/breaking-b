@@ -92,6 +92,10 @@
 #                              cluster each week, which restarts the app: a day
 #                              and a time in UTC, for four hours (default
 #                              Sunday-07:00)
+#   --node-generation v5|v6|v7 NODE_GENERATION: which generation of Azure's
+#                              machines the cluster runs on (default v6). Use
+#                              another when your subscription has no quota for
+#                              v6; deploy.sh does not change it later
 #   --zone-redundant on|off    ZONE_REDUNDANT: standard and large only
 #                              (default off)
 #   --defender on|off          DEFENDER: Microsoft Defender for Cloud threat
@@ -143,7 +147,7 @@ STAMPED_REPOSITORY=""
 readonly SYSTEM_MIN_NODES=2 SYSTEM_MAX_NODES=3
 # Monthly estimates in US dollars from docs/specification/costs.md (East US 2,
 # pay as you go, starting node counts, before AI usage).
-cost() { case $1 in small) echo 450 ;; standard) echo 810 ;; large) echo 1230 ;; esac; }
+cost() { case $1 in small) echo 470 ;; standard) echo 840 ;; large) echo 1280 ;; esac; }
 # What of it is in the deployment's own resource group: the database server
 # and its storage.
 group_cost() { case $1 in small) echo 54 ;; standard) echo 137 ;; large) echo 275 ;; esac; }
@@ -170,7 +174,7 @@ while (($#)); do
     --config) BB_CONFIG=${2:?}; [[ -f $BB_CONFIG ]] || bb_die "No config file $BB_CONFIG."; shift ;;
     --subscription | --location | --resource-group | --name | --size | --hostname | --grafana-hostname | --dns-zone | --certificate-file | \
       --admins | --users | --readers | --ai | --ai-sku | --ai-capacity | --ai-embeddings-capacity | --budget | --budget-email | \
-      --api-server-cidrs | --app-memory | --update-window | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --repository | --deployment-id | \
+      --api-server-cidrs | --app-memory | --update-window | --node-generation | --zone-redundant | --defender | --audit-logs | --release | --image-digest | --repository | --deployment-id | \
       --max-output-tokens | --daily-answers | --batch-requests | --daily-requests | --batch-searches | --daily-searches)
       key=$(tr '[:lower:]-' '[:upper:]_' <<<"${1#--}")
       case $key in MAX_OUTPUT_TOKENS | BATCH_* | DAILY_*) key=AI_$key ;; esac
@@ -352,7 +356,7 @@ summary() {
       attention+=("Group $member does not hold the $role role. $GROUP_ROLE_NOTE")
     fi
   done < <(missing_groups "$outputs" "$details")
-  local how="An administrator who may grant consent grants it in the Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Permissions, Grant admin consent."
+  local how="An administrator who may grant consent grants it in Microsoft Entra admin center > Enterprise applications > Breaking B ($id) > Permissions > Grant admin consent."
   if [[ -n $grafana && $(consent_state "$(out grafanaPrincipalId)" openid) == missing ]]; then
     attention+=("Sign-in consent is not granted for Grafana, and nobody can open it until it is. ${how/"($id)"/"($id) Grafana"}")
   fi
@@ -429,7 +433,7 @@ Breaking B is deployed.
 2. Sign-in
    Admins: $(($(par admins | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx Admin))) of those named assigned. Users: $(($(par users | jq -r 'length') - $(printf '%s\n' ${lacking[@]+"${lacking[@]}"} | grep -cx User))) of those named assigned.
    deploy.sh adds access and never removes it; earlier assignments stay.
-   To add or remove people: Microsoft Entra admin center, Enterprise applications, Breaking B ($id), Users and groups.$([[ -z $grafana ]] || printf '\n   Grafana has a list of its own, which Breaking B Admins are not on: Enterprise applications, Breaking B (%s) Grafana, Users and groups.%s' "$id" "$([[ $(par deployerType) != User ]] || echo " Whoever last ran deploy.sh is on it.")")
+   To add or remove people: Microsoft Entra admin center > Enterprise applications > Breaking B ($id) > Users and groups.$([[ -z $grafana ]] || printf '\n   Grafana has a list of its own, which Breaking B Admins are not on: Enterprise applications, Breaking B (%s) Grafana, Users and groups.%s' "$id" "$([[ $(par deployerType) != User ]] || echo " Whoever last ran deploy.sh is on it.")")
 
 3. First data load
    The first data load starts by itself. Watch it on the Status page: ${app}admin/status
@@ -616,7 +620,7 @@ after_deployment() {
   SAVED=$HOME/breaking-b-$ID.txt
   printf '%s\n' "$SUMMARY" >"$SAVED" && bb_info "" && bb_done "Saved to $SAVED. Run deploy.sh --show-endpoints to see it again from any machine."
   ((!NO_ADMIN)) ||
-    bb_die "Nobody holds the Admin role: no Admin group could be given it. Give a user the Admin role (Microsoft Entra admin center, Enterprise applications, Breaking B ($ID), Users and groups), or run deploy.sh again with --admins naming a user (IAM-04)."
+    bb_die "Nobody holds the Admin role: no Admin group could be given it. Give a user the Admin role (Microsoft Entra admin center > Enterprise applications > Breaking B ($ID) > Users and groups), or run deploy.sh again with --admins naming a user (IAM-04)."
 }
 
 # ---------------------------------------------------------------------
@@ -758,7 +762,8 @@ if [[ $(az group exists -n "$GROUP") == true ]]; then
 fi
 # was KEY DEFAULT: the setting the deployment last ran with, as asked for.
 was() {
-  jq -r --arg k "$1" --arg d "$2" '.[$k].value // $d
+  # Not "//", which would take a recorded "off" for no record.
+  jq -r --arg k "$1" --arg d "$2" '.[$k].value | if . == null then $d else . end
     | if type == "boolean" then (if . then "on" else "off" end) elif type == "array" then join(",") else tostring end' <<<"$PREVIOUS"
 }
 LOCATION=$(lower "$(bb_value LOCATION "$(was location eastus2)" "Region")")
@@ -818,6 +823,8 @@ if on "$ZONES" && [[ $SIZE == small ]]; then
   bb_warn "Zone redundancy needs standard or large; small stays in one zone."
   ZONES=off
 fi
+NODE_GENERATION=$(lower "$(opt NODE_GENERATION "$(was nodeGeneration v6)")")
+[[ $NODE_GENERATION =~ ^v[567]$ ]] || bb_die "The node generation is v5, v6 or v7, not $NODE_GENERATION."
 UPDATE_WINDOW=$(lower "$(opt UPDATE_WINDOW "$(was updateWindow Sunday-07:00)")")
 [[ $UPDATE_WINDOW =~ ^(mon|tues|wednes|thurs|fri|satur|sun)day-([01][0-9]|2[0-3]):[0-5][0-9]$ ]] ||
   bb_die "The update window is a day and a time in UTC, such as Sunday-07:00, not $UPDATE_WINDOW."
@@ -943,32 +950,43 @@ if [[ $TEMPLATE == *.bicep ]]; then
   TEMPLATE=$WORK/main.json
 fi
 PRESET=$(bb_preset "$TEMPLATE" "$SIZE") || bb_die "The template's $SIZE preset is missing or is not literal values; use a release's own deploy.sh."
-VM_SIZE=$(jq -r .vmSize <<<"$PRESET")
-SYSTEM_VM_SIZE=$(jq -r .systemVmSize <<<"$PRESET")
+# node_size KEY GENERATION: a pool's machine size in that generation, as main.bicep names it.
+node_size() { jq -r --arg key "$1" --arg generation "$2" '.[$key] | sub("_v6$"; "_" + $generation)' <<<"$PRESET"; }
+VM_SIZE=$(node_size vmSize "$NODE_GENERATION")
+SYSTEM_VM_SIZE=$(node_size systemVmSize "$NODE_GENERATION")
 SKUS='[]'
-SIZES=("$SYSTEM_VM_SIZE")
-[[ $VM_SIZE == "$SYSTEM_VM_SIZE" ]] || SIZES+=("$VM_SIZE")
-for size in "${SIZES[@]}"; do
-  # --all: without it, a size this subscription may not use looks like one that is not offered.
-  found=$(bb_az_read vm list-skus -l "$LOCATION" --size "$size" --resource-type virtualMachines --all 2>/dev/null) ||
-    { UNCHECKED+=("the node sizes and your vCPU quota in $LOCATION"); SIZES=(); break; }
-  SKUS=$(jq -c --argjson found "${found:-[]}" --arg size "$size" '. + ($found | map(select(.name == $size)))' <<<"$SKUS")
-done
-# Each pool's size must be offered, unrestricted and, with zones, in three.
-for size in ${SIZES[@]+"${SIZES[@]}"}; do
-  sku=$(jq -c --arg size "$size" 'map(select(.name == $size)) | first // empty' <<<"$SKUS")
-  [[ -n $sku ]] || bb_die "$size is not offered in $LOCATION. Choose another --location."
-  jq -e '[.restrictions[]? | select(.type == "Location")] | length == 0' <<<"$sku" >/dev/null ||
-    bb_die "$size is restricted for this subscription in $LOCATION. Choose another --location, or ask Azure support to lift the restriction."
-  if on "$ZONES"; then
-    jq -e '([.locationInfo[]?.zones[]?] | unique) - [.restrictions[]? | select(.type == "Zone") | .restrictionInfo.zones[]?] | length >= 3' <<<"$sku" >/dev/null ||
-      bb_die "$size has fewer than three zones for this subscription in $LOCATION. Choose another --location, or --zone-redundant off."
+# read_sizes SIZE...: what Azure says of each size, into SKUS.
+read_sizes() {
+  local size found
+  while IFS= read -r size; do
+    # --all: without it, a size this subscription may not use looks like one that is not offered.
+    found=$(bb_az_read vm list-skus -l "$LOCATION" --size "$size" --resource-type virtualMachines --all 2>/dev/null) || return 1
+    SKUS=$(jq -c --argjson found "${found:-[]}" --arg size "$size" '. + ($found | map(select(.name == $size)))' <<<"$SKUS")
+  done < <(printf '%s\n' "$@" | sort -u)
+}
+# size_problem SIZE: why it cannot be used. It must be offered, unrestricted
+# and, with zones, in three.
+size_problem() {
+  local sku
+  sku=$(jq -c --arg size "$1" 'map(select(.name == $size)) | first // empty' <<<"$SKUS")
+  if [[ -z $sku ]]; then
+    echo "$1 is not offered in $LOCATION."
+  elif jq -e 'any(.restrictions[]?; .type == "Location")' <<<"$sku" >/dev/null; then
+    echo "$1 is restricted for this subscription in $LOCATION. Azure support can lift that."
+  elif on "$ZONES" && jq -e '([.locationInfo[]?.zones[]?] | unique) - [.restrictions[]? | select(.type == "Zone") | .restrictionInfo.zones[]?] | length < 3' <<<"$sku" >/dev/null; then
+    echo "$1 has fewer than three zones for this subscription in $LOCATION. --zone-redundant off needs only one."
   fi
-done
+}
+SIZES_READ=1 SIZE_PROBLEM=""
+if read_sizes "$SYSTEM_VM_SIZE" "$VM_SIZE"; then
+  SIZE_PROBLEM=$(size_problem "$SYSTEM_VM_SIZE")
+  [[ -n $SIZE_PROBLEM ]] || SIZE_PROBLEM=$(size_problem "$VM_SIZE")
+else
+  UNCHECKED+=("the node sizes and your vCPU quota in $LOCATION")
+  SIZES_READ=0
+fi
 vcpus() { jq -r --arg size "$1" 'map(select(.name == $size)) | first // {} | [.capabilities[]? | select(.name == "vCPUs") | .value] | first // 0' <<<"$SKUS"; }
 family() { jq -r --arg size "$1" 'map(select(.name == $size)) | first | .family' <<<"$SKUS"; }
-SYSTEM_VCPUS=$(vcpus "$SYSTEM_VM_SIZE")
-VCPUS=$(vcpus "$VM_SIZE")
 # What Azure and the other pods leave of a node's memory: AKS keeps up to a
 # quarter of it for itself
 # (https://learn.microsoft.com/azure/aks/node-resource-reservations,
@@ -980,12 +998,13 @@ MOST_MEMORY=$((NODE_MEMORY * 7 / 10))
 ((APP_MEMORY <= MOST_MEMORY)) ||
   bb_die "A pod can have $MOST_MEMORY GiB of memory on the $SIZE size's nodes: Azure and the other pods need the rest. Give an --app-memory of $MOST_MEMORY or less$([[ $SIZE == small ]] && echo ", or deploy with --size standard")."
 USAGE='[]'
-if ((${#SIZES[@]})); then
-  USAGE=$(bb_az_read vm list-usage -l "$LOCATION" 2>/dev/null) || { UNCHECKED+=("your vCPU quota in $LOCATION"); SIZES=(); }
+if ((SIZES_READ)); then
+  USAGE=$(bb_az_read vm list-usage -l "$LOCATION" 2>/dev/null) || { UNCHECKED+=("your vCPU quota in $LOCATION"); USAGE='[]'; }
 fi
 # An update already holds its nodes, which the usage counts: they are free
-# for it (DEP-04). A node pool's machine size cannot change in place, so an
-# update stops before deploying when either pool has another.
+# for it (DEP-04). Azure changes a node pool's machine size by a command of its
+# own and never in a deployment that changes anything else, so an update stops
+# before deploying when either pool has another.
 POOLS='[]'
 if ((REDEPLOY)); then
   # A cluster that cannot be read is not one that is not there: its nodes
@@ -997,11 +1016,15 @@ if ((REDEPLOY)); then
   [[ $(jq -r '.power // empty' <<<"$CLUSTER") != Stopped ]] ||
     bb_die "The cluster aks-$NAME is stopped, and Azure changes no stopped cluster; nothing was changed. Start it, then run this again: az aks start -g $GROUP -n aks-$NAME"
   held=$(jq -r --arg name system '[.[] | select(.name == $name) | .vmSize] | first // empty' <<<"$POOLS")
+  for generation in v5 v6 v7; do
+    [[ $generation == "$NODE_GENERATION" || $held != "$(node_size systemVmSize "$generation")" ]] ||
+      bb_die "The cluster runs on $generation machines, and deploy.sh does not change them; nothing was changed. Use --node-generation $generation, or change the machines first (docs/deployment/upgrade.md > Changing the machines)."
+  done
   [[ -z $held || $held == "$SYSTEM_VM_SIZE" ]] ||
-    bb_die "The cluster's system node pool runs $held; this release needs $SYSTEM_VM_SIZE (AKS system pools need at least 4 vCPUs, and a node pool's size cannot change in place). Tear the deployment down and deploy again, or keep the earlier release."
+    bb_die "The cluster's system node pool runs $held; this release needs $SYSTEM_VM_SIZE (AKS system pools need at least 4 vCPUs). Nothing was changed. Change the machines first, then run this again: az aks nodepool update -g $GROUP --cluster-name aks-$NAME --name system --node-vm-size $SYSTEM_VM_SIZE (docs/deployment/upgrade.md > Changing the machines)."
   held=$(jq -r '[.[] | select(.name == "user") | .vmSize] | first // empty' <<<"$POOLS")
   [[ -z $held || $held == "$VM_SIZE" ]] ||
-    bb_die "The app's nodes are $held, and the $SIZE size needs $VM_SIZE. Azure cannot change that in a node pool that exists; nothing was changed. Use --size $(jq -r --arg held "$held" '.variables.presets | to_entries | map(select(.value.vmSize == $held) | .key) | if . == [] then "the deployment was made with" else join(" or ") end' "$TEMPLATE"), or tear the deployment down and deploy again with --size $SIZE (docs/deployment/upgrade.md)."
+    bb_die "The app's nodes are $held, and the $SIZE size needs $VM_SIZE. Nothing was changed. Use --size $(jq -r --arg held "$held" '.variables.presets | to_entries | map(select(.value.vmSize == $held) | .key) | if . == [] then "the deployment was made with" else join(" or ") end' "$TEMPLATE"), or change the machines first, then run this again: az aks nodepool update -g $GROUP --cluster-name aks-$NAME --name user --node-vm-size $VM_SIZE (docs/deployment/upgrade.md > Changing the machines)."
   # After the sizes: small has no zones, so there the size is what to say.
   ! on "$ZONES" || jq -e 'all((.zones // []) != [])' <<<"$POOLS" >/dev/null ||
     bb_die "The cluster's nodes are not spread over zones, and Azure cannot change that in a node pool that exists; nothing was changed. Use --zone-redundant off, or deploy a second one with a new --name and hostname."
@@ -1009,33 +1032,93 @@ if ((REDEPLOY)); then
   on "$ZONES" || [[ $(was zoneRedundant off) != on || $POOLS == '[]' ]] ||
     bb_die "The cluster's nodes are spread over zones, and Azure cannot change that in a node pool that exists; nothing was changed. Leave --zone-redundant on, or deploy a second one with a new --name and hostname."
 fi
-# Quota in each family the pools use, and in total.
-# An automatic upgrade adds one node of a pool while it replaces the others.
-# SIZES is empty when the sizes or the quota could not be read.
-for quota in $( ((${#SIZES[@]} == 0)) || { printf '%s\n' "$(family "$SYSTEM_VM_SIZE")" "$(family "$VM_SIZE")" | sort -u; echo cores; }); do
-  start=0 max=0 held=0 spare=0
-  if [[ $quota == cores || $quota == "$(family "$SYSTEM_VM_SIZE")" ]]; then
-    start=$((start + SYSTEM_MIN_NODES * SYSTEM_VCPUS)) max=$((max + SYSTEM_MAX_NODES * SYSTEM_VCPUS)) spare=$SYSTEM_VCPUS
+# quota_of NAME SYSTEM_SIZE USER_SIZE: what the pools need of a quota, a
+# machine family's or the region's total (cores), and what it has:
+# START to start, MAX at most, SPARE for the node an automatic upgrade adds
+# while it replaces the others, FREE for this deployment, TAKEN by others.
+quota_of() {
+  local held=0 pool usage used
+  START=0 MAX=0 SPARE=0
+  if [[ $1 == cores || $1 == "$(family "$2")" ]]; then
+    SPARE=$(vcpus "$2")
+    START=$((SYSTEM_MIN_NODES * SPARE)) MAX=$((SYSTEM_MAX_NODES * SPARE))
   fi
-  if [[ $quota == cores || $quota == "$(family "$VM_SIZE")" ]]; then
-    start=$((start + $(jq -r .userMin <<<"$PRESET") * VCPUS)) max=$((max + $(jq -r .userMax <<<"$PRESET") * VCPUS))
-    ((spare >= VCPUS)) || spare=$VCPUS
+  if [[ $1 == cores || $1 == "$(family "$3")" ]]; then
+    used=$(vcpus "$3")
+    START=$((START + $(jq -r .userMin <<<"$PRESET") * used)) MAX=$((MAX + $(jq -r .userMax <<<"$PRESET") * used))
+    ((SPARE >= used)) || SPARE=$used
   fi
   for pool in $(jq -r '.[] | "\(.vmSize)=\(.count)"' <<<"$POOLS"); do
-    [[ $quota == cores || $quota == "$(family "${pool%=*}")" ]] && held=$((held + ${pool#*=} * $(vcpus "${pool%=*}")))
+    [[ $1 == cores || $1 == "$(family "${pool%=*}")" ]] && held=$((held + ${pool#*=} * $(vcpus "${pool%=*}")))
   done
-  free=$(jq -r --arg name "$quota" '[.[] | select(.name.value == $name) | ((.limit | tonumber) - (.currentValue | tonumber))] | first // 0' <<<"$USAGE")
-  free=$((free + held))
-  label=$([[ $quota == cores ]] && echo "total regional vCPU" || echo "$quota vCPU")
-  ((free >= start)) ||
-    bb_die "The $SIZE size needs $start $label quota in $LOCATION to start, but your subscription has only $free left. Request more in the Azure portal, Quotas, or choose another --location or --size."
-  in_use=$((held > start ? held : start))
-  if ((free < in_use + spare)); then
-    attend "Azure's automatic node upgrades need room for one more node ($spare vCPUs), and $((free - in_use)) of the $label quota in $LOCATION stay unused, so they will fail and autoscaling cannot add nodes. Request at least $((in_use + spare - free)) more in the Azure portal, Quotas; $((max + spare - free)) more covers autoscaling too."
-  elif ((free < max)); then
-    attend "Autoscaling can reach $max vCPUs; $free of the $label quota in $LOCATION are unused, so it stops below its maximum. Request more in the Azure portal, Quotas."
+  # Azure spells a family in the sizes and in the quotas apart only by case, at times.
+  usage=$(jq -c --arg name "$1" 'map(select((.name.value | ascii_downcase) == ($name | ascii_downcase))) | first // {name: {value: $name}, currentValue: 0, limit: 0}' <<<"$USAGE")
+  used=$(jq -r '.currentValue | tonumber' <<<"$usage")
+  FREE=$(($(jq -r '.limit | tonumber' <<<"$usage") - used + held))
+  TAKEN=$((used - held))
+  HELD=$held
+  # As the portal lists it.
+  QUOTA=$(jq -r '.name.localizedValue // .localName // .name.value' <<<"$usage")
+}
+quotas_of() { printf '%s\n' "$(family "$1")" "$(family "$2")" | sort -u; echo cores; }
+# generation_fits GENERATION: whether this size can start on those machines.
+generation_fits() {
+  local system user name
+  system=$(node_size systemVmSize "$1") user=$(node_size vmSize "$1")
+  read_sizes "$system" "$user" && [[ -z $(size_problem "$system")$(size_problem "$user") ]] || return 1
+  for name in $(quotas_of "$system" "$user"); do
+    quota_of "$name" "$system" "$user"
+    ((FREE >= START)) || return 1
+  done
+}
+SHORT=()
+if [[ $USAGE != '[]' && -z $SIZE_PROBLEM ]]; then
+  for quota in $(quotas_of "$SYSTEM_VM_SIZE" "$VM_SIZE"); do
+    quota_of "$quota" "$SYSTEM_VM_SIZE" "$VM_SIZE"
+    in_use=$((HELD > START ? HELD : START))
+    if ((FREE < START)); then
+      SHORT+=("- $QUOTA: $((TAKEN + MAX + SPARE)). It needs $START to start, and $FREE $( ((FREE == 1)) && echo is || echo are) free.")
+    elif ((FREE < in_use + SPARE)); then
+      attend "Azure's automatic node upgrades need room for one more node ($SPARE vCPUs), and only $((FREE - in_use)) of $QUOTA in $LOCATION stay free, so upgrades will fail and autoscaling cannot add nodes. In Azure portal > Quotas > Compute, raise $QUOTA to at least $((TAKEN + in_use + SPARE)), or $((TAKEN + MAX + SPARE)) to cover autoscaling too."
+    elif ((FREE < MAX)); then
+      attend "Autoscaling can reach $MAX vCPUs, and $FREE of $QUOTA in $LOCATION are free, so it stops below its maximum. To cover it, raise $QUOTA to $((TAKEN + MAX + SPARE)) in Azure portal > Quotas > Compute."
+    fi
+  done
+fi
+if [[ -n $SIZE_PROBLEM ]] || ((${#SHORT[@]})); then
+  why=$SIZE_PROBLEM
+  [[ -n $why ]] || why="Your subscription has too little vCPU quota in $LOCATION for the $SIZE size."
+  why+=" Nothing was changed."
+  # A node pool keeps its machines, so an update has no other to use.
+  OTHER=""
+  if ((!REDEPLOY)) && [[ $USAGE != '[]' ]]; then
+    for generation in v7 v6 v5; do
+      if [[ $generation != "$NODE_GENERATION" ]] && generation_fits "$generation"; then OTHER=$generation; break; fi
+    done
   fi
-done
+  if [[ -n $OTHER ]]; then
+    BB_AGAIN=(--node-generation "$OTHER")
+    why+="
+It can run on $OTHER machines there, which are the same sizes and cost a little more or less. To use them, run:
+  $(bb_again)"
+  fi
+  either=""
+  [[ -z $OTHER ]] || either="Or "
+  if ((${#SHORT[@]})); then
+    ask=${either:+Or ask}
+    why+="
+${ask:-Ask} for more quota, which costs nothing: Azure portal > Quotas > Compute. Filter to the region $LOCATION, select each of these, then New Quota Request > Enter a new limit:
+$(printf '%s\n' "${SHORT[@]}")
+These numbers also cover automatic upgrades and autoscaling."
+    either="Or "
+  fi
+  if ((!REDEPLOY)); then
+    choose=${either:+Or choose}
+    why+="
+${choose:-Choose} another --location$([[ $SIZE == small ]] || echo ", or a smaller --size")."
+  fi
+  bb_die "$why"
+fi
 
 # The database server an update already has. Its disk grows by itself and
 # Azure cannot make one smaller, so the deployment never asks for less.
@@ -1138,11 +1221,12 @@ fi
 # on the subscription, filtered to both groups, does, for whoever may create it.
 SUB_SCOPE=/subscriptions/$SUBSCRIPTION
 BUDGET_COVERS_NODES=false
-# budget_default COVERS_NODES: the estimate of what the alert counts, rounded up.
+# budget_default COVERS_NODES: what the alert counts, at the amount that keeps
+# a month as planned below the 80 percent the first mail is sent at, rounded up.
 budget_default() {
   local estimate
   if [[ $1 == true ]]; then estimate=$(cost "$SIZE"); else estimate=$(group_cost "$SIZE"); fi
-  echo $(((estimate + 99) / 100 * 100))
+  echo $(((estimate * 100 / 80 + 99) / 100 * 100))
 }
 # budget_amount: --budget's, else the one the deployment has, unless that was
 # only the default for another size or for what the alert counted then.
@@ -1388,7 +1472,7 @@ if on "$AI"; then
   LIMITS=$(bb_ai_limits)
   # SEC-02: document attack detection is off by default in Foundry, and the
   # template cannot turn it on yet (open item 37).
-  attend "Turn on Prompt Shields document attack detection for the three model deployments: Foundry portal, ai-$NAME, Guardrails, Create guardrail, Document attack, user input, Block; then assign it to each deployment."
+  attend "Turn on Prompt Shields document attack detection for the three model deployments: Foundry portal > ai-$NAME > Guardrails > Create guardrail > Document attack > User input > Block. Then assign it to each deployment."
 fi
 
 # ---------------------------------------------------------------------
@@ -1429,7 +1513,7 @@ Key Vault for the certificate
 managed identities
 Microsoft Entra app registrations \"Breaking B ($ID)\"$([[ -n $GRAFANA_HOST ]] && echo ", with one for Grafana")
 budget alert at \$$BUDGET a month, $([[ $BUDGET_COVERS_NODES == true ]] && echo "nodes included" || echo "without the nodes"), by email to ${BUDGET_EMAIL//,/, }$(on "$AI" && printf '\nMicrosoft Foundry resource')"
-bb_row "Azure upgrades" "${UPDATE_WINDOW%-*}s from ${UPDATE_WINDOW#*-} UTC" "for four hours; they restart the app"
+bb_row "Azure upgrades" "${UPDATE_WINDOW%-*}s from ${UPDATE_WINDOW#*-} UTC" "for four hours, the database's in the first; they restart the app"
 bb_part "Who"
 bb_row "Admins to add" "$(jq -r 'map(.name) | join(", ")' <<<"$ADMINS")"
 bb_row "Users to add" "$(jq -r 'if length == 0 then "none" else map(.name) | join(", ") end' <<<"$USERS")" "deploy.sh adds access and never removes it; earlier Admins, Users and readers keep theirs"
@@ -1500,7 +1584,7 @@ jq -n \
   --arg zone "$DNS_ZONE" --argjson earlier "$EARLIER_ZONES" --argjson created "$CREATED_GROUP" --arg deployer "$DEPLOYER" --arg type "$DEPLOYER_TYPE" \
   --argjson admins "$ADMINS_PARAM" --argjson users "$USERS_PARAM" --argjson readers "$READERS" \
   --argjson consent "$CONSENT" --argjson cidrs "$API_CIDRS" --argjson zones "$(on "$ZONES" && echo true || echo false)" \
-  --arg window "$UPDATE_WINDOW" --argjson memory "$APP_MEMORY" --argjson disk "$DB_GIB_NOW" \
+  --arg generation "$NODE_GENERATION" --arg window "$UPDATE_WINDOW" --argjson memory "$APP_MEMORY" --argjson disk "$DB_GIB_NOW" \
   --argjson defender "$(on "$DEFENDER" && echo true || echo false)" --argjson audit "$(on "$AUDIT_LOGS" && echo true || echo false)" \
   --argjson ai "$(on "$AI" && echo true || echo false)" --argjson deployments "$AI_DEPLOYMENTS" \
   --arg limits "$([[ $LIMITS == '{}' ]] || echo "$LIMITS")" --argjson budget "$BUDGET" --argjson emails "$BUDGET_EMAILS" \
@@ -1511,7 +1595,7 @@ jq -n \
    parameters: ({deploymentId: $id, name: $name, location: $location, size: $size, hostname: $host, grafanaHostname: $grafana, hostnameVerified: $verified, mcpClientCallbacks: [$codex],
      dnsZoneResourceId: $zone, earlierDnsZones: $earlier, systemNodeCount: nodes("system"), userNodeCount: nodes("user"), createdResourceGroup: $created, deployerObjectId: $deployer, deployerType: $type,
      admins: $admins, users: $users, readers: $readers, grantConsent: $consent, apiServerAllowedCidrs: $cidrs,
-     zoneRedundant: $zones, updateWindow: $window, appMemoryGiB: $memory, databaseStorageGiB: $disk, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
+     nodeGeneration: $generation, zoneRedundant: $zones, updateWindow: $window, appMemoryGiB: $memory, databaseStorageGiB: $disk, defender: $defender, auditLogs: $audit, aiEnabled: $ai, aiDeployments: $deployments, aiLimits: $limits, budgetAmount: $budget,
      budgetEmails: $emails, budgetCoversNodes: $nodes, subscriptionBudgetMade: $made, releaseTag: $release, releaseCommit: $commit, imageDigest: $digest, chartDigest: $chart, repository: $repository, attention: $attention}
      + (if $start == "" then {} else {budgetStartDate: $start} end)
      | map_values({value: .}))}' >"$WORK/parameters.json"

@@ -113,9 +113,35 @@ internal static partial class LineAnswers
         (result.Lines.SelectMany(l => Steps(l, explained).Select(s => (l.Id, Says: s))).ToLookup(l => l.Id, l => l.Says, StringComparer.Ordinal),
             WhoPays(result, explained, notAssigned: false, shares: true));
 
-    /// <summary>What the claim comes to with a line left out, priced again without it.</summary>
-    public static AnswerResponse Without(PriceResponse result, string line)
+    /// <summary>Whether the question asks who pays, and not only what Medicare allows.</summary>
+    public static bool AsksShares(string question) => Shares().IsMatch(question);
+
+    /// <summary>A step in words: what it works out, from what, such as "Allowed amount: fee schedule amount $10.00 × units 2 = $20.00".</summary>
+    public static string InWords(StepBody step)
     {
+        var inputs = step.Inputs.Select(i => $"{Small(i.Name)} {Whole(i)}").ToList();
+        return inputs.Count < 2 ? $"{step.Result.Name}: {Shown(step.Result)}" : $"{step.Result.Name}: {step.Operation switch
+        {
+            "add" => string.Join(" + ", inputs),
+            "subtract" => string.Join(" − ", inputs),
+            "multiply" => string.Join(" × ", inputs),
+            "divide" => string.Join(" ÷ ", inputs),
+            "lesserOf" => $"the lesser of {And(inputs)}",
+            "greaterOf" => $"the greater of {And(inputs)}",
+            _ => string.Join(", ", inputs),
+        }} = {Shown(step.Result)}";
+    }
+
+    /// <summary>What the claim comes to with a line left out, priced again without it; or what the lines asked about come to.</summary>
+    public static AnswerResponse Without(PriceResponse result, string line, IReadOnlyList<string> asked)
+    {
+        if (result.Lines.Where(l => asked.Contains(l.Id)).ToList() is { Count: > 0 } about)
+        {
+            return Written(about.SelectMany(l => ClaimAmounts.OfLine(l).Select(p => $"{ClaimAmounts.Capital(ClaimAmounts.Named(l.Id, p.Payee))}, without line {line}: {p.Text}")
+                .Concat(ClaimAmounts.WhyNone(l) is { Count: > 0 } none ? [$"Line {l.Id}, without line {line}: no price. {string.Join(" ", none.Select(r => r.Text))}"] : [])
+                .Concat(Denied(l).Select(d => $"Line {l.Id}: {d}"))));
+        }
+
         var claim = ClaimAmounts.OfClaim(result.Lines).Select(c => c.Text).ToList();
         IEnumerable<string> says = claim.Count > 0 ? claim
             : result.Lines.SelectMany(l => ClaimAmounts.WhyNone(l) is { Count: > 0 } none ? [$"Line {l.Id}: no price. {string.Join(" ", none.Select(r => r.Text))}"]
@@ -350,6 +376,9 @@ internal static partial class LineAnswers
 
     private const string TheLines =
         @"(?:(?:all|any|each|every)(?:\s+of)?(?:\s+(?:my|the|these|those))?\s+lines?|lines?\s*#?\s*[0-9]+(?:\s*(?:,\s*and|,|and|or|through|to|-)\s*[0-9]+)*|(?:my|the|these|this|those)\s+(?:claim|lines?))" + OfClaim;
+
+    [GeneratedRegex(@"\b(?:beneficiary|co-?insurance|co-?pay\w*|deductible|owes?|patient|shares?)\b|\bout[\s-]of[\s-]pocket\b|\bMedicare\b[^.?!]*\bpays?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Shares();
 
     [GeneratedRegex(
         @"^\W*(?:(?:(?:can|could)\s+you\s+|please\s+)?(?:show|tell)\s+me\s+)?(?:"

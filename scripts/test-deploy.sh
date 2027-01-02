@@ -77,9 +77,9 @@ export SUB RG_ID ME PIPELINE
 
 # A synthetic compiled template: deploy.sh reads only the size presets.
 jq -n '{variables: {presets: {
-  small: {tier: "Free", systemVmSize: "Standard_Synthetic4", vmSize: "Standard_Synthetic2", userMin: 1, userMax: 3, dbSku: "Standard_SyntheticDb", dbTier: "Burstable", dbGiB: 32},
-  standard: {tier: "Standard", systemVmSize: "Standard_Synthetic4", vmSize: "Standard_Synthetic4", userMin: 2, userMax: 5, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 64},
-  large: {tier: "Standard", systemVmSize: "Standard_Synthetic4", vmSize: "Standard_Synthetic4", userMin: 4, userMax: 9, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 128}}}}' \
+  small: {tier: "Free", systemVmSize: "Standard_Synthetic4_v6", vmSize: "Standard_Synthetic2_v6", userMin: 1, userMax: 3, dbSku: "Standard_SyntheticDb", dbTier: "Burstable", dbGiB: 32},
+  standard: {tier: "Standard", systemVmSize: "Standard_Synthetic4_v6", vmSize: "Standard_Synthetic4_v6", userMin: 2, userMax: 5, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 64},
+  large: {tier: "Standard", systemVmSize: "Standard_Synthetic4_v6", vmSize: "Standard_Synthetic4_v6", userMin: 4, userMax: 9, dbSku: "Standard_SyntheticDb", dbTier: "GeneralPurpose", dbGiB: 128}}}}' \
   >"$WORK/main.json"
 export BB_TEMPLATE_FILE=$WORK/main.json
 
@@ -235,7 +235,7 @@ case "$*" in
     [[ ! -f $FAKE/cluster-denied ]] || denied
     { cat "$FAKE/pools.json" 2>/dev/null ||
       jq -c '(if .parameters.zoneRedundant.value then ["1", "2", "3"] else null end) as $zones
-        | [{name: "system", vmSize: "Standard_Synthetic4", count: 2, zones: $zones}, {name: "user", vmSize: (if .parameters.size.value | IN("standard", "large") then "Standard_Synthetic4" else "Standard_Synthetic2" end), count: 1, zones: $zones}]' "$FAKE/params.json"; } |
+        | [{name: "system", vmSize: "Standard_Synthetic4_v6", count: 2, zones: $zones}, {name: "user", vmSize: (if .parameters.size.value | IN("standard", "large") then "Standard_Synthetic4_v6" else "Standard_Synthetic2_v6" end), count: 1, zones: $zones}]' "$FAKE/params.json"; } |
       jq -c --arg power "$(cat "$FAKE/power" 2>/dev/null || echo Running)" '{power: $power, pools: .}' ;;
   "aks update "*) value=${args##*--api-server-authorized-ip-ranges }; value=${value%% *}
     jq -Rc 'split(",")' <<<"$value" >"$FAKE/ranges.json"; echo "$value" >>"$FAKE/range-history"
@@ -321,9 +321,9 @@ world() {
   export FAKE HOME=$FAKE
   echo 2.94.0 >"$FAKE/az-version"
   echo false >"$FAKE/group-exists"
-  jq -n '[{name: "Standard_Synthetic2", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "2"}, {name: "MemoryGB", value: "8"}]},
-    {name: "Standard_Synthetic4", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "4"}, {name: "MemoryGB", value: "16"}]}]' >"$FAKE/sku.json"
-  jq -n '[{name: {value: "standardSyntheticFamily"}, currentValue: 0, limit: 100}, {name: {value: "cores"}, currentValue: 0, limit: 100}]' >"$FAKE/vm-usage.json"
+  jq -n '[{name: "Standard_Synthetic2_v6", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "2"}, {name: "MemoryGB", value: "8"}]},
+    {name: "Standard_Synthetic4_v6", family: "standardSyntheticFamily", restrictions: [], locationInfo: [{zones: ["1","2","3"]}], capabilities: [{name: "vCPUs", value: "4"}, {name: "MemoryGB", value: "16"}]}]' >"$FAKE/sku.json"
+  jq -n '[{name: {value: "standardSyntheticFamily", localizedValue: "Standard Synthetic Family vCPUs"}, currentValue: 0, limit: 100}, {name: {value: "cores", localizedValue: "Total Regional vCPUs"}, currentValue: 0, limit: 100}]' >"$FAKE/vm-usage.json"
   echo '{"value": [{"actions": ["*"], "notActions": []}]}' >"$FAKE/permissions.json"
   echo '["Application Administrator"]' >"$FAKE/roles.json"
   echo '["contoso.onmicrosoft.com", "Example.com"]' >"$FAKE/domains.json"
@@ -414,7 +414,7 @@ t1() {
     grep -q "^group create -n rg-synthetic -l eastus2 --tags app=breaking-b breaking-b-deployment=breakingbsyn breaking-b-created-by=breakingbsyn " "$FAKE/az.log" &&
     [[ $(param createdResourceGroup) == true && $(param size) == '"small"' && $(param aiEnabled) == false ]] &&
     [[ $(param admins) == "[{\"objectId\":\"$ME\",\"type\":\"User\"}]" && $(param grantConsent) == true ]] &&
-    [[ $(param budgetAmount) == 500 && $(param budgetEmails) == '["jane@example.com"]' ]] &&
+    [[ $(param budgetAmount) == 600 && $(param budgetEmails) == '["jane@example.com"]' ]] &&
     grep -q "^role assignment create --scope .*/managedClusters/aks-synthetic/namespaces/breaking-b --assignee-object-id $ME .*--role Azure Kubernetes Service RBAC Writer --description breaking-b-deployment=breakingbsyn" "$FAKE/az.log" &&
     grep -q "Resource group: rg-synthetic" "$FAKE/out" && grep -q "teardown.sh --resource-group rg-synthetic --deployment-id breakingbsyn" "$FAKE/out" &&
     grep -q "Name prefix: breakingbsyn (deploy.sh --name" "$FAKE/out" &&
@@ -469,24 +469,66 @@ check "--no-deployer-admin without other Admins refuses before anything is creat
 world
 jq '.[0].currentValue = 98' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
 # Small starts two 4-vCPU system nodes and one 2-vCPU app node: 10 vCPUs.
-t4() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "needs 10 standardSyntheticFamily vCPU quota in eastus2 to start, but your subscription has only 2 left. Request more" "$FAKE/out"; }
+t4() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "too little vCPU quota in eastus2 for the small size. Nothing was changed" "$FAKE/out" &&
+  grep -qF -e "- Standard Synthetic Family vCPUs: 120. It needs 10 to start, and 2 are free." "$FAKE/out" && grep -q "Ask for more quota, which costs nothing: Azure portal > Quotas > Compute" "$FAKE/out" &&
+  grep -q "Or choose another --location\.$" "$FAKE/out" && ! grep -q -- "--node-generation" "$FAKE/out"; }
 check "too little vCPU quota stops before anything is created, saying how to fix it (DEP-04, DS-05)" t4
+
+# Azure offers the same sizes in each generation, each with a quota of its own.
+generations() {
+  jq 'map(., (. as $size | ("v5", "v7") as $g | $size | .name |= sub("v6$"; $g) | .family = "standardSynthetic\($g)Family"))' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"
+  # Azure's quotas spell a family in another case, here v7's.
+  jq --argjson v5 "$1" --argjson v7 "$2" '.[0].limit = 0 | . + [{name: {value: "standardSyntheticv5Family", localizedValue: "Standard Synthetic v5 Family vCPUs"}, currentValue: 0, limit: $v5},
+    {name: {value: "StandardSYNTHETICv7Family", localizedValue: "Standard Synthetic v7 Family vCPUs"}, currentValue: 0, limit: $v7}]' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
+}
+world
+t4g() {
+  generations 10 10
+  ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "It can run on v7 machines there" "$FAKE/out" &&
+    grep -qF -e "- Standard Synthetic Family vCPUs: 22. It needs 10 to start, and 0 are free." "$FAKE/out" &&
+    next=$(sed -n 's/^  \(.*deploy.sh .*\)/\1/p' "$FAKE/out") && [[ $next == *" --node-generation v7" ]] &&
+    (cd "$FAKE" && PATH="$WORK/bin:$PATH" bash -c "$next") >"$FAKE/out" 2>&1 && [[ $(param nodeGeneration) == '"v7"' ]] && grep -q "Standard_Synthetic4_v7" "$FAKE/out"
+}
+check "without quota for its machines, it names a generation that has room and the command that uses it (DEP-04)" t4g
+
+world
+t4h() { generations 9 9; ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && ! grep -q -- "--node-generation" "$FAKE/out" && grep -q "Ask for more quota" "$FAKE/out"; }
+check "a generation with too little quota to start is not offered (DEP-04)" t4h
+
+world
+t4i() {
+  generations 50 50
+  jq 'map(select(.name | endswith("v6") | not))' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"
+  ! deploy --yes --name breakingbsyn && grep -q "Standard_Synthetic4_v6 is not offered in eastus2. Nothing was changed" "$FAKE/out" && grep -q "It can run on v7 machines there" "$FAKE/out" && ! grep -q "more quota" "$FAKE/out"
+}
+check "where the region has no such machines, a generation it has is offered (DEP-04)" t4i
+
+world
+t4j() {
+  generations 50 50
+  deploy --yes --name breakingbsyn --node-generation v5 && [[ $(param nodeGeneration) == '"v5"' ]] || return 1
+  # An update keeps its machines, and refuses others.
+  echo '[{"name": "system", "vmSize": "Standard_Synthetic4_v5", "count": 2}, {"name": "user", "vmSize": "Standard_Synthetic2_v5", "count": 1}]' >"$FAKE/pools.json"
+  deploy --yes --name breakingbsyn && [[ $(param nodeGeneration) == '"v5"' ]] || return 1
+  ! deploy --yes --name breakingbsyn --node-generation v7 && grep -q "The cluster runs on v5 machines.*Use --node-generation v5" "$FAKE/out"
+}
+check "an update keeps the machines the cluster was made with (DEP-04)" t4j
 
 world
 jq '.[0].currentValue = 84' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
 # Its maximum is three system nodes and three app nodes: 18 vCPUs.
-t5() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"Autoscaling can reach 18 vCPUs; 16 of the standardSyntheticFamily vCPU quota"* ]]; }
+t5() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"Autoscaling can reach 18 vCPUs, and 16 of Standard Synthetic Family vCPUs in eastus2 are free, so it stops below its maximum. To cover it, raise Standard Synthetic Family vCPUs to 106 in Azure portal > Quotas > Compute."* ]]; }
 check "quota for the start but not the autoscaling maximum deploys and records the shortfall for the summary" t5
 
 world
 jq '.[0].currentValue = 88' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
 # An automatic upgrade adds a node first: 4 vCPUs more than the 10 in use, of which 2 are free.
-t5n() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"need room for one more node (4 vCPUs), and 2 of the standardSyntheticFamily vCPU quota in eastus2 stay unused, so they will fail and autoscaling cannot add nodes. Request at least 2 more in the Azure portal, Quotas; 10 more covers autoscaling too."* ]]; }
+t5n() { deploy --yes --name breakingbsyn && [[ $(param attention) == *"need room for one more node (4 vCPUs), and only 2 of Standard Synthetic Family vCPUs in eastus2 stay free, so upgrades will fail and autoscaling cannot add nodes. In Azure portal > Quotas > Compute, raise Standard Synthetic Family vCPUs to at least 102, or 110 to cover autoscaling too."* ]]; }
 check "quota without room for the node an automatic upgrade adds is said, with how much to request (DEP-04)" t5n
 
 world
-jq '(.[] | select(.name == "Standard_Synthetic2") | .restrictions) = [{type: "Location", reasonCode: "NotAvailableForSubscription"}]' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"
-t5r() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Standard_Synthetic2 is restricted for this subscription in eastus2" "$FAKE/out"; }
+jq '(.[] | select(.name == "Standard_Synthetic2_v6") | .restrictions) = [{type: "Location", reasonCode: "NotAvailableForSubscription"}]' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"
+t5r() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Standard_Synthetic2_v6 is restricted for this subscription in eastus2" "$FAKE/out"; }
 check "a node size the subscription may not use says so, not that the region lacks it (DEP-04)" t5r
 
 world
@@ -498,7 +540,7 @@ t5p() {
   # A server that already stands is updated whatever the region allows now.
   deploy --yes --name breakingbsyn --size standard || return 1
   echo '{"gib": 64, "ha": "ZoneRedundant"}' >"$FAKE/server.json"
-  echo '[{"name": "system", "vmSize": "Standard_Synthetic4", "count": 2, "zones": ["1"]}, {"name": "user", "vmSize": "Standard_Synthetic4", "count": 2, "zones": ["1"]}]' >"$FAKE/pools.json"
+  echo '[{"name": "system", "vmSize": "Standard_Synthetic4_v6", "count": 2, "zones": ["1"]}, {"name": "user", "vmSize": "Standard_Synthetic4_v6", "count": 2, "zones": ["1"]}]' >"$FAKE/pools.json"
   echo '[{"name": "OfferRestricted", "status": "Enabled"}, {"name": "ZoneRedundantHa", "status": "Disabled"}]' >"$FAKE/pg-features.json"
   deploy --yes --name breakingbsyn --zone-redundant on
 }
@@ -516,18 +558,18 @@ t5d() {
 check "an update never asks for a smaller database disk than the server has, which Azure refuses (DEP-02, INF-01)" t5d
 
 world
-jq 'map(select(.name != "Standard_Synthetic4"))' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"
-t5b() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Standard_Synthetic4 is not offered in eastus2" "$FAKE/out"; }
+jq 'map(select(.name != "Standard_Synthetic4_v6"))' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"
+t5b() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "Standard_Synthetic4_v6 is not offered in eastus2" "$FAKE/out"; }
 check "the system pool's size is checked in the region too, before anything is created (DEP-04, INF-01)" t5b
 
 world
 t5c() {
   deploy --yes --name breakingbsyn || return 1
-  echo '[{"name": "system", "vmSize": "Standard_Synthetic2", "count": 1}, {"name": "user", "vmSize": "Standard_Synthetic2", "count": 1}]' >"$FAKE/pools.json"
+  echo '[{"name": "system", "vmSize": "Standard_Synthetic2_v6", "count": 1}, {"name": "user", "vmSize": "Standard_Synthetic2_v6", "count": 1}]' >"$FAKE/pools.json"
   ! deploy --yes --name breakingbsyn && [[ $(grep -c "^deployment group create " "$FAKE/az.log") == 1 ]] &&
-    grep -q "The cluster's system node pool runs Standard_Synthetic2; this release needs Standard_Synthetic4" "$FAKE/out"
+    grep -q "The cluster's system node pool runs Standard_Synthetic2_v6; this release needs Standard_Synthetic4_v6.*--name system --node-vm-size Standard_Synthetic4_v6" "$FAKE/out"
 }
-check "an update stops before deploying when the cluster's system pool has another size, which AKS cannot change in place (INF-01)" t5c
+check "an update stops before deploying when the cluster's system pool has another size, and gives the command that changes it (INF-01)" t5c
 
 world
 echo kv-breakingbsyn >"$FAKE/taken"
@@ -692,7 +734,7 @@ check "the summary says when the No Admin alert cannot work for lack of its Micr
 
 world
 t13d() {
-  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true && $(param budgetStartDate) == null ]] && grep -q 'budget alert at .500 a month, nodes included, by email to jane@example.com' "$FAKE/out" &&
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true && $(param budgetStartDate) == null ]] && grep -q 'budget alert at .600 a month, nodes included, by email to jane@example.com' "$FAKE/out" &&
     grep -q '^   Budget alert: .500 a month, by email to jane@example.com' "$FAKE/out" || return 1
   subscription_budget actual80_breakingbsyn RG-synthetic
   deploy --yes --name breakingbsyn && [[ $(param budgetStartDate) == '"2026-03-01"' ]] || return 1
@@ -948,13 +990,13 @@ check "Grafana gets a name of its own beside the app's, another, or none, and an
 world
 t13i() {
   deploy --yes --name breakingbsyn && [[ $(param systemNodeCount) == 0 && $(param userNodeCount) == 0 ]] || return 1
-  echo '[{"name": "system", "vmSize": "Standard_Synthetic4", "count": 3}, {"name": "user", "vmSize": "Standard_Synthetic2", "count": 2}]' >"$FAKE/pools.json"
+  echo '[{"name": "system", "vmSize": "Standard_Synthetic4_v6", "count": 3}, {"name": "user", "vmSize": "Standard_Synthetic2_v6", "count": 2}]' >"$FAKE/pools.json"
   deploy --yes --name breakingbsyn && [[ $(param systemNodeCount) == 3 && $(param userNodeCount) == 2 ]] || return 1
   : >"$FAKE/az.log"
   ! deploy --yes --name breakingbsyn --size standard && [[ $(created) == 0 ]] &&
-    grep -q "The app's nodes are Standard_Synthetic2, and the standard size needs Standard_Synthetic4.*Use --size small, or tear" "$FAKE/out"
+    grep -q "The app's nodes are Standard_Synthetic2_v6, and the standard size needs Standard_Synthetic4_v6.*Use --size small, or change the machines first.*--name user --node-vm-size Standard_Synthetic4_v6" "$FAKE/out"
 }
-check "an update keeps each pool's nodes, and a size whose nodes Azure cannot change to stops it (DEP-04, INF-05)" t13i
+check "an update keeps each pool's nodes, and a size that needs other machines stops it and gives the command (DEP-04, INF-05)" t13i
 
 world
 t13j() {
@@ -1154,7 +1196,7 @@ check "turning audit logs off restarts the server too, so the preload setting se
 
 world
 t15w() {
-  deploy --yes --name breakingbsyn && [[ $(param updateWindow) == '"Sunday-07:00"' ]] && grep -q "Sundays from 07:00 UTC" "$FAKE/out" &&
+  deploy --yes --name breakingbsyn && [[ $(param updateWindow) == '"Sunday-07:00"' ]] && grep -q "Sundays from 07:00 UTC.*the database's in the first" "$FAKE/out" &&
     deploy --yes --name breakingbsyn --update-window saturday-22:30 && [[ $(param updateWindow) == '"Saturday-22:30"' ]] &&
     deploy --yes --name breakingbsyn && [[ $(param updateWindow) == '"Saturday-22:30"' ]] &&
     ! deploy --yes --name breakingbsyn --update-window 22:30 && grep -q "a day and a time in UTC, such as Sunday-07:00" "$FAKE/out"
@@ -1673,10 +1715,11 @@ check "moving to another DNS zone names the old records to delete (INF-02, TDN-0
 t20u() {
   world
   no_subscription_rights
-  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == false ]] || return 1
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == false && $(param budgetAmount) == 100 ]] || return 1
   rm "$FAKE/scoped-permissions.json"
   budgets actual80_breakingbsyn
-  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true && $(param subscriptionBudgetMade) == true ]] && [[ $(jq '.value | length' "$FAKE/budgets.json") == 0 ]] || return 1
+  # The amount follows what the alert now counts.
+  deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true && $(param budgetAmount) == 600 && $(param subscriptionBudgetMade) == true ]] && [[ $(jq '.value | length' "$FAKE/budgets.json") == 0 ]] || return 1
   no_subscription_rights
   deploy --yes --name breakingbsyn && [[ $(param attention) == *"The budget an earlier run made on the subscription counts the nodes and stays"* ]]
 }

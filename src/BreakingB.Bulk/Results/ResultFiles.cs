@@ -303,6 +303,7 @@ public sealed record JobSummary(
     int ClaimsRead,
     int LinesRead,
     int ClaimsSkipped,
+    [property: Description("Claims another insurer pays, which were not priced and need no correction; not among claimsSkipped.")] int ClaimsOtherInsurer,
     IReadOnlyList<SummaryCount> Counts,
     IReadOnlyList<SummaryTotal> Totals,
     IReadOnlyList<ReasonCount> Reasons,
@@ -314,10 +315,12 @@ public sealed record JobSummary(
         job.ClaimsRead,
         job.LinesRead,
         job.ClaimsSkipped,
+        job.ClaimsOtherInsurer,
         [
             .. rows.Statuses.GroupBy(s => s.Status).Select(g => new SummaryCount(g.Key, "lines", g.Sum(s => s.Lines))),
             new SummaryCount("flagged", "claims", rows.FlaggedClaims),
             new SummaryCount("skipped", "claims", job.ClaimsSkipped),
+            .. job.ClaimsOtherInsurer > 0 ? [new SummaryCount("otherInsurer", "claims", job.ClaimsOtherInsurer)] : Array.Empty<SummaryCount>(),
         ],
         // A total leaving out an unavailable line is not complete (ENG-09). A line with no estimate has no payment system,
         // so it could belong to any total: each stays incomplete, and the line is counted once, apart, as the worksheet

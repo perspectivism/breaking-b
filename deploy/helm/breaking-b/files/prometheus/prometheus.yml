@@ -9,6 +9,7 @@ otlp:
   # The resource attributes Breaking B sets, as labels; the rest stay in target_info.
   keep_identifying_resource_attributes: true
   promote_resource_attributes:
+    - host.name
     - service.instance.id
     - service.name
     - service.namespace

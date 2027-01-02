@@ -250,12 +250,19 @@ export class WorksheetPage {
     const at = this.located();
     return at.kind === 'done' && at.location.status === 'notFound';
   });
-  /** Where the ZIP code is of: equipment is priced where the patient lives, all else where it is given. */
+  /**
+   * Where the ZIP code is of: equipment is priced where the patient lives, an ambulance where it picks the patient up,
+   * all else where it is given.
+   */
   protected readonly zipHint = computed(() => {
     const lines = this.worksheet().lines.map((l) => this.inputs(l.key)?.paymentSystems ?? []);
-    return lines.length > 0 && lines.every((s) => s.length > 0 && s.every((x) => x === 'dmepos'))
+    const only = (system: string) =>
+      lines.length > 0 && lines.every((s) => s.length > 0 && s.every((x) => x === system));
+    return only('dmepos')
       ? 'Where the patient lives.'
-      : 'Where the service is given.';
+      : only('ambulance')
+        ? 'Where the patient is picked up.'
+        : 'Where the service is given.';
   });
   private readonly paste = viewChild.required(PasteRows);
   /** Conditional fields that just appeared, and lines just removed, for screen readers (WS-06). */

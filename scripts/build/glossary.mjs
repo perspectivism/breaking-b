@@ -22,7 +22,7 @@ The terms Breaking B uses for Medicare Part B prices, each with its source from 
 
 const FOOTER = `## Related
 
-- [Payment systems](specification/pricing-engine.md#payment-systems)
+- [Payment systems](payment-systems/README.md)
 - [Data licensing](data-licensing.md)
 `;
 

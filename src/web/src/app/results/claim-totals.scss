@@ -17,7 +17,7 @@
 
   // Beside each other by the page's width, never by how long the amounts are.
   @media (width >= 48rem) {
-    grid-template-columns: minmax(0, 1fr) 22rem;
+    grid-template-columns: minmax(0, 1fr) 24rem;
   }
 
   h3,
@@ -58,6 +58,7 @@
     .hint {
       margin-top: var(--space-1);
       font-size: var(--font-size-small);
+      text-wrap: balance;
     }
   }
 
@@ -74,8 +75,13 @@
     justify-content: space-between;
   }
 
-  // Every amount under its name where a range has no room beside it, so one amount is as high as a range.
-  @container (width < 19rem) {
+  // Every amount under its name as soon as the longest has no room beside it: a name takes up to 7.5rem, a character 0.58.
+  dt {
+    min-width: min(100%, calc((8.5rem + var(--most, 0) * 0.58rem - 100cqi) * 999));
+  }
+
+  // And always where most ranges have none, so one amount is as high as a range.
+  @container (width < 22rem) {
     dl div {
       flex-direction: column;
     }
@@ -122,7 +128,7 @@
   }
 
   .shares {
-    width: min(100%, 22rem);
+    width: min(100%, 24rem);
   }
 }
 

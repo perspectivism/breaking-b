@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { estimateOf, StepLinks } from './step-links';
+import { estimateOf, payeeOf, StepLinks } from './step-links';
 import type { Schemas } from '../api/api';
 import { GlossaryService } from '../core/glossary';
 import { Status } from '../shared/status';
@@ -55,10 +55,8 @@ import { sourceText } from '../shared/source-text';
         <!-- With its fee schedule amount below, a denied line would read as one Medicare pays. -->
         <p class="denial">
           <app-status kind="critical" class="reason"
-            >Medicare pays
-            {{
-              e.payee ? 'the ' + (e.payee === 'facility' ? 'hospital' : e.payee) + ' ' : ''
-            }}nothing for this line. {{ denial() }}</app-status
+            >Medicare pays {{ payeeOf(e) ? 'the ' + payeeOf(e) + ' ' : '' }}nothing for this line.
+            {{ denial() }}</app-status
           >
         </p>
       }
@@ -225,6 +223,7 @@ export class LineResult {
   protected readonly openSpan = openSpan;
   protected readonly spanText = spanText;
   protected readonly sourceText = sourceText;
+  protected readonly payeeOf = payeeOf;
   protected readonly systemName = systemName;
   protected readonly open = signal(false);
   protected readonly copied = signal('');

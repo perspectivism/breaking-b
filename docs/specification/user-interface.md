@@ -233,7 +233,7 @@ Desktop, below the worksheet:
 |                                      | Charge review: below fee schedule     |
 +--------------------------------------+---------------------------------------+
 | Checks v   Charge review v   Compare dates v   Documents v                   |
-| Original Medicare Part B estimate. Coverage and actual out-of-pocket ...     |
+| Original Medicare Part B estimate, not a payment decision. ...               |
 +------------------------------------------------------------------------------+
 ```
 

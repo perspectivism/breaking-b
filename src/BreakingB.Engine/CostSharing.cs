@@ -96,11 +96,17 @@ internal static class CostSharing
         // processes a claim whole, and the patient has one deductible for the year: what the facility's claim takes is not
         // left to the others, and no answer about the clinician changes what the facility's claim comes to. The estimates of
         // one payee are alternatives, which draw on the same balance. On a hospital outpatient claim CMS says which line goes
-        // first: the one with the largest coinsurance share, and no other service before those (chapter 4, 50.2).
-        foreach (var (line, _, own) in lines.OrderBy(l => l.Request.DateOfService)
+        // first: the one with the largest coinsurance share, and no other service before those (chapter 4, 50.2). Equal shares
+        // go by APC number and then as entered, whatever their dates, the order CMS's OPPS Pricer keeps them in; drugs, which it
+        // does not price, follow in an order of their own that does not depend on how the claim was entered.
+        foreach (var (line, _, own) in lines
             .SelectMany(l => l.Drafts.GroupBy(d => d.System.PayeeOf(d.Line)).OrderBy(g => g.Key).Select(g => (Line: l, Payee: g.Key, Own: g.ToList())))
             .OrderBy(o => o.Payee == Payee.Facility ? 0 : 1)
-            .ThenByDescending(o => o.Payee == Payee.Facility ? o.Own.Max(d => ByShare(d, shares)) : null))
+            .ThenBy(o => Place(o.Own, o.Payee))
+            .ThenByDescending(o => Ranks(o.Own, o.Payee).Max(r => (decimal?)r.Share))
+            .ThenBy(o => Ranks(o.Own, o.Payee).Min(r => (int?)r.Apc))
+            .ThenBy(o => Place(o.Own, o.Payee) == 1 ? o.Line.Request.Code : "", StringComparer.Ordinal)
+            .ThenBy(o => Place(o.Own, o.Payee) == 0 ? DateOnly.MinValue : o.Line.Request.DateOfService))
         {
             var left = new Dictionary<Key, List<Balance>>();
             foreach (var draft in own)
@@ -125,11 +131,12 @@ internal static class CostSharing
         }
 
         return drawn;
-    }
 
-    // To nine places, as CMS's OPPS Pricer ranks the lines; null for a service the hospital's order does not rank.
-    private static decimal? ByShare(Draft draft, Dictionary<Draft, CostShare> shares) =>
-        draft.System.DeductibleByShare && shares.GetValueOrDefault(draft)?.Coinsurance is { } share ? Math.Round(share.Value, 9, MidpointRounding.AwayFromZero) : null;
+        IEnumerable<DeductibleRank> Ranks(List<Draft> own, Payee? payee) => payee == Payee.Facility ? own.Select(d => shares.GetValueOrDefault(d)?.Rank).OfType<DeductibleRank>() : [];
+
+        // The services CMS's OPPS Pricer ranks, then the hospital's drugs, then what other schedules pay.
+        int Place(List<Draft> own, Payee? payee) => Ranks(own, payee).Any() ? 0 : payee == Payee.Facility && own.Exists(d => d.System.DeductibleByShare) ? 1 : 2;
+    }
 
     /// <summary>What the caller entered for the line's year, as far as it applies to the estimate.</summary>
     private static Deductible Entered(LineContext line, PricingRequest request) =>

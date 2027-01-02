@@ -161,7 +161,7 @@ public sealed class PhysicianSystem : PaymentSystem
         var (_, rate, modifier, _) = Find(line);
         var both = rate?.Pctc == "1" && modifier.Length == 0;
         var clinician = both ? line with { Component = ServiceComponent.Professional } : line;
-        if (!hospital || OppsSystem.RowOf(line) is not { Indicator: "A" } || OppsSystem.Pays(line) || modifier is not ("" or TechnicalComponent) || rate?.Pctc is "2" or "6" or "8")
+        if (!hospital || !(OppsSystem.RowOf(line) is { Indicator: "A" } || OppsSystem.PaidByPhysicianSchedule(line, line.Line)) || OppsSystem.Pays(line) || modifier is not ("" or TechnicalComponent) || rate?.Pctc is "2" or "6" or "8")
         {
             return [clinician];
         }
@@ -386,7 +386,7 @@ public sealed class PhysicianSystem : PaymentSystem
         }
 
         // Where the OPPS leaves a service to this fee schedule (status indicator A), the hospital is paid its amount.
-        var hospitals = outpatient && OppsSystem.RowOf(line) is { Indicator: not "A" };
+        var hospitals = outpatient && OppsSystem.RowOf(line) is { Indicator: not "A" } && !OppsSystem.PaidByPhysicianSchedule(line, line.Line);
         return (rate?.Pctc, modifier) switch
         {
             ("3", _) or (_, TechnicalComponent) => hospitals

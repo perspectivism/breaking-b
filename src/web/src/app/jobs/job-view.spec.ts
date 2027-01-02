@@ -8,6 +8,7 @@ import {
   restrictedLines,
   resultRow,
   rowKind,
+  statusKind,
   rowStatus,
   dollars,
   partial,
@@ -184,6 +185,7 @@ describe('job view', () => {
       counts: [
         { status: 'priced', of: 'lines', count: 4 },
         { status: 'flagged', of: 'claims', count: 1 },
+        { status: 'otherInsurer', of: 'claims', count: 1 },
       ],
     } as unknown as Schemas['JobSummary']);
     expect(bars.map((b) => [statusName(b.status), b.count, b.of, b.share])).toEqual([
@@ -191,7 +193,10 @@ describe('job view', () => {
       ['Denied', 1, 'lines', 25],
       ['No allowed amount', 1, 'lines', 25],
       ['Flagged', 1, 'claims', 50],
+      ['For other insurers', 1, 'claims', 50],
     ]);
+    // Nothing is wrong with another insurer's claim, so it has no mark of an error (BULK-02).
+    expect(['otherInsurer', 'skipped'].map(statusKind)).toEqual(['muted', 'critical']);
   });
 
   it('names a reason in a filter in plain words, cut where it is long [BULK-11]', () => {

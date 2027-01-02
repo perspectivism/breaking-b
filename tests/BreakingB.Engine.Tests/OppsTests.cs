@@ -77,6 +77,24 @@ public sealed class OppsTests
     private const string Clinic = "C9610";
     private const string SkinSubstitute = "Q4101";
 
+    // Synthetic codes for what only the code editor's files say of a service.
+    private const string Critical = "C9613";
+    private const string Monitoring = "C9614";
+    private const string SeparateInpatient = "C9615";
+    private const string SometimesTherapy = "C9616";
+    private const string CarePlanning = "C9617";
+    private const string Wellness = "C9618";
+    private const string Software = "C9619";
+    private const string Radiosurgery = "C9620";
+    private const string RadiosurgeryPlan = "C9621";
+    private const string NewProcedure = "C9622";
+    private const string Device = "C9623";
+    private const string ConditionalProcedure = "C9624";
+    private const string Sided = "C9625";
+
+    // Training and education for mental health, always packaged.
+    private const string Training = "G0177";
+
     private static readonly Dictionary<string, OppsRate> Rows = new()
     {
         [Procedure] = Rate("T", "5112", 1000),
@@ -125,6 +143,20 @@ public sealed class OppsTests
         [PaidLab] = Rate("A", null, null),
         [Costly] = Rate("T", "5303", 5000) with { Copayment = 2500 },
         [Clinic] = Rate("V", "5013", 100),
+        [Critical] = Rate("J2", "5041", 800),
+        [Monitoring] = Rate("Q3", "5734", 150),
+        [SeparateInpatient] = Rate("C", null, null),
+        [SometimesTherapy] = Rate("Q1", "5733", 100),
+        [CarePlanning] = Rate("Q1", "5822", 120),
+        [Wellness] = Rate("A", null, null),
+        [Software] = Rate("S", "5521", 200),
+        [Radiosurgery] = Rate("J1", "5627", 7000),
+        [RadiosurgeryPlan] = Rate("S", "5521", 200),
+        [NewProcedure] = Rate("J1", "5195", 15000),
+        [Device] = Rate("T", "5303", 5000),
+        [ConditionalProcedure] = Rate("Q2", "5196", 6000),
+        [Sided] = Rate("J1", "5192", 5000),
+        [Training] = Rate("N", null, null),
     };
 
     private static readonly Dictionary<string, OppsApc> Groups = new()
@@ -132,7 +164,9 @@ public sealed class OppsTests
         ["1520"] = Group("1520", "New Technology - Level 20", "T", 2000),
         ["5012"] = Group("5012", "Synthetic Clinic Visits", "V", 136.02m),
         ["5025"] = Group("5025", "Synthetic Level 5 Visits", "V", 608.43m),
+        ["5041"] = Group("5041", "Synthetic Critical Care", "V", 800),
         ["5194"] = Group("5194", "Synthetic Level 5 Procedures", "J1", 12000),
+        ["5196"] = Group("5196", "Synthetic Level 6 Procedures", "J1", 6000),
         ["5864"] = Group("5864", "Synthetic Partial Hospitalization", "P", 418.45m),
         ["8007"] = Group("8007", "Synthetic Imaging Without Contrast Composite", "S", 700),
         ["8008"] = Group("8008", "Synthetic Imaging With Contrast Composite", "S", 900),
@@ -142,7 +176,7 @@ public sealed class OppsTests
 
     private static readonly Snapshot World = new Snapshot
     {
-        Codes = Dataset("hcpcs", Release(new CodeSet(Rows.Keys.Select(c => Code(c)), new[] { "FB", "JW", "JZ", "ET", "GY", "GZ", "KX", "PN", "PO", "PT" }.Select(m => Code(m))))),
+        Codes = Dataset("hcpcs", Release(new CodeSet(Rows.Keys.Select(c => Code(c)), new[] { "ET", "FB", "GP", "GY", "GZ", "JW", "JZ", "KX", "PN", "PO", "PT", "XE" }.Select(m => Code(m))))),
         Opps = Dataset("opps", Release(new OppsRelease(Rows.ToFrozenDictionary()), Span("2026-01-01", "2028-01-01"))),
         OppsApc = Dataset("opps-apc", Release(AllGroups().ToFrozenDictionary())),
         OppsRule = Dataset("opps-rule", Release(new OppsRule(
@@ -156,6 +190,7 @@ public sealed class OppsTests
                 [Therapy] = new("8010", Row("opps_composite", 5)),
                 [OtherTherapy] = new("8010", Row("opps_composite", 6)),
                 [Ancillary] = new("5041 or 5045", Row("opps_composite", 7)),
+                [Monitoring] = new("5041 or 5045", Row("opps_composite", 8)),
             }.ToFrozenDictionary(),
             new Dictionary<string, FileRow> { [Offset] = Row("opps_remedy_offset", 2) }.ToFrozenDictionary()))),
         OppsHospitals = Dataset("opps-hospitals", Release(new Dictionary<string, OppsHospital>
@@ -210,6 +245,17 @@ public sealed class OppsTests
             [Service] = [new(90, 104, BilateralKind.Conditional, false, Row("ioce_code", 5))],
             [Smaller] = [new(90, 104, BilateralKind.Independent, false, Row("ioce_code", 6))],
             [Stv] = [new(90, 104, BilateralKind.Conditional, false, Row("ioce_code", 8))],
+            [Ancillary] = [Flagged() with { CriticalCareAncillary = true }],
+            [CarePlanning] = [Flagged() with { AdvanceCarePlanning = true }],
+            [Device] = [Flagged() with { TerminatedDevice = true }],
+            [Monitoring] = [Flagged() with { CriticalCareAncillary = true, StvPackaged = true }],
+            [Preventive] = [Flagged() with { NoCostSharing = true, OutsideComprehensive = true }],
+            [RadiosurgeryPlan] = [Flagged() with { RadiosurgeryPlanning = true }],
+            [Sided] = [Flagged() with { Bilateral = BilateralKind.Inherent }],
+            [SeparateInpatient] = [Flagged() with { SeparateProcedure = true }],
+            [Software] = [Flagged() with { SoftwareAddOn = true }],
+            [SometimesTherapy] = [Flagged() with { TherapyConditional = true }],
+            [Wellness] = [Flagged() with { AnnualWellnessVisit = true }],
         }.ToFrozenDictionary(),
         new Dictionary<string, EditorModifier[]>
         {
@@ -217,7 +263,17 @@ public sealed class OppsTests
             [Repeated] = [new(90, 104, true, Row("ioce_modifier", 2))],
             [RepeatedByAnother] = [new(90, 104, true, Row("ioce_modifier", 3))],
         }.ToFrozenDictionary(),
-        false);
+        false)
+    {
+        DeviceOffsets = Values((Device, 1000)),
+        Ranks = Values((NewProcedure, 1), (Ranked, 2), (Primary, 3), (Sided, 4)),
+        SoftwareAddOns = new Dictionary<string, EditorAddOn[]> { [Software] = [new(90, 104, Service, Row("ioce_addon_software", 2))] }.ToFrozenDictionary(),
+    };
+
+    private static FrozenDictionary<string, EditorValue[]> Values(params (string Code, decimal Value)[] rows) =>
+        rows.ToFrozenDictionary(r => r.Code, r => new EditorValue[] { new(90, 104, r.Value, Row("ioce_comprehensive", 2)) });
+
+    private static EditorCode Flagged() => new(90, 104, BilateralKind.None, false, Row("ioce_code", 10));
 
     private static readonly Snapshot Editing = World with
     {
@@ -624,8 +680,8 @@ public sealed class OppsTests
             Assert.DoesNotContain(national.Facts.Labels, l => l.Code is ReasonCodes.AreaWageIndex or ReasonCodes.CbsaFromZip);
             Assert.Equal(CheckStatus.Skipped, Assert.Single(national.Checks, c => c.Rule == "opps.remedy-offset").Status);
 
-            // Brachytherapy sources are never raised for a rural sole community hospital (chapter 4, 10.6.1).
-            Assert.DoesNotContain(national.Checks, c => c.Rule == "opps.rural-adjustment");
+            // A rural sole community hospital's sources are raised, so an unknown hospital's could be.
+            Assert.Equal(CheckStatus.Skipped, Assert.Single(national.Checks, c => c.Rule == "opps.rural-adjustment").Status);
         }
 
         Assert.Equal(ReasonCodes.MissingInput, Estimate(Done(Brachytherapy, ccn: null)).Show()[0]);
@@ -665,7 +721,8 @@ public sealed class OppsTests
     // + 1071 x 0.4 = 942.48. With CMS's APC 5071 example rate and wage index (90 FR 53448, section II.H, full text on
     // federalregister.gov retrieved 2026-12-17: $723.47 and 1.3697), 723.47 x 1.071 = 774.84, then 774.84 x 0.6 x 1.3697
     // + 774.84 x 0.4 = 946.715..., so 946.72, where rounding only once after the wage adjustment would give 946.71.
-    // Not for drugs or brachytherapy sources (chapter 4, 10.6.1), nor skin substitutes.
+    // Not for drugs, nor skin substitutes. The Pricer raises brachytherapy sources too (BloodProductAndBrachytherapy2026),
+    // though chapter 4, 10.6.1, and the yearly rule leave them out, so the estimate says what it follows: 50 x 1.071.
     [Fact]
     [Trait("Req", "PS-06")]
     [Trait("Rule", "opps.rural-adjustment")]
@@ -674,7 +731,9 @@ public sealed class OppsTests
         Assert.Equal("942.48", Estimate(Done(Procedure, ccn: RuralSch)).Show()[0]);
         Assert.Equal("946.72", Estimate(Done(Example5071, ccn: RuralExample)).Show()[0]);
         Assert.Equal("50.00", Estimate(Done(Drug, ccn: RuralSch)).Show()[0]);
-        Assert.Equal("50.00", Estimate(Done(Brachytherapy, ccn: RuralSch)).Show()[0]);
+        var source = Estimate(Done(Brachytherapy, ccn: RuralSch));
+        Assert.Equal("53.55", source.Show()[0]);
+        Assert.Contains(ReasonCodes.Assumes, source.Facts.Labels.Codes());
 
         // Nor for skin substitutes, which the Pricer leaves out of it; S1 is not wage adjusted either.
         Assert.Equal("80.00", Estimate(Done(SkinSubstitute, ccn: RuralSch)).Show()[0]);
@@ -808,6 +867,17 @@ public sealed class OppsTests
 
         claim = Price(Request(lines[0], lines[2]).With(DeductibleStatus.NotMet), Manual, new OppsSystem()).Requested;
         Assert.Equal(["120.00", "40.00"], lines.Where(l => l.Id != "2").Select(l => claim.Estimate(l.Id).Show()[3]));
+
+        // Equal shares of one APC go as entered, whatever their dates: with $50 left at CCN 100007, G0463 on the second day,
+        // entered first, costs the patient $67.67, and G0463 on the first day $27.68 (the Pricer, 2027-01-02).
+        claim = Price(Request(lines[0] with { DateOfService = Day.AddDays(1) }, lines[2]).With(DeductibleStatus.NotMet), Manual, new OppsSystem()).Requested;
+        Assert.Equal(["120.00", "40.00"], lines.Where(l => l.Id != "2").Select(l => claim.Estimate(l.Id).Show()[3]));
+
+        // CMS's OPPS Pricer 2026.2 (OrderDeductibleTable) orders equal shares by APC, here 5111 before 5521, and the hospital's
+        // drugs, which another program prices, come after its services, whatever their share.
+        LineRequest[] tied = [Done(Drug, ccn: Plain), Done(Service, "2", Plain), Done(Smaller, "3", Plain)];
+        claim = Price(Request(tied).With(DeductibleStatus.NotMet), Manual, new OppsSystem()).Requested;
+        Assert.Equal(["10.00", "40.00", "180.00"], tied.Select(l => claim.Estimate(l.Id).Show()[3]));
     }
 
     // CMS's OPPS Pricer 2026.2 (CalculateBloodCoinsuranceToBePaid, AdjustBloodCoinsuranceForInpatientLimit): a day's most
@@ -862,6 +932,12 @@ public sealed class OppsTests
         // The clinician's assignment changes nothing on the hospital's own claim.
         Assert.Contains(ReasonCodes.NoCostSharing, Estimate(Done(Preventive) with { Participation = Participation.NonAssigned }).Facts.Labels.Codes());
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(NoCopayment), DeductibleStatus.NotMet).Show()[3]);
+
+        // With the code editor's files, what Medicare pays in full is what they list, and the deductible is owed on the rest.
+        var listed = Estimate(Done(Preventive), DeductibleStatus.NotMet, Editing);
+        Assert.Equal("0.00", listed.Show()[3]);
+        Assert.Contains(ReasonCodes.NoCostSharing, listed.Facts.Labels.Codes());
+        Assert.Equal("44.80", Estimate(Done(NoCopayment), DeductibleStatus.NotMet, Editing).Show()[3]);
     }
 
     // CMS's OPPS Pricer 2026.2 (ApcRateHistoryEntry, calculateReimbursementRate; CalculateLineReimbursement2026): Medicare
@@ -895,13 +971,16 @@ public sealed class OppsTests
         Assert.Equal(["4366.80", "4366.80", "4279.46", "0.00"], prevention.Show());
         Assert.Contains(ReasonCodes.NoCostSharing, prevention.Facts.Labels.Codes());
 
-        // Whether the deductible applies to the other is not known, which matters only while some of it is left.
+        // Whether the deductible applies to the other is not known without the code editor's files, which matters only while
+        // some of it is left; they list the services without one, so for any other it applies.
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(NewDrug), DeductibleStatus.NotMet).Show()[3]);
+        Assert.Equal("100.00", Estimate(Done(NewDrug), DeductibleStatus.NotMet, Editing).Show()[3]);
         Assert.Equal(["300.00", "300.00", "294.00", "0.00"], Estimate(Done(NewDrug), DeductibleStatus.Met).Show());
         Assert.Equal("0.20", Estimate(Done(Pennies) with { Units = 100 }, DeductibleStatus.Met).Show()[3]);
 
-        // A comprehensive service does not package a preventive one.
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, Encounter(Done(Primary), Done(Prevention, "2")).Estimate("2").Show()[1]);
+        // A comprehensive service packages it unless the code editor lists it among those it leaves out.
+        Assert.Equal(ReasonCodes.NoDataForDate, Encounter(Done(Primary), Done(Prevention, "2")).Estimate("2").Show()[1]);
+        Assert.Equal("0.00", Edited(Done(Primary), Done(Prevention, "2")).Estimate("2").Show()[2]);
     }
 
     // IOCE specification, 5.11 (payment adjustment flag 25): with PT on the claim, every service of the date paid under
@@ -1032,6 +1111,11 @@ public sealed class OppsTests
         Assert.Equal("0.00", encounter.Estimate("1").Show()[2]);
         Assert.Equal("168.00", encounter.Estimate("2").Show()[1]);
         Assert.Contains(encounter.Estimate("2").Facts.Labels, l => l.Code == ReasonCodes.ConditionallyPackagedKept);
+
+        // Of equal rates CMS's code editor (V27.3) pays the Q1 service, whichever is entered first.
+        var tied = World with { Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate>(Rows) { [TPackaged] = Rate("Q2", "5735", 150) }.ToFrozenDictionary()), Span("2026-01-01", "2028-01-01"))) };
+        var even = Price(Request(Done(TPackaged), Done(HigherStv, "2")), tied, new OppsSystem()).Requested;
+        Assert.Equal(["0.00", "168.00"], [even.Estimate("1").Show()[2], even.Estimate("2").Show()[1]]);
     }
 
     // Chapter 4, 10.2.3: the primary J1 service, ranked 1 in addendum J, is paid once at its comprehensive APC,
@@ -1069,7 +1153,8 @@ public sealed class OppsTests
     }
 
     // A complexity adjustment: the primary service with an add-on code addendum J pairs it with is paid at the next APC,
-    // 12000 x 0.6 x 1.2 + 4800; a service without a copayment, which may be preventive, is withheld.
+    // 12000 x 0.6 x 1.2 + 4800; a service without a copayment, which may be one a comprehensive APC leaves out, is withheld
+    // without the code editor's files.
     [Fact]
     [Trait("Req", "ENG-09")]
     [Trait("Rule", "opps.packaging")]
@@ -1077,7 +1162,7 @@ public sealed class OppsTests
     {
         var encounter = Encounter(Done(Ranked), Done(AddOn, "2"), Done(Preventive, "3"));
         Assert.Equal("13440.00", encounter.Estimate("1").Show()[1]);
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, encounter.Estimate("3").Show()[1]);
+        Assert.Equal(ReasonCodes.NoDataForDate, encounter.Estimate("3").Show()[1]);
         Assert.Equal("44.80", encounter.Estimate("3").Show()[0]);
     }
 
@@ -1172,9 +1257,9 @@ public sealed class OppsTests
         Assert.Equal("784.00", encounter.Estimate("1").Show()[1]);
         Assert.Equal("0.00", encounter.Estimate("2").Show()[2]);
 
+        // The code editor pays it on the first line entered, whichever that is.
         encounter = Encounter(Done(Angiography), Done(WithContrast, "2"));
-        Assert.Equal("0.00", encounter.Estimate("1").Show()[2]);
-        Assert.Equal("1008.00", encounter.Estimate("2").Show()[1]);
+        Assert.Equal(["1008.00", "0.00"], [encounter.Estimate("1").Show()[1], encounter.Estimate("2").Show()[2]]);
 
         Assert.Equal("784.00", Encounter(Done(Angiography) with { Units = 2 }).Estimate().Show()[1]);
         Assert.Equal("448.00", Encounter(Done(Angiography), Done(OtherAngiography, "2") with { DateOfService = Day.AddDays(1) }).Estimate().Show()[1]);
@@ -1194,6 +1279,23 @@ public sealed class OppsTests
         Assert.Equal("468.66", encounter.Estimate("1").Show()[1]);
         Assert.Equal("0.00", encounter.Estimate("2").Show()[2]);
         Assert.Equal("134.40", Encounter(Done(Therapy), Done(OtherTherapy, "2")).Estimate("1").Show()[1]);
+    }
+
+    // CMS's code editor V27.3 and OPPS Pricer 2026.2, run on 2027-01-02: training and education for mental health, always
+    // packaged, carries the day's composite payment when it is entered first, once whatever its units (G0177, then five units
+    // of G0451, at CCN 100007: $425.61 and nothing), and nothing when it is not or when there is no composite.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.packaging")]
+    public void Training_entered_first_carries_the_mental_health_composite()
+    {
+        var first = Encounter(Done(Training) with { Units = 2 }, Done(Therapy, "2") with { Units = 4 });
+        Assert.Equal(["468.66", "0.00"], Paid(first));
+        Assert.Equal("468.66", first.Estimate("1").Show()[0]);
+        Assert.Contains(ReasonCodes.PaidThroughApc, first.Estimate("1").Facts.Labels.Codes());
+        Assert.Equal(["468.66", "0.00"], Paid(Encounter(Done(Therapy) with { Units = 4 }, Done(Training, "2"))));
+        Assert.Equal(["0.00", "134.40"], Paid(Encounter(Done(Training), Done(Therapy, "2"))));
+        Assert.Equal(["0.00", "468.66"], Paid(Encounter(Done(Training) with { DateOfService = Day.AddDays(1) }, Done(Therapy, "2") with { Units = 4 })));
     }
 
     // Chapter 4, 10.5: T procedures on one date, the highest in full and the others at 50 percent: 560 x 0.5; units count.
@@ -1384,26 +1486,27 @@ public sealed class OppsTests
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Edited(hours, Done(Visit, "2", modifiers: BeforeAnesthesia)).Estimate("2").Show()[1]);
     }
 
-    // IOCE specification v27.3, 5.4.1 and 5.5: lines the code editor rejects are ignored, so a Q2 service beside two
-    // rejected T procedures is paid on its own, 80 x 1.12, and a T procedure is not ranked below them. A Q2 service paid on
-    // its own whose APC is comprehensive packages the claim, which this version does not plan.
+    // IOCE specification v27.3, 5.3 and 5.4.1: the discount ignores lines the code editor rejects, so a T procedure is not
+    // ranked below them, while its V27.3, run on 2027-01-02, still packages a Q2 service with them (C9733 beside one
+    // rejected on two lines, or for two units: nothing is paid). A Q2 service paid on its own takes its APC's status
+    // indicator: a comprehensive one packages the claim, 6000 x 1.12.
     [Fact]
     [Trait("Req", "ENG-09")]
     [Trait("Rule", "opps.packaging")]
     [Trait("Rule", "opps.multiple-procedures")]
-    public void Packaging_and_the_discount_ignore_rejected_lines_and_withhold_a_claim_a_q2_service_makes_comprehensive()
+    public void The_discount_ignores_rejected_lines_and_a_q2_service_can_make_the_claim_comprehensive()
     {
-        Assert.Equal("89.60", Edited(Done(Costly), Done(Costly, "2"), Done(TPackaged, "3")).Estimate("3").Show()[1]);
-        Assert.Equal("89.60", Edited(Done(Costly) with { Units = 2 }, Done(TPackaged, "3")).Estimate("3").Show()[1]);
+        Assert.Equal("0.00", Paid(Edited(Done(Costly), Done(Costly, "2"), Done(TPackaged, "3")))[2]);
+        Assert.Equal("0.00", Paid(Edited(Done(Costly) with { Units = 2 }, Done(TPackaged, "3")))[1]);
         Assert.Equal("1120.00", Edited(Done(Costly), Done(Costly, "2"), Done(Procedure, "3")).Estimate("3").Show()[1]);
 
-        var comprehensive = World with
-        {
-            OppsApc = Dataset("opps-apc", Release(AllGroups().Select(g => g.Key == "5735" ? KeyValuePair.Create(g.Key, g.Value with { Indicator = "J1" }) : g).ToFrozenDictionary())),
-        };
-        var claim = Price(Request(Done(TPackaged), Done(Service, "2")), comprehensive, new OppsSystem()).Requested;
-        Assert.Equal([ReasonCodes.NotImplementedInRelease, ReasonCodes.NotImplementedInRelease], [claim.Estimate("1").Show()[1], claim.Estimate("2").Show()[1]]);
-        Assert.Equal("89.60", Price(Request(Done(TPackaged), Done(Service, "2")), World, new OppsSystem()).Requested.Estimate("1").Show()[1]);
+        var claim = Edited(Done(ConditionalProcedure), Done(Service, "2"));
+        Assert.Equal(["6720.00", "0.00"], [claim.Estimate("1").Show()[1], claim.Estimate("2").Show()[2]]);
+        Assert.Equal("89.60", Encounter(Done(TPackaged), Done(Service, "2")).Estimate("1").Show()[1]);
+
+        // Beside a T procedure it is packaged itself, so nothing else is.
+        claim = Edited(Done(ConditionalProcedure), Done(Service, "2"), Done(Procedure, "3"));
+        Assert.Equal(["0.00", "224.00", "1120.00"], Paid(claim));
     }
 
     // IOCE specification v27.3, 5.3: a procedure discontinued before anesthesia, or with reduced services, is paid at T / U
@@ -1672,20 +1775,199 @@ public sealed class OppsTests
         Assert.False(OppsSystem.ChangesEveryDate(["RT"]));
     }
 
-    // 90 FR 53448, addendum M: critical care or trauma response packages services on its date, which this version does
-    // not decide, so the claim is not planned: every service it could package or rank is withheld; the drug stands.
+    // IOCE specification v27.3, 5.4 and edit 76: critical care packages the services the code editor lists with it, on any
+    // date of the claim, unless a line has a modifier for a distinct service; the monitoring it packages with other
+    // services too stays packaged. Without the code editor's files, every service it could package or rank is withheld; the
+    // drug stands. Checked against the code editor's own answers for claims of the same shape on 2027-01-01.
     [Fact]
     [Trait("Req", "PS-06")]
     [Trait("Rule", "opps.packaging")]
-    public void A_claim_with_critical_care_and_a_service_it_packages_is_not_planned()
+    public void Critical_care_packages_the_services_the_code_editor_lists_with_it()
     {
-        var encounter = Encounter(Done(Trauma), Done(Ancillary, "2"), Done(Procedure, "3"), Done(Drug, "4"));
-        Assert.All(["1", "2", "3"], id => Assert.Equal(ReasonCodes.NotImplementedInRelease, encounter.Estimate(id).Show()[1]));
-        Assert.DoesNotContain(ReasonCodes.NotImplementedInRelease, encounter.Estimate("4").Show());
+        LineRequest[] lines = [Done(Critical), Done(Ancillary, "2") with { DateOfService = Day.AddDays(1) }, Done(Monitoring, "3"), Done(Procedure, "4"), Done(Drug, "5")];
+        string[] Medicare(Encounter claim) => [.. claim.Lines.Select(l => l.Estimates[0].Show()[1])];
+        Assert.Equal(["896.00", "0.00", "0.00", "1120.00", "50.00"], Paid(Edited(lines)));
+        Assert.Equal(["896.00", "224.00", "0.00", "1120.00", "50.00"], Paid(Edited([.. lines[..3], Done(Procedure, "4", modifiers: "XE"), lines[4]])));
 
-        // On another date, critical care packages nothing, so the claim is planned.
-        var apart = Encounter(Done(Trauma), Done(Ancillary, "2") with { DateOfService = Day.AddDays(1) });
-        Assert.All(["1", "2"], id => Assert.DoesNotContain(ReasonCodes.NotImplementedInRelease, apart.Estimate(id).Show()));
+        var unlisted = Encounter(lines);
+        Assert.Equal([ReasonCodes.NoDataForDate, ReasonCodes.NoDataForDate, ReasonCodes.NoDataForDate, ReasonCodes.NoDataForDate, "50.00"], Medicare(unlisted));
+        Assert.Equal(["896.00", "1120.00"], Paid(Encounter(Done(Critical), Done(Procedure, "2"))));
+    }
+
+    // Code editor edit 76: trauma activation is paid only with critical care on its date, 500 x 1.12.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.packaging")]
+    public void Trauma_activation_is_paid_only_with_critical_care_that_day()
+    {
+        Assert.Equal(["896.00", "560.00"], Paid(Edited(Done(Critical), Done(Trauma, "2"))));
+        foreach (var claim in new[] { Edited(Done(Trauma)), Edited(Done(Trauma), Done(Critical, "2") with { DateOfService = Day.AddDays(1) }) })
+        {
+            Assert.Equal([ReasonCodes.MedicareDoesNotPay, "0.00"], claim.Estimate("1").Show()[1..3]);
+        }
+    }
+
+    // IOCE specification v27.3, 4.2.2 and edit 106: an add-on code for software is paid only with its primary procedure on
+    // the claim, whatever its date.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.packaging")]
+    public void A_software_add_on_is_paid_only_with_its_primary_procedure()
+    {
+        Assert.Equal([ReasonCodes.MedicareDoesNotPay, "0.00"], Edited(Done(Software), Done(Procedure, "2")).Estimate("1").Show()[1..3]);
+        Assert.Equal(["224.00", "224.00"], Paid(Edited(Done(Software), Done(Service, "2") with { DateOfService = Day.AddDays(1) })));
+    }
+
+    // IOCE specification v27.3, 5.6.3: a comprehensive APC packages everything but what the code editor lists, such as a
+    // preventive service: drugs, and the tests and supplies another fee schedule would pay, included. Of several
+    // comprehensive procedures where addendum J does not rank every one, the code editor's own ranks decide: 15000 x 1.12.
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "opps.packaging")]
+    public void A_comprehensive_claim_follows_the_code_editors_lists()
+    {
+        var lab = Editing with { Lab = Dataset("clinical-lab", Release(new LabRelease(new Dictionary<(string, string), LabRate> { [(PaidLab, "")] = new(On("2026-01-01"), "N", 12, Row("clfs", 2)) }.ToFrozenDictionary()))) };
+        var claim = Price(Request(Done(Ranked), Done(PaidLab, "2"), Done(Preventive, "3"), Done(Drug, "4"), Done(Ancillary, "5")), lab, new OppsSystem(), new LabSystem()).Requested!;
+        Assert.Equal("opps", claim.Estimate("2").System);
+        Assert.Equal(["8960.00", "44.80"], [claim.Estimate("1").Show()[1], claim.Estimate("3").Show()[1]]);
+        Assert.All(["2", "4", "5"], id => Assert.Equal("0.00", claim.Estimate(id).Show()[2]));
+        Assert.Equal(CheckStatus.Checked, Assert.Single(claim.Estimate("1").Checks, c => c.Rule == "opps.packaging").Status);
+
+        Assert.Equal(["0.00", "16800.00"], Paid(Edited(Done(Ranked), Done(NewProcedure, "2"))));
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Encounter(Done(Ranked), Done(NewProcedure, "2")).Estimate("2").Show()[1]);
+    }
+
+    // IOCE specification v27.3, 5.6.3: the planning for cranial radiosurgery in one session is paid apart from it, 200 x 1.12
+    // beside 7000 x 1.12; beside another comprehensive procedure it is packaged.
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Rule", "opps.packaging")]
+    public void Planning_is_paid_apart_from_radiosurgery()
+    {
+        Assert.Equal(["7840.00", "224.00", "0.00"], Paid(Edited(Done(Radiosurgery), Done(RadiosurgeryPlan, "2"), Done(Service, "3"))));
+        Assert.Equal(["8960.00", "0.00"], Paid(Edited(Done(Ranked), Done(RadiosurgeryPlan, "2"))));
+    }
+
+    // Code editor edits 20, 40 and 47: a comprehensive procedure a code pair edit denies is paid nothing and still packages
+    // the claim. Checked against the code editor's own answer for a claim of the same shape on 2027-01-01.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "opps.packaging")]
+    public void A_comprehensive_procedure_denied_by_a_pair_edit_still_packages_the_claim()
+    {
+        var data = Editing.WithHospitalEdits(pairs: Pairs(edits: (Procedure, Ranked, '1')));
+        var claim = Price(Request(Done(Ranked), Done(Procedure, "2"), Done(Service, "3")), data, new OppsSystem()).Requested!;
+        Assert.Equal(["0.00", "0.00", "0.00"], Paid(claim));
+        Assert.Contains(claim.Estimate("2").Facts.Labels.Concat([claim.Estimate("2").Amounts[AmountKind.Allowed].Reason!]), r => r?.Code == ReasonCodes.NoSeparatePayment);
+    }
+
+    // Code editor edits 47 and 49, run with CMS's V27.3 and OPPS Pricer 2026.2 on 2027-01-02: what the date of an inpatient-only
+    // procedure leaves unpaid still packages the claim's other dates. G0341 and C9600 on one day with C9725, or G0463, the
+    // next: nothing is paid. The same for a visit that day with observation the next.
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "opps.packaging")]
+    public void A_comprehensive_service_on_an_inpatient_only_date_still_packages_the_claim()
+    {
+        LineRequest Next(string code, string id, decimal units = 1) => Done(code, id) with { Units = units, DateOfService = Day.AddDays(1) };
+
+        // Without a procedure or a comprehensive service the next day is paid.
+        Assert.Equal("1120.00", Edited(Done(Inpatient), Done(Service, "2"), Next(Procedure, "3")).Estimate("3").Show()[1]);
+
+        var claim = Edited(Done(Inpatient), Done(Primary, "2"), Next(Procedure, "3"), Next(Service, "4"));
+        Assert.Equal(ReasonCodes.MedicareDoesNotPay, claim.Estimate("2").Show()[1]);
+        Assert.Equal(["0.00", "0.00"], Paid(claim)[2..]);
+        Assert.Contains("of line 2, which is not paid on the date of an inpatient-only procedure", claim.Estimate("3").Amounts[AmountKind.Allowed].Reason!.Text, StringComparison.Ordinal);
+
+        // The higher ranked of two comprehensive procedures decides, paid or not (C9604 denied, C9600 the next day: nothing).
+        Assert.Equal("0.00", Paid(Edited(Done(Inpatient), Done(Ranked, "2"), Next(Primary, "3")))[2]);
+        Assert.Equal("8960.00", Paid(Edited(Done(Inpatient), Done(Primary, "2"), Next(Ranked, "3")))[2]);
+
+        // A visit that day qualifies the observation the next, and a procedure that day rules it out: the visit is then
+        // paid as itself (G0341, C9725, then G0463 with G0378: $138.35).
+        Assert.Equal("0.00", Paid(Edited(Done(Inpatient), Done(Visit, "2"), Next(Observation, "3", 8), Next(Service, "4")))[3]);
+        Assert.Equal("152.34", Paid(Edited(Done(Inpatient), Done(Procedure, "2"), Next(Observation, "3", 8), Next(Visit, "4")))[3]);
+        Assert.Equal("2992.81", Paid(Edited(Done(Inpatient), Done(Service, "2"), Next(Observation, "3", 8), Next(Visit, "4")))[3]);
+    }
+
+    // Code editor edits 17 and 47, run the same day: an inherently bilateral comprehensive procedure billed for two units is
+    // rejected and still packages the claim (G0276 for two units with G0463: nothing is paid).
+    [Fact]
+    [Trait("Req", "ENG-10")]
+    [Trait("Rule", "opps.packaging")]
+    public void A_comprehensive_procedure_rejected_as_billed_twice_still_packages_the_claim()
+    {
+        var claim = Edited(Done(Sided) with { Units = 2 }, Done(Visit, "2"), Done(Procedure, "3") with { DateOfService = Day.AddDays(1) });
+        Assert.Equal(ReasonCodes.InputInvalid, claim.Estimate("1").Show()[1]);
+        Assert.Equal(["0.00", "0.00"], Paid(claim)[1..]);
+        Assert.Contains("of line 1, which the code editor rejects as billed more than once on its date", claim.Estimate("2").Amounts[AmountKind.Allowed].Reason!.Text, StringComparison.Ordinal);
+
+        // Any rejected procedure packages as if it were paid (a T procedure for two units with G0127 or C9733: nothing is
+        // paid), and the discount does not count it.
+        claim = Edited(Done(Costly) with { Units = 2 }, Done(Stv, "2"), Done(TPackaged, "3"), Done(Procedure, "4"));
+        Assert.Equal(["0.00", "0.00", "1120.00"], Paid(claim)[1..]);
+        Assert.Equal(["0.00", "0.00"], Paid(Edited(Done(Costly) with { Units = 2 }, Done(Stv, "2"), Done(TPackaged, "3")))[1..]);
+    }
+
+    // IOCE specification v27.3, 5.4: a service the code editor marks is the physician fee schedule's when billed under a
+    // therapy plan of care, and advance care planning is on the date of an annual wellness visit, so neither packages nor is
+    // packaged by the hospital's services.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.packaging")]
+    public void Therapy_and_advance_care_planning_can_be_the_physician_fee_schedules()
+    {
+        bool Leaves(params LineRequest[] claim) => !new OppsSystem().Applies(new LineContext(claim[0], new DateBasis(Day, false), Editing) { Claim = claim });
+        Assert.True(Leaves(Done(SometimesTherapy, modifiers: "GP"), Done(Procedure, "2")));
+        Assert.False(Leaves(Done(SometimesTherapy), Done(Procedure, "2")));
+        Assert.False(Leaves(Done(Stv, modifiers: "GP"), Done(Procedure, "2")));
+        Assert.True(Leaves(Done(CarePlanning), Done(Wellness, "2")));
+        Assert.False(Leaves(Done(CarePlanning), Done(Wellness, "2") with { DateOfService = Day.AddDays(1) }));
+
+        // A Q1 service of 150 would otherwise package the lower one.
+        var claim = Edited(Done(Stv), Done(CarePlanning, "2"), Done(Wellness, "3"));
+        Assert.Equal("112.00", claim.Estimate("1").Show()[1]);
+        Assert.Equal("0.00", Edited(Done(Stv), Done(CarePlanning, "2")).Estimate("1").Show()[2]);
+    }
+
+    // IOCE specification v27.3, payer value code QQ, and CMS's OPPS Pricer 2026.2: a device-intensive procedure discontinued
+    // before anesthesia is paid without its device, (5000 - 1000) x 1.12 x 0.5. Beside another paid service the Pricer takes
+    // only the procedure's share of the device off, by rate: 5000 / 5200 = 0.9615, so (5000 - 961.50) x 1.12 x 0.5. Run with
+    // CMS's Pricer on 2027-01-01: October 2026's C9782 with an offset of $9,289.27 at CCN 100007 pays $4,196.51 alone, and
+    // $4,266.78 beside a clinic visit and a skin substitute, which are paid in full.
+    [Fact]
+    [Trait("Req", "ENG-09")]
+    [Trait("Rule", "opps.multiple-procedures")]
+    public void A_procedure_discontinued_before_anesthesia_is_paid_without_its_device()
+    {
+        Assert.Equal(["2240.00"], Paid(Edited(Done(Device, modifiers: BeforeAnesthesia))));
+        Assert.Equal(["2261.56", "224.00"], Paid(Edited(Done(Device, modifiers: BeforeAnesthesia), Done(Service, "2"))));
+        Assert.Equal(["2240.00", "2240.00"], Paid(Edited(Done(Device, modifiers: BeforeAnesthesia), Done(Device, "2", modifiers: [BeforeAnesthesia, Repeated]))));
+
+        // A packaged service has no rate to share by, and one discontinued after anesthesia, or reduced, keeps its device.
+        Assert.Equal(["2240.00", "0.00"], Paid(Edited(Done(Device, modifiers: BeforeAnesthesia), Done(Packaged, "2"))));
+
+        // A drug (G or K) takes no share either: the Pricer does not price it (C9758 before anesthesia with J9039: $4,643.71).
+        Assert.Equal("2240.00", Edited(Done(Device, modifiers: BeforeAnesthesia), Done(Drug, "2")).Estimate("1").Show()[1]);
+        Assert.Equal(["5600.00"], Paid(Edited(Done(Device, modifiers: AfterAnesthesia))));
+        Assert.Equal(["2800.00"], Paid(Edited(Done(Device, modifiers: Reduced))));
+
+        var unread = Editing with { CodeEditor = Dataset("ioce", Release(Editor with { ReadsPackagingLists = false, DeviceOffsets = FrozenDictionary<string, EditorValue[]>.Empty })) };
+        var waiting = Price(Request(Done(Device, modifiers: BeforeAnesthesia)), unread, new OppsSystem()).Requested.Estimate();
+        Assert.Contains("read again", waiting.Amounts[AmountKind.Allowed].Reason!.Details["what"], StringComparison.Ordinal);
+    }
+
+    // CMS's OPPS Pricer 2026.2 (CalculateLineReimbursement2026) multiplies the unrounded rate, the units and the discount and
+    // rounds once, then applies the 340B remedy offset and rounds again: 33 units at 80.01 x 1.12 = 89.6112 are 2,957.17, not
+    // 33 x 89.61 = 2,957.13; at the hospital with the offset, 33 x 80.01 = 2,640.33, times 0.9951 is 2,627.39.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.rate")]
+    public void A_lines_amount_is_rounded_once_after_its_units()
+    {
+        var data = World with { Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate>(Rows) { [Service] = Rate("S", "5521", 80.01m) }.ToFrozenDictionary()))) };
+        Assert.Equal("2957.17", Estimate(Done(Service) with { Units = 33 }, data: data).Show()[1]);
+        Assert.Equal("2627.39", Estimate(Done(Service, ccn: Offset) with { Units = 33 }, data: data).Show()[1]);
     }
 
     // A claim is planned with one quarter's rows; one whose dates fall in two quarters is not, apart from its drugs.
@@ -1709,8 +1991,8 @@ public sealed class OppsTests
         Assert.Equal(ReasonCodes.NotImplementedInRelease, procedure.Estimate("2").Show()[1]);
     }
 
-    // 90 FR 53448, II.A.2.b: a comprehensive APC packages adjunctive services, laboratory tests among them, which this
-    // version cannot tell from those another fee schedule pays; so a status A test on a J1 claim is withheld.
+    // 90 FR 53448, II.A.2.b: a comprehensive APC packages adjunctive services, laboratory tests among them, apart from those
+    // the code editor lists; so without its files a status A test on a J1 claim is withheld.
     [Fact]
     [Trait("Req", "PS-08")]
     [Trait("Rule", "opps.packaging")]
@@ -1718,14 +2000,15 @@ public sealed class OppsTests
     {
         var lab = World with { Lab = Dataset("clinical-lab", Release(new LabRelease(new Dictionary<(string, string), LabRate> { [(PaidLab, "")] = new(On("2026-01-01"), "N", 12, Row("clfs", 2)) }.ToFrozenDictionary()))) };
         var withheld = Price(Request(Done(Primary), Done(PaidLab, "2")), lab, new OppsSystem(), new LabSystem()).Requested.Estimate("2");
-        Assert.Equal(("opps", ReasonCodes.NotImplementedInRelease), (withheld.System, withheld.Show()[0]));
+        Assert.Equal(("opps", ReasonCodes.NoDataForDate), (withheld.System, withheld.Show()[0]));
 
         var alone = Price(Request(Done(Service), Done(PaidLab, "2")), lab, new OppsSystem(), new LabSystem()).Requested.Estimate("2");
         Assert.Equal(("clinical-lab", "12.00"), (alone.System, alone.Show()[0]));
     }
 
     // Chapter 4, 180.7: the OPPS pays nothing for an inpatient-only procedure (status indicator C) or for the other
-    // services on its date; those on other dates are paid. A claim where an exception could apply is not priced.
+    // services on its date; those on other dates are paid. Code editor edit 45: where every such procedure that day is a
+    // separate procedure, and a T service that day or a comprehensive one is on the claim, only the procedure is not paid.
     [Fact]
     [Trait("Req", "PS-08")]
     [Trait("Rule", "opps.packaging")]
@@ -1736,8 +2019,14 @@ public sealed class OppsTests
         Assert.Equal([ReasonCodes.MedicareDoesNotPay, "0.00"], encounter.Estimate("2").Show()[1..3]);
         Assert.Equal("224.00", encounter.Estimate("3").Show()[1]);
 
-        var separate = Encounter(Done(Inpatient), Done(Procedure, "2"));
-        Assert.Equal(ReasonCodes.NotImplementedInRelease, separate.Estimate("2").Show()[1]);
+        Assert.Equal(ReasonCodes.NoDataForDate, Encounter(Done(Inpatient), Done(Procedure, "2")).Estimate("2").Show()[1]);
+        Assert.Equal(ReasonCodes.MedicareDoesNotPay, Edited(Done(Inpatient), Done(Procedure, "2")).Estimate("2").Show()[1]);
+        Assert.Equal(ReasonCodes.MedicareDoesNotPay, Edited(Done(SeparateInpatient), Done(Inpatient, "3"), Done(Procedure, "2")).Estimate("2").Show()[1]);
+        Assert.Equal(ReasonCodes.MedicareDoesNotPay, Edited(Done(SeparateInpatient), Done(Service, "2")).Estimate("2").Show()[1]);
+
+        var separate = Edited(Done(SeparateInpatient), Done(Procedure, "2"), Done(Service, "3"));
+        Assert.Equal(ReasonCodes.OppsNotPaid, separate.Estimate("1").Show()[0]);
+        Assert.Equal(["1120.00", "224.00"], [separate.Estimate("2").Show()[1], separate.Estimate("3").Show()[1]]);
 
         // A test the laboratory fee schedule would pay on another date is not paid on that date either.
         var lab = World with { Lab = Dataset("clinical-lab", Release(new LabRelease(new Dictionary<(string, string), LabRate> { [(Lab, "")] = new(On("2026-01-01"), "N", 12, Row("clfs", 2)) }.ToFrozenDictionary()))) };
@@ -1840,6 +2129,9 @@ public sealed class OppsTests
         Assert.Equal(CheckStatus.Checked, Assert.Single(paired.Estimate("2").Checks, c => c.Rule == "opps.modifiers").Status);
         Assert.Equal(CheckStatus.Checked, Assert.Single(Estimate(Done(Drug, "1", Urban, "JZ")).Checks, c => c.Rule == "opps.modifiers").Status);
     }
+
+    private static string[] Paid(Encounter claim) =>
+        [.. claim.Lines.Select(l => Assert.Single(l.Estimates)).Select(e => e.Amounts[AmountKind.Allowed] is { Value: 0 } || e.Amounts[AmountKind.MedicarePayment] is { Value: 0 } ? "0.00" : e.Show()[1])];
 
     private static LineRequest Done(string code, string id = "1", string? ccn = Urban, params string[] modifiers) =>
         new() { Id = id, Code = code, Modifiers = modifiers, DateOfService = Day, Units = 1, Setting = Hospital, Ccn = ccn };

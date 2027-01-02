@@ -19,25 +19,30 @@ const { load } = require("js-yaml");
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const FILES = "deploy/helm/breaking-b/files";
 
-/** Metrics others export: ASP.NET Core, Npgsql, kube-state-metrics and cAdvisor. */
+/** Metrics others export: ASP.NET Core, the .NET runtime, Npgsql, kube-state-metrics and cAdvisor. */
 export const EXTERNAL = [
   "container_cpu_usage_seconds_total",
   "container_memory_working_set_bytes",
   "db_client_connection_count",
+  "db_client_connection_max",
   "db_client_operation_duration_seconds_bucket",
   "db_client_operation_duration_seconds_count",
   "db_client_operation_duration_seconds_sum",
+  "dotnet_process_memory_working_set_bytes",
   "http_server_request_duration_seconds_bucket",
   "http_server_request_duration_seconds_count",
   "http_server_request_duration_seconds_sum",
+  "kube_cronjob_status_last_successful_time",
   "kube_deployment_spec_replicas",
   "kube_deployment_status_condition",
   "kube_deployment_status_replicas_available",
   "kube_deployment_status_replicas_unavailable",
   "kube_job_status_failed",
-  "kube_job_status_succeeded",
+  "kube_pod_container_resource_limits",
+  "kube_pod_container_status_last_terminated_reason",
   "kube_pod_container_status_restarts_total",
   "kube_pod_container_status_waiting_reason",
+  "kube_pod_owner",
   "kube_pod_status_phase",
 ];
 
@@ -215,14 +220,16 @@ export function compareGrafana(settings) {
 }
 
 /** The processes that run on, whose counters are read with rate() or increase() (ADR 0030). */
-export const LONG_RUNNING = "breakingb-api|breakingb-jobs";
+export const LONG_RUNNING = "breakingb-api|breakingb-jobs|breakingb-watch";
 
 /**
  * Problems with how an expression reads Breaking B's counters: a short-lived process's counter, pushed once under its
  * own instance, has no increase to read, and a long-running one's maximum would count its whole life in every window.
+ * An expression that takes off what each instance had counted when the range began reads both alike.
  */
 export function counterProblems(expr) {
   const problems = [];
+  if (expr.includes("offset $__range")) return problems;
   for (const [, fn, metric, selector = ""] of expr.matchAll(
     /\b(rate|increase|max_over_time)\((breakingb_\w+_total)(\{[^}]*\})?\[/g,
   )) {
@@ -238,10 +245,10 @@ export function counterProblems(expr) {
   return problems;
 }
 
-/** Every expression in a dashboard, with where it is. */
+/** Every expression in a dashboard, the panels of its collapsed rows included, with where it is. */
 export function dashboardQueries(dashboard) {
   const queries = [];
-  for (const panel of dashboard.panels ?? []) {
+  for (const panel of (dashboard.panels ?? []).flatMap((p) => [p, ...(p.panels ?? [])])) {
     for (const target of panel.targets ?? [])
       queries.push({
         where: `${dashboard.title}: ${panel.title}`,
@@ -283,10 +290,12 @@ export function menuProblems(dashboard, uids) {
  */
 export function instantProblems(target) {
   if (!target.instant) return [];
+  const read = target.expr.replace(/\{[^}]*\}/g, "");
   return metricsIn(target.expr)
     .filter((m) => !m.endsWith("_total"))
-    .filter((m) => !target.expr.includes(`last_over_time(${m}[$__range])`))
-    .filter((m) => !target.expr.includes(`timestamp(${m}))[$__range:`))
+    .filter((m) => !read.includes(`increase(${m}[$__range])`))
+    .filter((m) => !read.includes(`last_over_time(${m}[$__range])`))
+    .filter((m) => !read.includes(`timestamp(${m}))[$__range:`))
     .map((m) => `${m} must be read with last_over_time over the range`);
 }
 

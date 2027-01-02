@@ -1,5 +1,6 @@
 using System.ClientModel;
 using System.Globalization;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using BreakingB.Admin;
 using Dapper;
@@ -18,13 +19,19 @@ public sealed record Unavailable(string Reason, string Message)
     public static readonly Unavailable NoAccess = new("no_access", "Foundry refused this instance's account. It needs the Foundry User role on the Foundry resource, and a new role can take 5 minutes or more to work.");
     public static readonly Unavailable NoDeployment = new("no_deployment", "Foundry has no model deployed under the name this instance uses for this. The person who set up AI can run ai check to see which.");
     public static readonly Unavailable SearchRefused = new("search_refused", "Foundry refused the web search. Its web search tool may be turned off for the Azure subscription.");
-    public static readonly Unavailable CutOff = new("cut_off", "The answer was cut off at the output token limit. An Admin can raise it under Administration → Settings → AI features.");
+    public static readonly Unavailable CutOff = new("cut_off", "The answer was cut off at the output token limit. An Admin can raise it under Administration > Settings > AI features.");
     public static readonly Unavailable Upload = new("upload", "AI is never used with uploaded data or results priced from it.");
-    public static readonly Unavailable Cpt = new("cpt", "This involves CPT content, which this instance does not send to AI. An Admin can allow it under Administration → CPT content.");
+    public static readonly Unavailable Cpt = new("cpt", "This involves CPT content, which this instance does not send to AI. An Admin can allow it under Administration > CPT content.");
+
+    /// <summary>The same refusal where only the question has a number that could be a code, and it may be no code at all.</summary>
+    public static readonly Unavailable FiveDigits = new("cpt", "A five-digit number can be a CPT code, so this was not sent to AI. Leave the number out, or write “ZIP” before a ZIP code. An Admin can allow CPT content under Administration > CPT content.");
+
+    /// <summary>Why a question is not searched on the web: it only points at a service whose code may not be sent there.</summary>
+    public static readonly Unavailable NotNamed = new("not_named", "the code it is about is not sent to a web search. Ask again and say what the service is, in words.");
     public static readonly Unavailable Busy = new("busy", "AI is busy, try again shortly.");
     public static readonly Unavailable Failed = new("failed", "AI could not answer. Try again later.");
     public static readonly Unavailable LookupOff = new("lookup_off", "Web lookup is off on this instance.");
-    public static readonly Unavailable DailyAnswers = new("daily_answers", "Today's limit on AI requests is reached. It resets at 00:00 UTC. An Admin can raise it under Administration → Settings → AI features.");
+    public static readonly Unavailable DailyAnswers = new("daily_answers", "Today's limit on AI requests is reached. It resets at 00:00 UTC. An Admin can raise it under Administration > Settings > AI features.");
     public static readonly Unavailable DailyLimit = new("daily_limit", "Today's web lookup limit is reached. It resets at 00:00 UTC.");
     public static readonly Unavailable DailySearches = new("daily_searches", "Today's billable search threshold is reached. It resets at 00:00 UTC.");
     public static readonly Unavailable BatchLimit = new("batch_limit", "Skipped: batch limit reached.");
@@ -158,7 +165,9 @@ public sealed record AiOutcome(AiReply? Reply, Unavailable? Problem)
 /// </summary>
 public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvider clock)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // Nothing serialized here is put into a page, so quotation marks and apostrophes stay themselves: escaped for HTML, and
+    // again inside the request, they were 40 percent of what a question sent.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public async Task<AiOutcome> AskAsync(AiRequest request, CancellationToken cancellationToken)
     {

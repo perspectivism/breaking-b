@@ -1255,6 +1255,11 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
         await Expect(edits).ToContainTextAsync("edit_mue.txt row 1");
         await Expect(page.Locator(".hint.coding-edits")).ToContainTextAsync("CMS coding edits, for reference; they change no amount:");
         Assert.False(await page.OverflowsAsync(), "Scrolls sideways.");
+
+        // CMS's own file names are longer than these, with no space to break at.
+        await page.SetViewportSizeAsync(320, 800);
+        await edits.Locator(".source").First.EvaluateAsync("e => { e.textContent = 'MCR_MUE_DMESupplierServices_Eff_10-01-2026_AlphaNumeric.txt row 1'; }");
+        Assert.False(await page.OverflowsAsync(), $"Scrolls sideways at 320 px: {await page.PastTheEdgeAsync()}");
     }
 
     // The synthetic visit at the synthetic hospital, wage index 1: $100.00 allowed (TestWorld).

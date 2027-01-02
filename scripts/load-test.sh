@@ -20,9 +20,10 @@
 # files with 1, 2 and 4 warm workers, and one-line prices a second
 # (tests/load/throughput.js) from one and from two API processes.
 #
-# Every API and worker process is held to one processor of its own, as a
-# pod's CPU limit would; PostgreSQL and k6 are not held. Needs four
-# processor cores.
+# Every API and worker process is held to one processor; the first worker
+# shares the API process's. The chart's pods only request processor time and
+# have no such limit. PostgreSQL and k6 are not held. Needs four processor
+# cores.
 #
 # Writes .tmp/load-test-result.json: commit, seed, the bundle and releases
 # priced with, and the figures; nothing about the machine. A run on one

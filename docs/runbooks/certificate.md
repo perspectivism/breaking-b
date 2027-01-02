@@ -6,7 +6,7 @@ Abbreviations: architecture decision record (ADR), identity and access managemen
 
 ## What it means
 
-After it expires, browsers and clients refuse to connect. `api` reads the certificate from its own public address every hour. Grafana has the same certificate under a name of its own, which the alert does not look at.
+After it expires, browsers and clients refuse to connect. `api` reads the certificate from its own public address every hour; the **Application** dashboard shows the days left. Grafana has the same certificate under a name of its own, which the alert does not look at.
 
 ## Check
 

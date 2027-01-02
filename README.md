@@ -17,7 +17,7 @@
 
 **Breaking B breaks down what Medicare Part B pays, step by step: an estimate for one service or a whole claim, what the patient owes, and the math and official source behind every number.** Type a code or a description, a date of service and a ZIP code. It finds every Medicare price list that applies, applies Medicare's payment rules, and gives each number with the file and row it came from at the Centers for Medicare & Medicaid Services (CMS). It is free and open source, and runs on your own computer or in your own Azure subscription.
 
-It covers Original Medicare (fee-for-service) Part B: not Medicare Advantage plans, Medicaid or commercial payers, whose rates and rules differ, nor what Medicare owes when it pays second.
+It covers Original Medicare (fee-for-service) Part B: not Medicare Advantage plans, Medicaid or commercial payers, whose rates and rules differ, nor what Medicare owes when it pays second. It prices a service; it does not decide whether Medicare covers it for a patient.
 
 Price one service, a visit or a whole claim file. See which lines Medicare's coding edits would deny before you bill. When Medicare's payment arrives, compare it with the estimates to list the lines paid less or more than estimated, or denied. Programs and artificial intelligence (AI) assistants get the same estimates. Optional AI answers questions about an estimate and cites the calculation and CMS documents; it never calculates a price.
 
@@ -29,8 +29,8 @@ Price one service, a visit or a whole claim file. See which lines Medicare's cod
     <th>Check what Medicare paid</th>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with the estimated total and who pays it, a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay." width="405"></td>
-    <td><img src="docs/screenshots/job-reconciliation.png" alt="A complete 837P job's payment reconciliation: a bar and five boxes with the share of lines that match, the amounts paid less and more than estimated, a denied line and a line not compared; two codes to check, each with its amounts; the lines, most money to check first, each with its estimated payment, what Medicare paid, the difference, the result with its reason in words, and the adjustments as reported; the downloads; and the 835 file and the comparison with an earlier day, folded." width="385"></td>
+    <td><img src="docs/screenshots/results.png" alt="An estimate for a synthetic cane with the estimated total and who pays it, a note that the Part B deductible was not entered, the allowed amount of $80.00, who pays it if the deductible is met and if none of it is paid, an Attention note naming the rental check it needs claims for, and the math: the amount Medicare allows and, if the deductible is met, what the patient and Medicare pay." width="407"></td>
+    <td><img src="docs/screenshots/job-reconciliation.png" alt="A complete 837P job's payment reconciliation: a bar and five boxes with the share of lines that match, the amounts paid less and more than estimated, a denied line and a line not compared; two codes to check, each with its amounts; the lines, most money to check first, each with its estimated payment, what Medicare paid, the difference, the result with its reason in words, and the adjustments as reported; the downloads; and the 835 file and the comparison with an earlier day, folded." width="383"></td>
   </tr>
 </table>
 
@@ -70,7 +70,7 @@ Breaking B is an independent open-source project. It is not affiliated with, end
 - **One place for Part B pricing.** Physician fee schedule, hospital outpatient (Outpatient Prospective Payment System, OPPS), ambulatory surgical center (ASC), anesthesia, ambulance, durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), clinical lab, Part B drugs, vaccine administration and the clinicians a critical access hospital bills for, priced side by side. Results are Original Medicare Part B estimates, not adjudicated payments: Breaking B prices contractor-priced services from Medicare contractor fee schedules where it has them, flags the rest, and says which checks it could not complete.
 - **Office visits and surgeries too.** Services billed with Current Procedural Terminology (CPT) codes are priced once an Admin accepts, during setup, the license CMS shows for its files. Medicare's coding edit tables need the same acceptance, also to check other codes; without it each line says that the edits were not checked. Your organization needs the right to use CPT: [Code set licensing](#code-set-licensing).
 - **Every number explained.** Each result shows the formula with the real values substituted, every adjustment in the order CMS applies it, the dataset version, the source file and row each value came from, and a link to the CMS source.
-- **Checked against CMS.** The [accuracy report](docs/accuracy.md) compares prices with amounts CMS publishes, to the cent, on every change, and says what each comparison can and cannot prove.
+- **Checked against CMS.** The [accuracy report](docs/accuracy.md) compares equipment, ambulance, drug and laboratory travel prices with amounts CMS publishes, to the cent, on every change, and says what each comparison can and cannot prove. Physician, hospital outpatient, surgical center and laboratory prices are compared where the licensed files are held; each [payment system's page](docs/payment-systems/README.md) says how.
 - **Past and upcoming dates.** Prices are calculated against the data and rules in effect on the date of service, so past claims price correctly after CMS publishes new rates. The 2027 physician, hospital outpatient and surgical center payment rules are built in; hospital outpatient and surgical center estimates use CMS's final-rule rates, labeled, until it posts the January 2027 files.
 - **Kept current automatically.** Breaking B checks CMS every day for new and corrected files, checks each one, and holds a file that fails a check while the last good one keeps pricing. A file that changed far more than usual is flagged for an Admin, who can roll it back. When a publisher moves a source, optional AI can help an Admin find its new location.
 - **Yours to run.** One computer with Docker, or your own Azure subscription with Microsoft Entra sign-in, a private database and no stored secrets ([estimated cost](docs/specification/costs.md)).
@@ -160,7 +160,7 @@ curl -fsSL https://github.com/perspectivism/breaking-b/releases/download/v0.1.0/
 
 Accept the defaults and confirm the cost estimate. The script prints your web addresses; to print them again, download `deploy.sh` from the release and run `bash deploy.sh --show-endpoints` on any signed-in machine. Sign in to the web app, where you are an Admin, and finish [first-run setup](docs/deployment/first-run.md).
 
-The command installs the latest release. To read the script before running it, download `deploy.sh` from that release.
+The command installs the release its address names. To read the script before running it, download `deploy.sh` from that release.
 
 ### Run locally
 
@@ -247,13 +247,13 @@ See [docs/mcp.md](docs/mcp.md).
 | 2 processes | 1,781                     | 2,209                    |
 | 4 processes | 4,040                     | Not measured             |
 
-**Response times with 25 users:**
+**Response times:**
 
-| Measured                           | Target          | Result     |
-| ---------------------------------- | --------------- | ---------- |
-| Price one line, 95th percentile    | Under 200 ms    | 9.9 ms     |
-| Search for a code, 95th percentile | Under 300 ms    | 143.6 ms   |
-| Price a 10,000-line file           | Under 5 minutes | 43 seconds |
+| Measured | Target | Result |
+| --- | --- | --- |
+| Price one line with 25 users, 95th percentile | Under 200 ms | 9.9 ms |
+| Search for a code with 25 users, 95th percentile | Under 300 ms | 143.6 ms |
+| Price a 10,000-line file from queued, including the start of the worker | Under 5 minutes | 43 seconds |
 
 Measured locally in January 2027, each API and worker process limited to one processor, with equipment, ambulance and drug services and no NCCI edits. Azure results will follow. One worker prices one file, so extra workers shorten the queue, not a single file.
 

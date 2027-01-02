@@ -37,6 +37,14 @@ export function billerOf(
   }
 }
 
+/** Who an estimate on part of a line pays: the hospital or surgery center, the clinician or the supplier; else empty. */
+export function payeeOf(estimate: {
+  readonly paymentSystem: string;
+  readonly payee?: string | null;
+}): string {
+  return estimate.payee === 'facility' ? billerOf(estimate) : (estimate.payee ?? '');
+}
+
 /** "the hospital’s claim", for an estimate on it; empty where there is one claim. */
 export function claimOf(estimate: Parameters<typeof billerOf>[0]): string {
   const biller = billerOf(estimate);

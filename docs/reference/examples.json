@@ -248,7 +248,7 @@
         "bundleId": "1",
         "engineVersion": "0.1.0",
         "publishedAsOf": null,
-        "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+        "note": "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient\u0027s record.",
         "notes": [],
         "lines": [
           {
@@ -759,7 +759,7 @@
         "bundleId": "1",
         "engineVersion": "0.1.0",
         "publishedAsOf": null,
-        "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+        "note": "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient\u0027s record.",
         "notes": [],
         "lines": [
           {
@@ -1587,7 +1587,7 @@
         "bundleId": "1",
         "engineVersion": "0.1.0",
         "publishedAsOf": null,
-        "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+        "note": "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient\u0027s record.",
         "notes": [],
         "lines": [
           {
@@ -2046,7 +2046,7 @@
         "bundleId": "1",
         "engineVersion": "0.1.0",
         "publishedAsOf": null,
-        "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+        "note": "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient\u0027s record.",
         "notes": [],
         "lines": [
           {
@@ -5160,6 +5160,7 @@
           "claimsRead": 2,
           "linesRead": 2,
           "claimsSkipped": 0,
+          "claimsOtherInsurer": 0,
           "claimsFlagged": 0,
           "linesPriced": 0
         },
@@ -5200,6 +5201,7 @@
           "claimsRead": 2,
           "linesRead": 2,
           "claimsSkipped": 0,
+          "claimsOtherInsurer": 0,
           "claimsFlagged": 0,
           "linesPriced": 0
         },
@@ -5240,6 +5242,7 @@
               "claimsRead": 2,
               "linesRead": 2,
               "claimsSkipped": 0,
+              "claimsOtherInsurer": 0,
               "claimsFlagged": 0,
               "linesPriced": 2
             },
@@ -5264,6 +5267,7 @@
         "claimsRead": 2,
         "linesRead": 2,
         "claimsSkipped": 0,
+        "claimsOtherInsurer": 0,
         "counts": [
           {
             "status": "priced",
@@ -5678,6 +5682,7 @@
           "claimsRead": 2,
           "linesRead": 2,
           "claimsSkipped": 0,
+          "claimsOtherInsurer": 0,
           "counts": [
             {
               "status": "priced",
@@ -6361,6 +6366,7 @@
           "claimsRead": 1,
           "linesRead": 1,
           "claimsSkipped": 0,
+          "claimsOtherInsurer": 0,
           "claimsFlagged": 1,
           "linesPriced": 0
         },
@@ -6478,6 +6484,7 @@
           "claimsRead": 1,
           "linesRead": 1,
           "claimsSkipped": 0,
+          "claimsOtherInsurer": 0,
           "claimsFlagged": 0,
           "linesPriced": 0
         },
@@ -7328,6 +7335,7 @@
               "claimsRead": 2,
               "linesRead": 2,
               "claimsSkipped": 0,
+              "claimsOtherInsurer": 0,
               "claimsFlagged": 0,
               "linesPriced": 2
             },
@@ -7964,7 +7972,7 @@
           {
             "dataset": "ioce",
             "title": "Integrated Outpatient Code Editor data files",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -8486,7 +8494,7 @@
           {
             "dataset": "ioce",
             "title": "Integrated Outpatient Code Editor data files",
-            "version": 2,
+            "version": 3,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -9876,7 +9884,7 @@
         "searchedFor": null,
         "priceAgain": null,
         "model": "gpt-6-luna-2026-01-01",
-        "promptVersion": "question-13"
+        "promptVersion": "question-14"
       }
     }
   },

@@ -56,9 +56,11 @@ public sealed class OppsSystem : PaymentSystem
     // The 340B remedy offset, for the hospitals in addendum R (addendum B's notes).
     private static readonly FrozenSet<string> Offset = FrozenSet.Create("J1", "J2", "P", "Q1", "Q2", "Q3", "R", "S", "S1", "T", "U", "V");
 
-    // Not raised for a rural sole community hospital: separately paid drugs and biologicals, brachytherapy sources, items
-    // paid at charges reduced to cost and pass-through devices (chapter 4, 10.6.1; 90 FR 53448).
-    private static readonly FrozenSet<string> NotRural = FrozenSet.Create("F", "G", "H", "H1", "K", "K1", "U");
+    // Not raised for a rural sole community hospital: separately paid drugs and biologicals, items paid at charges reduced
+    // to cost and pass-through devices (chapter 4, 10.6.1; 42 CFR 419.43(g)(4)). The yearly rules add brachytherapy sources
+    // (90 FR 53448), which neither of those names and CMS's OPPS Pricer 2026.2 raises (BloodProductAndBrachytherapy2026):
+    // what CMS pays is followed here, and the estimate says so.
+    private static readonly FrozenSet<string> NotRural = FrozenSet.Create("F", "G", "H", "H1", "K", "K1");
 
     // Raised for a rural sole community hospital: not the indicators above, nor skin substitutes (S1), which CMS's OPPS
     // Pricer 2026.2 leaves out of the adjustment (calculateWageAdjustedPaymentAndSchAdj).
@@ -125,6 +127,34 @@ public sealed class OppsSystem : PaymentSystem
     // unpriced, as elsewhere.
     public override bool ReadsLevelOneModifiers => true;
 
+    /// <summary>
+    /// The code editor's files for the line's date with the lists packaging needs, or why the line cannot use them: what
+    /// <see cref="EditorOf"/> says, or the files were loaded before this version read those lists.
+    /// </summary>
+    internal static (CodeEditorData? Data, Reason? Problem) PackagingLists(LineContext line)
+    {
+        var (editor, problem) = EditorOf(line);
+        return editor is { ReadsPackagingLists: false }
+            ? (null, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling what the claim packages until CMS's code editor files are read again for their packaging lists, which the next check for new files does")))
+            : (editor, problem);
+    }
+
+    /// <summary>The code's row on those lists; null when they cannot be used or do not have it.</summary>
+    internal static EditorCode? Packages(LineContext line, LineRequest other) =>
+        PackagingLists(line with { Line = other }).Data?.Code(other.Code, line.Day);
+
+    private static readonly FrozenSet<string> TherapyPlans = FrozenSet.Create("GN", "GO", "GP");
+
+    /// <summary>
+    /// Whether the physician fee schedule pays the hospital for a service the OPPS pays or packages otherwise: a wound care
+    /// or similar service under a therapy plan, and advance care planning on the date of an annual wellness visit. The code
+    /// editor gives the line status indicator A, and no service on the claim packages it.
+    /// </summary>
+    internal static bool PaidByPhysicianSchedule(LineContext line, LineRequest other) =>
+        Packages(line, other) is { } code
+        && ((code.TherapyConditional && other.Modifiers.Any(TherapyPlans.Contains))
+            || (code.AdvanceCarePlanning && ClaimOf(line).Any(l => l.DateOfService == other.DateOfService && Packages(line, l) is { AnnualWellnessVisit: true })));
+
     private static readonly string[] OwnRoles =
     [
         PaymentModifierRoles.Bilateral, PaymentModifierRoles.DistinctService, PaymentModifierRoles.EditAssociated, PaymentModifierRoles.ReducedServices, PaymentModifierRoles.RepeatByOtherPractitioner, PaymentModifierRoles.RepeatBySamePractitioner,
@@ -190,13 +220,12 @@ public sealed class OppsSystem : PaymentSystem
 
     /// <summary>
     /// Whether a coding edit denies the line, or the code editor rejects it: an inherently bilateral procedure billed more
-    /// than once on its date without a repeat procedure modifier (edit 17). Packaging and the discount ignore it (IOCE
-    /// specification, 5.3, 5.4.1, 5.5).
+    /// than once on its date without a repeat procedure modifier (edit 17). The discount ignores it (IOCE specification, 5.3).
     /// </summary>
     internal static bool Rejected(LineContext line) =>
         Engine.CodingEdits.DeniedOnHospitalClaim(line).Contains(line.Line.Id) || InherentlyBilateralTwice(line);
 
-    private static bool InherentlyBilateralTwice(LineContext line) =>
+    internal static bool InherentlyBilateralTwice(LineContext line) =>
         EditorOf(line).Data?.Code(line.Line.Code, line.Day) is { Bilateral: BilateralKind.Inherent }
         && Repeated(line, RowOf(line))?.Code is ReasonCodes.LinesConflict or ReasonCodes.InputInvalid;
 
@@ -246,16 +275,22 @@ public sealed class OppsSystem : PaymentSystem
 
         if (RowOf(line) is { } row)
         {
-            // Chapter 4, 180.7: no other service on the date of an inpatient-only procedure is paid, whoever would pay it.
-            if (row.Indicator != OppsClaim.InpatientOnlyIndicator && OnInpatientOnlyDate(line))
+            // What the claim decides for a line is the OPPS's, whoever would pay it on another claim: a comprehensive APC
+            // packages a service another fee schedule pays elsewhere (90 FR 53448, II.A.2.b), and no other service on the
+            // date of an inpatient-only procedure is paid (chapter 4, 180.7).
+            if (OppsClaim.Of(line).Outcome(line.Line.Id) is not null || (line.Data.Opps.On(line.Day) is null && CouldDecide(line, row)))
             {
                 return true;
             }
 
-            // A comprehensive APC may package a service another fee schedule pays elsewhere (90 FR 53448, II.A.2.b).
+            if (PaidByPhysicianSchedule(line, line.Line))
+            {
+                return false;
+            }
+
             if (row.Indicator is "A" or "Y")
             {
-                return HasComprehensive(line) || Unseen(line).Count > 0;
+                return Unseen(line).Count > 0;
             }
 
             return row.Indicator != "Q4" || PackagesLab(line) || Unseen(line).Count > 0;
@@ -289,7 +324,7 @@ public sealed class OppsSystem : PaymentSystem
         // content, which the OPPS prices as the engine does (Pays).
         var row = release.Data.Find(code);
         return (row is not null || (CodeShape.IsLevelOne(code) && data.WithoutLevelOne.Contains(release.Release)))
-            && OppsClaim.DependsOnUnseen(row, code, sameDate, data.OppsApc.On(day)?.Data);
+            && OppsClaim.DependsOnUnseen(data, day, row, code, sameDate);
     }
 
     /// <summary>Whether addendum B gives the code status indicator C, an inpatient-only procedure, on the date.</summary>
@@ -310,15 +345,16 @@ public sealed class OppsSystem : PaymentSystem
     /// <summary>Whether two lines of a request are one hospital's outpatient claim.</summary>
     internal static bool SameClaim(LineRequest a, LineRequest b) => a.Setting == Setting && b.Setting == Setting && a.Ccn == b.Ccn;
 
-    // Whether the line's claim has a comprehensive service (status indicator J1).
-    private static bool HasComprehensive(LineContext line) => OppsClaim.Considered(line).Any(l => RowOf(line, l.Code)?.Indicator == "J1");
+    // Without the hospital's rates for the date, the claim is not planned, and the newest rates show whether it could have
+    // decided the line: a comprehensive service for one another schedule pays, or an inpatient-only procedure on its date.
+    private static bool CouldDecide(LineContext line, OppsRate row) =>
+        OppsClaim.Considered(line).Any(l => l.Id != line.Line.Id && RowOf(line, l.Code)?.Indicator is var other
+            && ((other == "J1" && row.Indicator is "A" or "Y") || (other == OppsClaim.InpatientOnlyIndicator && row.Indicator != OppsClaim.InpatientOnlyIndicator && l.DateOfService == line.Line.DateOfService)));
 
-    // Whether another line of the claim on the line's date is an inpatient-only procedure.
-    private static bool OnInpatientOnlyDate(LineContext line) =>
-        OppsClaim.Considered(line).Any(l => l.Id != line.Line.Id && l.DateOfService == line.Line.DateOfService && RowOf(line, l.Code)?.Indicator == OppsClaim.InpatientOnlyIndicator);
-
-    // A valid service on the claim with a status indicator that packages a laboratory test with status indicator Q4.
-    private static bool PackagesLab(LineContext line) => OppsClaim.Considered(line).Any(l => PackagingLab(line, l) && !Invalid(line, l));
+    // A valid service on the claim with a status indicator that packages a laboratory test with status indicator Q4, or a
+    // comprehensive APC that packages the claim though an edit denies its procedure.
+    private static bool PackagesLab(LineContext line) =>
+        OppsClaim.Considered(line).Any(l => PackagingLab(line, l) && !Invalid(line, l) && !PaidByPhysicianSchedule(line, l)) || OppsClaim.Of(line).Comprehensive;
 
     private static bool PackagingLab(LineContext line, LineRequest other) =>
         RowOf(line, other.Code)?.Indicator is "J1" or "J2" or "S" or "T" or "V" or "Q1" or "Q2" or "Q3";
@@ -386,23 +422,23 @@ public sealed class OppsSystem : PaymentSystem
                     draft.Trace.Add(Rate, "OPPS payment amount", Operation.Take, [new TraceValue("No payment", 0, new StatedByRule(Packaging))], facts: [indicator]);
                     draft.NotPaid(denied.Reason);
                     return null;
+                case OppsClaim.Packaged packaged:
+                    draft.Trace.Add(Rate, "OPPS payment amount", Operation.Take, [new TraceValue("No separate payment", 0, new StatedByRule(Packaging))], facts: [indicator]);
+                    draft.NotPaid(packaged.Label);
+                    return null;
                 case OppsClaim.Withheld withheld:
                     draft.Unavailable(withheld.Reason);
                     return null;
+                case OppsClaim.PaidAs paid:
+                    return Through(line, draft, paid, [indicator]);
                 default:
                     break;
             }
         }
 
-        if (row.Indicator is "A" or "Y")
+        if (row.Indicator is "A" or "Y" || (row.Indicator == "Q4" && !PackagesLab(line)))
         {
-            draft.Unavailable(Unseen(line) is { Count: > 0 } unseen ? OppsClaim.Linked(unseen) : new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"telling whether the comprehensive APC on the claim packages a service with status indicator {row.Indicator}, which no file this version reads shows")));
-            return null;
-        }
-
-        if (row.Indicator == "Q4" && !PackagesLab(line))
-        {
-            // Whether a line the claim cannot see packages the test decides who pays it (EDI-07).
+            // Whether a line the claim cannot see packages the service decides who pays it (EDI-07).
             draft.Unavailable(OppsClaim.Linked(Unseen(line)));
             return null;
         }
@@ -500,6 +536,25 @@ public sealed class OppsSystem : PaymentSystem
         }
 
         return Adjust(line, draft, national, row.Indicator, row.Apc, modifiers, facts);
+    }
+
+    /// <summary>The rate at the hospital of the APC the claim pays the line through, once; null, saying why, when it cannot be worked out.</summary>
+    internal static TraceValue? Through(LineContext line, Draft draft, OppsClaim.PaidAs paid, IReadOnlyList<TraceFact> facts)
+    {
+        // The APC's indicator, not the line's own, decides what the hospital must supply, such as its wage index. CMS's
+        // payers (J1, J2, V and Q3) are all wage adjusted, so this only guards the rule's order.
+        var hospital = HospitalOf(line, paid.Apc.Indicator, paid.Apc.Apc);
+        var modifiers = OppsModifiers.Of(line, paid.Apc.Indicator, paid.Apc.Apc, hospital.RuralSch);
+        if ((hospital.Problem ?? modifiers.Problem) is { } problem)
+        {
+            draft.Unavailable(problem);
+            return null;
+        }
+
+        var apcs = line.Data.OppsApc.On(line.Day)!;
+        var national = new TraceValue($"National unadjusted rate of APC {paid.Apc.Apc}", paid.Apc.Rate!.Value, line.Data.OppsApc.Source(apcs, paid.Apc.Row, "rate", line.Day));
+        var title = new TraceFact("APC", $"{paid.Apc.Apc} {paid.Apc.Title}", line.Data.OppsApc.Source(apcs, paid.Apc.Row, "title", line.Day));
+        return Adjust(line, draft, national, paid.Apc.Indicator, paid.Apc.Apc, modifiers, [.. facts, title]);
     }
 
     /// <summary>What the hospital's rate is adjusted with, or why it cannot be.</summary>
@@ -673,9 +728,11 @@ public sealed class OppsSystem : PaymentSystem
 
     /// <summary>
     /// The rate for one unit at the hospital (90 FR 53448, section II.H, steps 1 to 7): the national rate at the shares its
-    /// modifiers leave (<see cref="OppsModifiers"/>); reduced for failing quality
-    /// reporting and rounded, times the 340B remedy offset; 60 percent of it adjusted by the hospital's wage index; raised
-    /// for a rural sole community hospital. The inputs are those <see cref="HospitalOf"/> found.
+    /// modifiers leave (<see cref="OppsModifiers"/>); reduced for failing quality reporting and rounded; less the device a
+    /// procedure discontinued before anesthesia did not use; raised for a rural sole community hospital; and 60 percent of
+    /// it adjusted by the hospital's wage index. Not rounded: CMS's OPPS Pricer rounds the line's amount, after the units
+    /// and any discount, and then applies the 340B remedy offset, which the draft keeps for <see cref="Total"/>. The inputs
+    /// are those <see cref="HospitalOf"/> found.
     /// </summary>
     internal static TraceValue Adjust(LineContext line, Draft draft, TraceValue national, string indicator, string? apc, OppsModifiers.Reading modifiers, IReadOnlyList<TraceFact> facts)
     {
@@ -685,7 +742,13 @@ public sealed class OppsSystem : PaymentSystem
             facts = [];
         }
 
+        draft.AfterRounding = null;
         var hospital = HospitalOf(line, indicator, apc);
+        if (!hospital.Known)
+        {
+            national = LessDevice(national);
+        }
+
         if (hospital is { Area: var (area, areas) } && Wage.Contains(indicator) && line.Data.Policy.Find(LaborShare, line.Day) is { } areaShare)
         {
             draft.Geography = Geography.Local;
@@ -702,7 +765,7 @@ public sealed class OppsSystem : PaymentSystem
             var labor = draft.Trace.Add(WageIndex, "Labor-related portion", Operation.Multiply, [national, new TraceValue("Labor-related share", areaShare.Value, new PolicySource(areaShare), ValueFormat.Percent)], facts: [.. facts, .. located, place]);
             var adjusted = draft.Trace.Add(WageIndex, "Labor-related portion, wage adjusted", Operation.Multiply, [labor, index]);
             var other = draft.Trace.Add(WageIndex, "Other portion", Operation.Multiply, [national, new TraceValue("Other share", 1 - areaShare.Value, new PolicySource(areaShare), ValueFormat.Percent)]);
-            return draft.Trace.Add(Rate, "OPPS rate for one unit in the area", Operation.Add, [adjusted, other], true);
+            return draft.Trace.Add(Rate, "OPPS rate for one unit in the area", Operation.Add, [adjusted, other]);
         }
 
         if (!hospital.Known)
@@ -737,6 +800,8 @@ public sealed class OppsSystem : PaymentSystem
             facts = [];
         }
 
+        rate = LessDevice(rate);
+
         // CMS's OPPS Pricer raises the national rate for a rural sole community hospital and rounds it to the cent before
         // the wage adjustment, and applies the 340B remedy offset after it (calculateWageAdjustedPaymentAndSchAdj).
         if (!modifiers.Nonexcepted && hospital.RuralSch && RuralRaises(indicator) && policy.Find(RuralFactor, line.Day) is { } rural)
@@ -744,6 +809,10 @@ public sealed class OppsSystem : PaymentSystem
             var listed = row is not null ? new TraceFact("Rural sole community hospital", "Y", line.Data.OppsHospitals.Source(hospital.Release!, row.Row, "rural_sch", line.Day)) : psf!.RuralFact(line);
             rate = draft.Trace.Add(RuralAdjustment, "Rate raised for a rural sole community hospital", Operation.Multiply, [rate, new TraceValue("Rural adjustment", rural.Value, new PolicySource(rural), ValueFormat.Number)], true, [.. facts, listed]);
             facts = [];
+            if (indicator == "U")
+            {
+                draft.Assume(RuralAdjustment, "the adjustment for a rural sole community hospital applies to brachytherapy sources, as CMS's own pricing program applies it, though CMS's yearly payment rule leaves them out of it");
+            }
         }
 
         if (Wage.Contains(indicator) && policy.Find(LaborShare, line.Day) is { } share)
@@ -764,10 +833,9 @@ public sealed class OppsSystem : PaymentSystem
             var adjusted = draft.Trace.Add(WageIndex, "Labor-related portion, wage adjusted", Operation.Multiply, [labor, index]);
             var other = draft.Trace.Add(WageIndex, "Other portion", Operation.Multiply, [rate, new TraceValue("Other share", 1 - share.Value, new PolicySource(share), ValueFormat.Percent)]);
             other = living is null ? other : draft.Trace.Add(CostOfLiving, "Other portion, raised for the cost of living", Operation.Multiply, [other, living]);
-            rate = draft.Trace.Add(WageIndex, "Wage-adjusted rate", Operation.Add, [adjusted, other]);
+            rate = draft.Trace.Add(WageIndex, "OPPS rate for one unit at the hospital", Operation.Add, [adjusted, other]);
             facts = [];
         }
-
         else if (living is not null)
         {
             // A payment with no wage-adjusted portion is raised whole (91 FR 70284, section X.C).
@@ -781,12 +849,92 @@ public sealed class OppsSystem : PaymentSystem
             && policy.Find(OffsetRatio, line.Day) is { } offset)
         {
             var listed = new TraceFact("Listed in addendum R", ccn, line.Data.OppsRule.Source(hospital.Rule!, hospital.Rule!.Data.RemedyOffset[ccn], "ccn", line.Day));
-            rate = draft.Trace.Add(RemedyOffset, "Rate after the 340B remedy offset", Operation.Multiply, [rate, new TraceValue("Remedy offset ratio", offset.Value, new PolicySource(offset), ValueFormat.Number)], facts: [.. facts, listed]);
-            facts = [];
+            draft.AfterRounding = (new TraceValue("Remedy offset ratio", offset.Value, new PolicySource(offset), ValueFormat.Number), listed);
         }
 
-        // CMS lists drug rates to a tenth of a cent, so only the line's amount is rounded.
-        return draft.Trace.Add(Rate, "OPPS rate for one unit at the hospital", Operation.Take, [rate], indicator is not ("G" or "K"), [.. facts, named]);
+        return Wage.Contains(indicator) ? rate : draft.Trace.Add(Rate, "OPPS rate for one unit at the hospital", Operation.Take, [rate], facts: [.. facts, named]);
+
+        // CMS's OPPS Pricer takes the device's part off the national rate, before it is adjusted for the hospital
+        // (CalculateTerminatedProcedureDeviceOffset).
+        TraceValue LessDevice(TraceValue before)
+        {
+            if (DeviceNotUsed(line) is not { } device)
+            {
+                return before;
+            }
+
+            before = draft.Trace.Add(MultipleProcedures, "Rate without the device, not used before anesthesia", Operation.Subtract, [before, device with { Value = Math.Min(device.Value, before.Value) }], facts: facts);
+            facts = [];
+            return before;
+        }
+    }
+
+    /// <summary>
+    /// What CMS takes off the rate of a device-intensive procedure discontinued before anesthesia, for the device not used:
+    /// the code editor's amount for the code (IOCE specification, payer value code QQ). Nothing for a reduced service.
+    /// CMS's OPPS Pricer 2026.2 spreads the claim's amounts over every line it pays, by their rates, and takes only the
+    /// procedure's own part off (CalculateTotalsStep2, CalculateTerminatedProcedureDeviceOffset).
+    /// </summary>
+    internal static TraceValue? DeviceNotUsed(LineContext line)
+    {
+        if (OwnDevice(line) is not { } own || EditorOf(line).Data is not { } editor)
+        {
+            return null;
+        }
+
+        var source = line.Data.CodeEditor.Source(line.Data.CodeEditor.On(line.Day)!, own.Row, "offset_amount", line.Day);
+        var lines = OppsClaim.Considered(line).Where(l => !Rejected(line with { Line = l })).ToList();
+        var total = Math.Round(lines.Where(l => TakesDeviceOff(line, l) && OppsClaim.Of(line).Outcome(l.Id) is not (OppsClaim.Packaged or OppsClaim.Denied)).Sum(l => editor.DeviceOffset(l.Code, line.Day)?.Value ?? 0), 2, MidpointRounding.AwayFromZero);
+        var part = Math.Round(NationalRate(line) / lines.Sum(l => NationalRate(line with { Line = l })), 4, MidpointRounding.AwayFromZero);
+        return new TraceValue(part == 1 ? "Device part of the rate" : "Device part of the rate, shared over the claim's paid lines by rate", Math.Round(total * part, 2, MidpointRounding.AwayFromZero), source);
+    }
+
+    /// <summary>The device part of the procedure's own rate, where CMS takes it off; null otherwise.</summary>
+    internal static EditorValue? OwnDevice(LineContext line) =>
+        TakesDeviceOff(line, line.Line) ? EditorOf(line).Data?.DeviceOffset(line.Line.Code, line.Day) : null;
+
+    // The national rate for one unit CMS's OPPS Pricer counts for a line: zero when packaged or not paid, and after the cuts
+    // for a modifier and for failing quality reporting (PerformApcAdjustments2026). It counts no drug (G or K), which it does
+    // not price.
+    private static decimal NationalRate(LineContext line)
+    {
+        var row = RowOf(line);
+        var (indicator, apc, rate) = OppsClaim.Of(line).Outcome(line.Line.Id) switch
+        {
+            OppsClaim.Packaged or OppsClaim.Denied => (null, null, 0),
+            OppsClaim.PaidAs paid => (paid.Apc.Indicator, paid.Apc.Apc, paid.Apc.Rate ?? 0),
+            _ => PaidByPhysicianSchedule(line, line.Line) ? (null, null, 0) : (row?.Indicator, row?.Apc, row?.Rate ?? 0),
+        };
+        if (rate == 0 || indicator is "G" or "K")
+        {
+            return 0;
+        }
+
+        var hospital = HospitalOf(line, indicator!, apc);
+        var modifiers = OppsModifiers.Of(line, indicator!, apc, hospital.RuralSch);
+        rate = modifiers.Cuts.Aggregate(rate, (value, cut) => Math.Round(value * cut.Share.Value, 2, MidpointRounding.AwayFromZero));
+        return !modifiers.Nonexcepted && hospital.Met == false && Reduced.Contains(indicator!) && hospital.NewTechnology == false && line.Data.Policy.Find(ReportingRatio, line.Day) is { } ratio
+            ? Math.Round(rate * ratio.Value, 2, MidpointRounding.AwayFromZero)
+            : rate;
+    }
+
+    private static bool TakesDeviceOff(LineContext line, LineRequest other)
+    {
+        var context = line with { Line = other };
+        return PaymentModifierRoles.Has(context, PaymentModifierRoles.TerminatedBeforeAnesthesia) && EditorOf(context).Data?.Code(other.Code, line.Day) is { TerminatedDevice: true };
+    }
+
+    /// <summary>
+    /// The line's amount as CMS's OPPS Pricer 2026.2 works it out: the unrounded rate, the units and any discount multiplied
+    /// and rounded once, then the 340B remedy offset, rounded again (CalculateLineReimbursement2026).
+    /// </summary>
+    internal static TraceValue Total(Draft draft, string rule, string step, TraceValue? discount = null, IReadOnlyList<TraceFact>? facts = null)
+    {
+        var (rate, units) = draft.Unrounded!.Value;
+        var amount = draft.Trace.Add(rule, step, Operation.Multiply, [rate, .. units is null ? Array.Empty<TraceValue>() : [units], .. discount is null ? Array.Empty<TraceValue>() : [discount]], true, facts);
+        return draft.AfterRounding is var (factor, why)
+            ? draft.Trace.Add(RemedyOffset, "Amount after the 340B remedy offset", Operation.Multiply, [amount, factor], true, [why])
+            : amount;
     }
 
     public override void Calculate(LineContext line, Draft draft, TraceValue rate)
@@ -798,10 +946,19 @@ public sealed class OppsSystem : PaymentSystem
             return;
         }
 
+        // A line with no rate of its own is paid its composite APC's rate, once.
+        if (!Prices(line, line.Line, RowOf(line)) && OppsClaim.Of(line).Outcome(line.Line.Id) is OppsClaim.PaidAs paid)
+        {
+            draft.Unrounded = (rate, null);
+            draft.Found(Total(draft, Packaging, $"Paid once, through APC {paid.Apc.Apc}"));
+            return;
+        }
+
         var units = OneUnit(line)
             ? new TraceValue("Units paid: one, as the code editor pays a conditionally packaged service paid on its own", 1, new StatedByRule(Packaging), ValueFormat.Number)
             : line.UnitsValue;
-        draft.Found(draft.Trace.Add(Rate, "OPPS payment amount", Operation.Multiply, [rate, units], true));
+        draft.Unrounded = (rate, units);
+        draft.Found(Total(draft, Rate, "OPPS payment amount"));
     }
 
     // The code editor's edits on a discontinued or bilateral procedure (IOCE specification, 5.3.1; edits 17, 37 and 74):
@@ -1001,13 +1158,37 @@ public sealed class OppsSystem : PaymentSystem
     // The beneficiary payment percentage: the national copayment over the national rate, or the minimum copayment's share
     // where addendum A or B lists only that. It applies to the hospital's adjusted rate, so the copayment follows every
     // adjustment (90 FR 53448, section II.I.3; chapter 4, 30.2), and is capped at the inpatient deductible.
-    public override CostShare CostShare(LineContext line)
+    public override CostShare CostShare(LineContext line) => Share(line) with { Rank = RankOf(line) };
+
+    // As CMS's OPPS Pricer 2026.2 ranks the APCs for the deductible (ApcRateHistoryEntry, getReimbursementRanking): exactly 20
+    // percent where the copayment is 20 percent of the rate rounded to the cent, and otherwise the copayment over the rate
+    // to nine decimals. It does not price drugs (G and K).
+    private static DeductibleRank? RankOf(LineContext line)
+    {
+        var apc = OppsClaim.Of(line).Outcome(line.Line.Id) is OppsClaim.PaidAs paid ? paid.Apc : null;
+        var row = line.Data.Opps.On(line.Day)?.Data.Find(line.Line.Code);
+        var (group, rate, listed, indicator) = apc is null ? (row?.Apc, row?.Rate, row?.Copayment ?? row?.MinimumCopayment, row?.Indicator) : (apc.Apc, apc.Rate, apc.Copayment ?? apc.MinimumCopayment, apc.Indicator);
+        return indicator is null or "G" or "K" || rate is not > 0 || listed is not { } copayment || !int.TryParse(group, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? null
+            : new DeductibleRank(copayment == Math.Round(rate.Value * 0.2m, 2, MidpointRounding.AwayFromZero) ? 0.2m : Math.Round(copayment / rate.Value, 9, MidpointRounding.AwayFromZero), number);
+    }
+
+    private CostShare Share(LineContext line)
     {
         var paidAs = OppsClaim.Of(line).Outcome(line.Line.Id) is OppsClaim.PaidAs paid && line.Data.OppsApc.On(line.Day) is not null ? paid.Apc : null;
         var row = line.Data.Opps.On(line.Day)?.Data.Find(line.Line.Code);
         if (paidAs is null && !Prices(line, line.Line, row))
         {
             return base.CostShare(line);
+        }
+
+        // The code editor's list of what Medicare pays in full, whatever copayment the addenda list (IOCE specification, 5.11;
+        // payment adjustment flag 9): preventive services, and others such as giving a COVID-19 antibody.
+        if (paidAs is null && Packages(line, line.Line) is { NoCostSharing: true } full)
+        {
+            return new CostShare(
+                false,
+                new TraceValue("Coinsurance, for a service Medicare pays in full", 0, line.Data.CodeEditor.Source(line.Data.CodeEditor.On(line.Day)!, full.Row, "deductible_coinsurance_na", line.Day), ValueFormat.Percent),
+                Label: PreventiveServices.Lists(line) == true ? new Reason(ReasonCodes.PreventiveService) : null);
         }
 
         var standard = base.CostShare(line);
@@ -1027,7 +1208,7 @@ public sealed class OppsSystem : PaymentSystem
         // CMS's OPPS Pricer 2026.2 pays the listed copayment's share of the rate, not 20 percent, also where the addenda list only
         // a minimum, whose rounding to the cent makes it slightly more or less. Medicare's share is 80 percent when the copayment
         // is 20 percent of the rate rounded to the cent, and otherwise what the copayment leaves, to six decimals
-        // (ApcRateHistoryEntry, calculateReimbursementRate). Its tables have no drugs (G and K).
+        // (ApcRateHistoryEntry, calculateReimbursementRate). It does not price drugs (G and K), though its tables list their APCs.
         TraceValue share;
         var ofRate = (paidAs?.Indicator ?? row!.Indicator) is not ("G" or "K") && listed > 0 && listed != Math.Round(rate.Value * 0.2m, 2, MidpointRounding.AwayFromZero);
         decimal Listed() => 1 - Math.Round(1 - Math.Round(listed / rate!.Value, 9, MidpointRounding.AwayFromZero), 6, MidpointRounding.AwayFromZero);
@@ -1059,14 +1240,16 @@ public sealed class OppsSystem : PaymentSystem
 
         if (share.Value == 0)
         {
-            // No copayment: most such services are preventive, for which the deductible is waived. The addenda do not say
-            // which, so only CMS's own list of them tells.
+            // No copayment: most such services are preventive, for which the deductible is waived, as CMS's own list of them
+            // or the code editor says. For any other, such as a drug paid only because it is new, the deductible applies.
             if (PreventiveServices.Lists(line) == true && paidAs is null)
             {
                 return new CostShare(false, share, Label: new Reason(ReasonCodes.PreventiveService));
             }
 
-            return new CostShare(true, share, Unknown: new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling whether the deductible applies to a service without a copayment")), IfMet: true);
+            return PackagingLists(line).Data is not null
+                ? new CostShare(true, share)
+                : new CostShare(true, share, Unknown: new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling whether the deductible applies to a service without a copayment")), IfMet: true);
         }
 
         if (cap is null)
@@ -1187,7 +1370,8 @@ internal sealed class OppsClaim
     internal sealed record Withheld(Reason Reason) : Result;
 
     /// <summary>Not paid at all.</summary>
-    internal sealed record Denied(Reason Reason) : Result;
+    /// <param name="Step">Why, as the trace's step says it.</param>
+    internal sealed record Denied(Reason Reason, string Step) : Result;
 
     internal const string InpatientOnlyIndicator = "C";
     internal const string Expired = "CA";
@@ -1197,15 +1381,23 @@ internal sealed class OppsClaim
 
     private const string Observation = "G0378";
     private const string DirectAdmission = "G0379";
+    private const string TraumaActivation = "G0390";
+
+    // The one service the code editor's daily mental health list has with no rate of its own (status indicator N), as of V27.3.
+    private const string MentalHealthTraining = "G0177";
     private const string CriticalCareApc = "5041";
-    private static readonly FrozenSet<string> Visits = FrozenSet.Create("G0380", "G0381", "G0382", "G0383", "G0384", "G0463");
+
+    // Cranial stereotactic radiosurgery in one session, whose planning is paid apart from it (IOCE specification, 5.6.3).
+    private const string RadiosurgeryApc = "5627";
+
+    // The modifiers for a distinct service that a code pair edit reads from any code, beside the one an Admin confirms.
+    private static readonly FrozenSet<string> Distinct = FrozenSet.Create("XE", "XP", "XS", "XU");
 
     // The imaging families' composite APCs: without contrast, and with it.
     private static readonly (string Without, string? With)[] Imaging = [("8004", null), ("8005", "8006"), ("8007", "8008")];
     private const string MentalHealth = "8010";
     private const string MentalHealthCap = "5864";
     private const string ObservationApc = "8011";
-    private static readonly FrozenSet<string> CriticalCare = FrozenSet.Create("5041", "5045");
 
     private readonly Dictionary<string, Result> _results = [];
 
@@ -1219,8 +1411,8 @@ internal sealed class OppsClaim
     /// <summary>The lines whose payment packaging decides, apart from those it leaves as they stand.</summary>
     public IReadOnlyCollection<string> Decided => _results.Keys;
 
-    /// <summary>The services the claim's estimate depends on that no line estimates, by line.</summary>
-    public IReadOnlyList<string> Unseen { get; private set; } = [];
+    /// <summary>Whether a comprehensive APC packages the claim.</summary>
+    public bool Comprehensive { get; private set; }
 
     // Each line of a claim asks for the same plan, which depends only on the claim, the data, the date and the hospital.
     private static readonly ConditionalWeakTable<IReadOnlyList<LineRequest>, ConditionalWeakTable<Snapshot, ConcurrentDictionary<(DateBasis Basis, string? Ccn), OppsClaim>>> Plans = new();
@@ -1228,8 +1420,15 @@ internal sealed class OppsClaim
     public static OppsClaim Of(LineContext line) =>
         line.Claim.Count == 0 ? Make(line) : Plans.GetOrCreateValue(line.Claim).GetOrCreateValue(line.Data).GetOrAdd((line.Basis, line.Line.Ccn), _ => Make(line));
 
-    /// <summary>The lines of the line's claim the plan considers: the code editor ignores those it rejects.</summary>
-    internal static IReadOnlyList<LineRequest> Considered(LineContext line) => [.. OppsSystem.ClaimOf(line).Where(l => !OppsSystem.Rejected(line with { Line = l }))];
+    /// <summary>
+    /// The lines of the line's claim the plan considers: all but those a coding edit denies. A procedure the code editor
+    /// rejects as billed twice (edit 17) is paid nothing, and packages as if it were paid, as CMS's V27.3 answers (edit 47).
+    /// </summary>
+    internal static IReadOnlyList<LineRequest> Considered(LineContext line)
+    {
+        var denied = CodingEdits.DeniedOnHospitalClaim(line);
+        return [.. OppsSystem.ClaimOf(line).Where(l => !denied.Contains(l.Id))];
+    }
 
     private static OppsClaim Make(LineContext line)
     {
@@ -1240,8 +1439,9 @@ internal sealed class OppsClaim
         }
 
         var lines = Considered(line);
-        var rows = lines.ToDictionary(l => l.Id, l => release.Data.Find(l.Code));
+        var rows = OppsSystem.ClaimOf(line).ToDictionary(l => l.Id, l => release.Data.Find(l.Code));
         var priced = lines.Where(l => OppsSystem.Prices(line, l, rows[l.Id])).ToList();
+        var others = lines.Where(l => OppsSystem.PaidByPhysicianSchedule(line, l)).ToList();
 
         // An inpatient-only procedure with no estimate, because its code or a modifier is not valid, decides nothing: every
         // service it could leave unpaid is withheld (EDI-07, MOD-03). Its corrected modifiers could include CA, which
@@ -1255,11 +1455,11 @@ internal sealed class OppsClaim
         var blind = Blind(line, lines, rows);
         if (blind.Count > 0)
         {
-            var apcs = line.Data.OppsApc.On(line.Day)?.Data;
             var unseen = lines.Where(l => blind.Contains(l.Id)).ToList();
             var days = unseen.Concat(lines.Where(l => rows[l.Id]?.Indicator == InpatientOnlyIndicator)).Select(l => l.DateOfService).ToHashSet();
             var everyDate = invalid.Count > 0 || unseen.Any(l => OppsSystem.ChangesEveryDate(l.Modifiers));
-            lines.Where(l => !blind.Contains(l.Id) && !invalid.Contains(l) && DependsOnUnseen(rows[l.Id], l.Code, everyDate || days.Contains(l.DateOfService), apcs)).ToList()
+            lines.Where(l => !blind.Contains(l.Id) && !invalid.Contains(l) && (everyDate || days.Contains(l.DateOfService) || !others.Contains(l))
+                    && DependsOnUnseen(line.Data, line.Day, rows[l.Id], l.Code, everyDate || days.Contains(l.DateOfService))).ToList()
                 .ForEach(l => claim._results[l.Id] = new Withheld(Linked([.. blind, .. procedures])));
             return claim;
         }
@@ -1268,30 +1468,29 @@ internal sealed class OppsClaim
         // date of an inpatient-only procedure is planned either, exclusions included (chapter 4, 180.7).
         if (lines.Select(l => line.Data.Opps.On(l.DateOfService)?.Release).Distinct().Count() > 1)
         {
-            var apcs = line.Data.OppsApc.On(line.Day)?.Data;
             var inpatientDays = lines.Where(l => rows[l.Id]?.Indicator == InpatientOnlyIndicator).Select(l => l.DateOfService).ToHashSet();
             var quarters = new Withheld(new Reason(ReasonCodes.NotImplementedInRelease, ("what", "a claim whose dates of service fall in two OPPS quarters, which this version does not plan across")));
             lines.Where(l => rows[l.Id] is { } row && row.Indicator != InpatientOnlyIndicator
-                    && (inpatientDays.Contains(l.DateOfService) || (priced.Contains(l) && !Excluded(l, rows, apcs)))).ToList()
+                    && (inpatientDays.Contains(l.DateOfService) || (priced.Contains(l) && !others.Contains(l) && !NeverPackaged(line.Data, line.Day, l.Code, row)))).ToList()
                 .ForEach(l => claim._results[l.Id] = quarters);
             return claim;
         }
 
-        if (claim.InpatientOnly(lines, rows, priced, invalid))
+        if (claim.InpatientOnly(line, lines, rows, priced, invalid))
         {
             return claim;
         }
 
         if (invalid.Count > 0)
         {
-            var apcs = line.Data.OppsApc.On(line.Day)?.Data;
-            lines.Where(l => !invalid.Contains(l) && !claim._results.ContainsKey(l.Id) && DependsOnUnseen(rows[l.Id], l.Code, true, apcs)).ToList()
+            lines.Where(l => !invalid.Contains(l) && !claim._results.ContainsKey(l.Id) && DependsOnUnseen(line.Data, line.Day, rows[l.Id], l.Code, true)).ToList()
                 .ForEach(l => claim._results[l.Id] = new Withheld(Linked(procedures)));
             priced.RemoveAll(l => claim._results.ContainsKey(l.Id));
         }
 
-        claim.Plan(line, lines, rows, priced);
-
+        // What the physician fee schedule pays is no part of the OPPS's claim (IOCE specification, 5.4: status indicator A).
+        priced.RemoveAll(others.Contains);
+        claim.Plan(line, [.. lines.Except(others)], rows, priced);
         return claim;
     }
 
@@ -1319,7 +1518,7 @@ internal sealed class OppsClaim
     /// 180.7). A service with no OPPS row is taken to depend on it; one the OPPS never pays (N, C and the like) is not.
     /// </summary>
     /// <param name="sameDate">Whether the unseen line may share the service's date.</param>
-    internal static bool DependsOnUnseen(OppsRate? row, string code, bool sameDate, FrozenDictionary<string, OppsApc>? apcs)
+    internal static bool DependsOnUnseen(Snapshot data, DateOnly day, OppsRate? row, string code, bool sameDate)
     {
         if (row is null)
         {
@@ -1331,15 +1530,24 @@ internal sealed class OppsClaim
             return false;
         }
 
-        return sameDate || !(OppsSystem.Excluded.Contains(row.Indicator) || code == OppsSystem.UnclassifiedDrug
-            || (row.Apc is { } apc && apcs?.GetValueOrDefault(apc)?.NewTechnology == true));
+        return sameDate || !NeverPackaged(data, day, code, row);
     }
 
+    /// <summary>
+    /// Whether no comprehensive APC packages the service: by its status indicator or code, because a New Technology APC
+    /// pays it, which addendum A tells, or because the code editor lists it, such as a preventive service or an ambulance
+    /// trip (addendum J, C-APC exclusions; IOCE specification, 5.6.3).
+    /// </summary>
+    internal static bool NeverPackaged(Snapshot data, DateOnly day, string code, OppsRate row) =>
+        OppsSystem.Excluded.Contains(row.Indicator) || code == OppsSystem.UnclassifiedDrug
+        || (row.Apc is { } apc && data.OppsApc.On(day)?.Data.GetValueOrDefault(apc)?.NewTechnology == true)
+        || data.CodeEditor.On(day)?.Data.Code(code, day) is { OutsideComprehensive: true };
+
     // CMS does not pay for the other services on the date of an inpatient-only procedure (chapter 4, 180.7), unless the
-    // patient died before admission (modifier CA) or the procedure is a separate procedure on a claim with a T service
-    // that date or a J1 service, whose list the Integrated Outpatient Code Editor documentation gives. A procedure that is not
-    // valid decides nothing here. Whether it decided.
-    private bool InpatientOnly(IReadOnlyList<LineRequest> lines, Dictionary<string, OppsRate?> rows, List<LineRequest> priced, List<LineRequest> invalid)
+    // patient died before admission (modifier CA) or every such procedure that day is a separate procedure on a claim with a
+    // T service that date or a J1 service: then only the procedure is rejected (code editor edit 45). A procedure that is
+    // not valid decides nothing here. Whether it decided.
+    private bool InpatientOnly(LineContext line, IReadOnlyList<LineRequest> lines, Dictionary<string, OppsRate?> rows, List<LineRequest> priced, List<LineRequest> invalid)
     {
         var days = lines.Where(l => rows[l.Id]?.Indicator == InpatientOnlyIndicator && !invalid.Contains(l)).Select(l => (l.DateOfService, l.Id)).ToList();
         if (days.Count == 0)
@@ -1357,17 +1565,31 @@ internal sealed class OppsClaim
             return true;
         }
 
-        if (lines.Any(l => rows[l.Id] is { Indicator: "J1" } || (rows[l.Id] is { Indicator: "T" } && days.Any(d => d.DateOfService == l.DateOfService))))
+        foreach (var day in days.GroupBy(d => d.DateOfService).ToList())
         {
-            Each([.. priced, .. unrated], new Withheld(new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling whether the inpatient-only procedure is a separate procedure, which the Integrated Outpatient Code Editor lists and which lets the claim's other services be paid"))));
-            return true;
+            if (!lines.Any(l => rows[l.Id] is { Indicator: "J1" } || (rows[l.Id] is { Indicator: "T" } && l.DateOfService == day.Key)))
+            {
+                continue;
+            }
+
+            var procedures = lines.Where(l => day.Any(d => d.Id == l.Id)).ToList();
+            if (procedures.Select(l => OppsSystem.PackagingLists(line with { Line = l }).Problem).FirstOrDefault(p => p is not null) is { } problem)
+            {
+                Each([.. priced, .. unrated], new Withheld(problem));
+                return true;
+            }
+
+            if (procedures.TrueForAll(l => OppsSystem.Packages(line, l) is { SeparateProcedure: true }))
+            {
+                days.RemoveAll(d => d.DateOfService == day.Key);
+            }
         }
 
         foreach (var other in priced.Concat(unrated))
         {
             if (days.FirstOrDefault(d => d.DateOfService == other.DateOfService) is { Id: { } procedure })
             {
-                _results[other.Id] = new Denied(new Reason(ReasonCodes.MedicareDoesNotPay, ("status", $"a service on the date of the inpatient-only procedure (status indicator C) on line {procedure}")));
+                _results[other.Id] = new Denied(new Reason(ReasonCodes.MedicareDoesNotPay, ("status", $"a service on the date of the inpatient-only procedure (status indicator C) on line {procedure}")), "Not paid: on the date of an inpatient-only procedure");
             }
         }
 
@@ -1382,102 +1604,126 @@ internal sealed class OppsClaim
     {
         var apcs = line.Data.OppsApc.On(line.Day)?.Data;
         var rule = line.Data.OppsRule.On(line.Day);
+
+        // Lines the code editor denies, and why: by a code pair edit, on the date of an inpatient-only procedure, or as an
+        // inherently bilateral procedure billed twice, which packages in every way. A comprehensive procedure among the
+        // others still packages the claim, and a visit can still qualify it for observation (edit 47). Any denied critical
+        // care still packages its services.
+        var whole = OppsSystem.ClaimOf(line);
+        var byPair = CodingEdits.DeniedByPairOnHospitalClaim(line);
+        var denied = new Dictionary<string, string>();
+        foreach (var other in whole.Where(l => OppsSystem.Prices(line, l, rows[l.Id])))
+        {
+            var why = byPair.Contains(other.Id) ? "which a code pair edit denies"
+                : _results.GetValueOrDefault(other.Id) is Denied ? "which is not paid on the date of an inpatient-only procedure"
+                : OppsSystem.InherentlyBilateralTwice(line with { Line = other }) ? "which the code editor rejects as billed more than once on its date (edit 17)"
+                : null;
+            if (why is not null)
+            {
+                denied[other.Id] = why;
+            }
+        }
+
         // A composite candidate counts under its APC's status indicator (IOCE specification, 5.4.1), and so does a visit not
-        // paid through APC 8011 (5.6.4 part 1, item 7). A packaged service counts as none.
+        // paid through APC 8011 (5.6.4 part 1, item 7). A line packaged or not paid counts as none, and so does a monitoring
+        // service the code editor packages only into critical care.
         string? Standard(LineRequest l) => rows[l.Id] is not { } row ? null
+            : _results.GetValueOrDefault(l.Id) is Packaged or Denied ? "N"
             : row.Indicator is not ("J2" or "Q3") ? row.Indicator
-            : _results.GetValueOrDefault(l.Id) is Packaged ? "N"
+            : row.Indicator == "Q3" && OppsSystem.Packages(line, l) is { StvPackaged: true } ? "N"
             : row.Apc is { } own ? apcs?.GetValueOrDefault(own)?.Indicator : null;
         bool Has(params string[] indicators) => lines.Any(l => Standard(l) is { } standard && indicators.Contains(standard));
         string Si(LineRequest l) => rows[l.Id]!.Indicator;
+        LineRequest? Highest(IEnumerable<LineRequest> of) => of.OrderByDescending(l => rows[l.Id]!.Rate).ThenBy(Si, StringComparer.Ordinal).FirstOrDefault();
+
+        foreach (var (alone, why) in priced.Select(l => (Line: l, Why: Alone(line, l, lines, whole, rows))).Where(l => l.Why is not null).ToList())
+        {
+            _results[alone.Id] = new Denied(new Reason(ReasonCodes.MedicareDoesNotPay, ("status", why!)), "Not paid: billed without the service it goes with");
+            priced.Remove(alone);
+        }
 
         // A J1 service makes the claim one comprehensive service (10.2.3).
-        var comprehensive = priced.Where(l => Si(l) == "J1").ToList();
+        var comprehensive = whole.Where(l => (priced.Contains(l) || denied.ContainsKey(l.Id)) && Si(l) == "J1").ToList();
         if (comprehensive.Count > 0)
         {
-            Comprehensive(line, comprehensive, priced, rows, apcs, rule);
+            PackageProcedures(line, comprehensive, denied, lines, priced, rows, apcs, rule);
+            return;
+        }
+
+        // Direct referral for observation (chapter 4, 290.5.2): paid only with observation (G0378) on its date and no service
+        // with status indicator T or V, another visit among them, or critical care (APC 5041), that day; otherwise status
+        // indicator N, packaged. Only the first on the claim is paid (IOCE specification, 5.6.4 part 1, item 6). Observation
+        // of eight hours pays it through APC 8011, which is decided first.
+        void Referrals()
+        {
+            var referrals = priced.Where(l => l.Code == DirectAdmission && !_results.ContainsKey(l.Id)).ToList();
+            foreach (var referral in referrals)
+            {
+                var day = lines.Where(l => l.DateOfService == referral.DateOfService && l.Code != DirectAdmission).ToList();
+                if (!day.Any(l => l.Code == Observation) || day.Any(l => Standard(l) is "T" or "V" || rows[l.Id]?.Apc == CriticalCareApc))
+                {
+                    _results[referral.Id] = Packed("status indicator N: a direct referral for observation without observation on its date, or with another visit, a service with status indicator T or V, or critical care that day");
+                }
+                else if (apcs is null && day.Any(l => rows[l.Id]?.Indicator is "J2" or "Q3"))
+                {
+                    // The status indicator of another visit or a composite candidate comes from addendum A.
+                    _results[referral.Id] = new Withheld(line.Data.Missing(line.Data.OppsApc, line.Day));
+                }
+                else if (referrals.Any(l => l != referral && _results.GetValueOrDefault(l.Id) is null && referrals.IndexOf(l) < referrals.IndexOf(referral)))
+                {
+                    _results[referral.Id] = Packed("status indicator N: another direct referral for observation on the claim is paid");
+                }
+            }
+        }
+
+        // Conditionally packaged services (10.4, 10.4.1) that no other service packages: Q1 by S, T or V, Q2 by T. Of them only
+        // the one with the highest rate is paid; of equal rates, Q1 before Q2 (as CMS's code editor V27.3 does), then the first entered.
+        bool Open(LineRequest l) => !_results.ContainsKey(l.Id) && (Si(l) == "Q1" ? !Has("S", "T", "V") : Si(l) == "Q2" && !Has("T"));
+
+        // Paid on its own, it takes its APC's status indicator (5.4.1): a comprehensive one packages the claim, and a procedure
+        // leaves no observation stay to pay for.
+        var alonePaid = apcs is null ? null : Highest(priced.Where(Open)) is { } highest && rows[highest.Id]!.Apc is { } paidApc && apcs.GetValueOrDefault(paidApc) is { } own ? (Line: highest, Apc: own) : ((LineRequest Line, OppsApc Apc)?)null;
+        if (alonePaid is { Apc.Indicator: "J1" } through)
+        {
+            Package(line, through.Line, denied.GetValueOrDefault(through.Line.Id), through.Apc.Apc, lines, priced, rows, apcs, $"comprehensive APC {through.Apc.Apc}");
             return;
         }
 
         // Observation: C-APC 8011 (90 FR 53448, section II.A.2.b(1)), paid on the visit with the highest rate. All the hours
         // are on one line; the code editor returns a claim with more (IOCE specification, 5.6.4 part 1, items 3 and 5; edit 51).
-        if (!Has("T") && lines.Where(l => l.Code == Observation).Sum(l => l.Units ?? 1) >= 8)
+        // A procedure the code editor denies still rules it out, as CMS's code editor V27.3 answers, though it packages no
+        // conditionally packaged service.
+        if (!Has("T") && !whole.Any(l => denied.ContainsKey(l.Id) && Si(l) == "T") && alonePaid is not { Apc.Indicator: "T" } && lines.Where(l => l.Code == Observation).Sum(l => l.Units ?? 1) >= 8)
         {
             var observed = lines.Where(l => l.Code == Observation).Select(l => l.DateOfService).ToList();
-            var visit = priced.Where(l =>
-                (l.Code == DirectAdmission && observed.Contains(l.DateOfService)) || (Visits.Contains(l.Code) && observed.Any(d => l.DateOfService == d || l.DateOfService == d.AddDays(-1))))
-                .OrderByDescending(l => rows[l.Id]!.Rate).FirstOrDefault();
+            var visit = Highest(whole.Where(l => (priced.Contains(l) || denied.ContainsKey(l.Id)) && Si(l) == "J2"
+                && (observed.Contains(l.DateOfService) || (l.Code != DirectAdmission && observed.Contains(l.DateOfService.AddDays(1))))));
             if (visit is not null && observed.Count > 1)
             {
-                Withhold(priced, rows, apcs, new Reason(ReasonCodes.ObservationLines, ("code", Observation)));
+                Withhold(line, lines, priced, rows, new Reason(ReasonCodes.ObservationLines, ("code", Observation)));
                 return;
             }
 
             if (visit is not null)
             {
-                Package(line, visit, ObservationApc, priced, rows, apcs, "comprehensive APC 8011, observation services");
-                return;
-            }
-
-            // A Level I emergency department or critical care visit can qualify the claim too, which only CPT content shows.
-            if (lines.Any(l => CodeShape.IsLevelOne(l.Code)))
-            {
-                var reason = new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling whether a Level I visit on the claim qualifies it for comprehensive APC 8011, observation services"));
-                priced.Where(l => !Excluded(l, rows, apcs)).ToList().ForEach(l => _results[l.Id] = new Withheld(reason));
+                Package(line, visit, denied.GetValueOrDefault(visit.Id), ObservationApc, lines, priced, rows, apcs, "comprehensive APC 8011, observation services");
                 return;
             }
         }
 
-        // Direct referral for observation (chapter 4, 290.5.2): paid only with observation (G0378) on its date and no service
-        // with status indicator T or V, another visit among them, or critical care (APC 5041), that day; otherwise status
-        // indicator N, packaged. Only the first on the claim is paid (IOCE specification, 5.6.4 part 1, item 6).
-        var referrals = priced.Where(l => l.Code == DirectAdmission && !_results.ContainsKey(l.Id)).ToList();
-        foreach (var referral in referrals)
-        {
-            var day = lines.Where(l => l.DateOfService == referral.DateOfService && l.Code != DirectAdmission).ToList();
-            if (!day.Any(l => l.Code == Observation) || day.Any(l => Standard(l) is "T" or "V" || rows[l.Id]?.Apc == CriticalCareApc))
-            {
-                _results[referral.Id] = Packed("status indicator N: a direct referral for observation without observation on its date, or with another visit, a service with status indicator T or V, or critical care that day");
-            }
-            else if (apcs is null && day.Any(l => rows[l.Id]?.Indicator is "J2" or "Q3"))
-            {
-                // The status indicator of another visit or a composite candidate comes from addendum A.
-                _results[referral.Id] = new Withheld(line.Data.Missing(line.Data.OppsApc, line.Day));
-            }
-            else if (referrals.Any(l => l != referral && _results.GetValueOrDefault(l.Id) is null && referrals.IndexOf(l) < referrals.IndexOf(referral)))
-            {
-                _results[referral.Id] = Packed("status indicator N: another direct referral for observation on the claim is paid");
-            }
-        }
-
-        // Critical care or trauma response packages the services addendum M assigns to it on its date, which this version
-        // does not decide; the rest of the claim is ranked and packaged with them, so the claim is not planned, and the
-        // services planning decides are withheld.
-        if (priced.Any(c => rows[c.Id]!.Apc is { } own && CriticalCare.Contains(own)
-            && priced.Any(l => l.DateOfService == c.DateOfService && rule?.Data.Composites.GetValueOrDefault(l.Code)?.Apcs.Any(CriticalCare.Contains) == true)))
-        {
-            var reason = new Reason(ReasonCodes.NotImplementedInRelease, ("what", "packaging services into critical care or trauma response on the same date"));
-            priced.Where(l => Planned.Contains(Si(l))).ToList().ForEach(l => _results[l.Id] = new Withheld(reason));
-            return;
-        }
-
-        var composite = Composites(line, priced, rows, apcs, rule);
-
-        // Conditionally packaged services (10.4, 10.4.1).
+        Referrals();
+        CriticalCare(line, lines, whole, rows, priced, rule);
+        var composite = Composites(line, lines, priced.Where(l => Si(l) != "Q2" || !Has("T")), rows, apcs, rule);
         var open = new List<LineRequest>();
-        foreach (var other in priced.Where(l => Si(l) is "Q1" or "Q2" && !_results.ContainsKey(l.Id)))
+        foreach (var other in priced.Where(l => Si(l) is "Q1" or "Q2" && !_results.ContainsKey(l.Id)).ToList())
         {
-            if (Si(other) == "Q1" && Has("S", "T", "V"))
+            if (Si(other) == "Q1" && (composite || Has("S", "T", "V")))
             {
                 _results[other.Id] = Packed("status indicator Q1, packaged with a service on the claim with status indicator S, T or V");
             }
             else if (Si(other) == "Q2" && Has("T"))
             {
                 _results[other.Id] = Packed("status indicator Q2, packaged with a service on the claim with status indicator T");
-            }
-            else if (composite)
-            {
-                _results[other.Id] = Packed($"status indicator {Si(other)}, packaged into the composite APC payment on the claim");
             }
             else if (apcs is null && lines.Any(l => rows[l.Id]?.Indicator is "J2" or "Q3" && _results.GetValueOrDefault(l.Id) is not Packaged))
             {
@@ -1490,55 +1736,63 @@ internal sealed class OppsClaim
             }
         }
 
-        // Of the rest, only the one with the highest rate is paid; of equal rates, the first entered.
-        if (open.Count == 0)
-        {
-            return;
-        }
-
-        var kept = open.OrderByDescending(l => rows[l.Id]!.Rate).First();
-
-        // Paid on its own, it takes its APC's status indicator (5.4.1): a comprehensive one would package the claim.
-        if (rows[kept.Id]!.Apc is { } paidApc && apcs?.GetValueOrDefault(paidApc)?.Indicator is "J1" or "J2")
-        {
-            Withhold(priced, rows, apcs, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"a conditionally packaged service paid on its own through comprehensive APC {paidApc}, which packages the claim")));
-            return;
-        }
-
         if (open.Count > 1)
         {
+            var kept = Highest(open)!;
             _results[kept.Id] = new Kept(new Reason(ReasonCodes.ConditionallyPackagedKept));
             foreach (var other in open.Where(l => l != kept))
             {
-                _results[other.Id] = Packed($"status indicator {Si(other)}, packaged into the payment for {kept.Code} on line {kept.Id}, the highest paid of the conditionally packaged services");
+                _results[other.Id] = Packed($"status indicator {Si(other)}, packaged into the payment for {kept.Code} on line {kept.Id}, the highest paid of the conditionally packaged services{(denied.TryGetValue(kept.Id, out var why) ? $", {why}" : "")}");
             }
         }
     }
 
-    private void Comprehensive(LineContext line, List<LineRequest> comprehensive, List<LineRequest> priced, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc>? apcs, Served<OppsRule>? rule)
+    // Why a hospital is not paid for a service billed without the one it goes with; null when it is not such a service, or has
+    // it. Trauma activation needs critical care on its date (code editor edit 76; it also needs a trauma revenue code, which
+    // the estimate does not see). A software add-on code needs its primary procedure on the claim (edit 106; 4.2.2): other
+    // add-on codes do not on this type of claim.
+    private static string? Alone(LineContext line, LineRequest other, IReadOnlyList<LineRequest> lines, IReadOnlyList<LineRequest> whole, Dictionary<string, OppsRate?> rows)
+    {
+        if (other.Code == TraumaActivation)
+        {
+            return whole.Any(l => l.DateOfService == other.DateOfService && rows[l.Id]?.Apc == CriticalCareApc) ? null
+                : "trauma activation is paid only with critical care on the same date (code editor edit 76)";
+        }
+
+        return OppsSystem.Packages(line, other) is { SoftwareAddOn: true }
+            && OppsSystem.EditorOf(line with { Line = other }).Data!.SoftwarePrimaries(other.Code, line.Day).ToList() is { Count: > 0 } primaries
+            && !lines.Any(l => primaries.Contains(l.Code))
+                ? "an add-on code for software is paid only with its primary procedure on the claim (code editor edit 106)"
+                : null;
+    }
+
+    private void PackageProcedures(LineContext line, List<LineRequest> comprehensive, Dictionary<string, string> denied, IReadOnlyList<LineRequest> lines, List<LineRequest> priced, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc>? apcs, Served<OppsRule>? rule)
     {
         // One primary service, by addendum J's rank: 1 first; of equal ranks, the first entered.
         if (rule is null)
         {
-            Withhold(priced, rows, apcs, line.Data.Missing(line.Data.OppsRule, line.Day));
+            Withhold(line, lines, priced, rows, line.Data.Missing(line.Data.OppsRule, line.Day));
             return;
         }
 
-        if (comprehensive.Count > 1 && comprehensive.Any(l => !rule.Data.Ranks.ContainsKey(l.Code)))
+        // The code editor's files rank a procedure that is new since the final rule.
+        decimal? Rank(LineRequest l, bool addendum) => addendum ? rule.Data.Ranks.GetValueOrDefault(l.Code)?.Rank : OppsSystem.PackagingLists(line with { Line = l }).Data?.Rank(l.Code, line.Day)?.Value;
+        var addendum = comprehensive.TrueForAll(l => Rank(l, true) is not null);
+        if (comprehensive.Count > 1 && !addendum && comprehensive.Exists(l => Rank(l, false) is null))
         {
             // From 2027 CMS has the ranks in a workbook that is read only under the CPT license (CPT-09).
-            Withhold(priced, rows, apcs, rule.Data.Ranks.Count == 0 && line.Data.WithoutLevelOne.Contains(rule.Release)
+            Withhold(line, lines, priced, rows, rule.Data.Ranks.Count == 0 && line.Data.WithoutLevelOne.Contains(rule.Release)
                 ? new Reason(ReasonCodes.SourceAuthorizationMissing)
-                : new Reason(ReasonCodes.NotImplementedInRelease, ("what", "choosing the primary comprehensive service when addendum J does not rank every one on the claim")));
+                : new Reason(ReasonCodes.NotImplementedInRelease, ("what", "choosing the primary comprehensive service when neither addendum J nor the code editor's files rank every one on the claim")));
             return;
         }
 
-        var primary = comprehensive.OrderBy(l => rule.Data.Ranks.GetValueOrDefault(l.Code)?.Rank ?? 0).First();
+        var primary = comprehensive.OrderBy(l => Rank(l, addendum) ?? 0).First();
 
         // A complexity adjustment: the primary service with another J1 service or an add-on code that addendum J pairs it with,
         // or with itself when billed for more than one unit or with the bilateral modifier (IOCE specification, 5.6.3 C). A
         // discontinued comprehensive procedure leaves the claim without one (5.6.3 E).
-        var others = Considered(line).Where(l => l.Id != primary.Id).Select(l => l.Code);
+        var others = lines.Where(l => l.Id != primary.Id).Select(l => l.Code);
         if ((primary.Units ?? 1) > 1 || PaymentModifierRoles.Has(line with { Line = primary }, PaymentModifierRoles.Bilateral))
         {
             others = others.Append(primary.Code);
@@ -1548,53 +1802,100 @@ internal sealed class OppsClaim
         var promoted = discontinued ? [] : others.Distinct().Select(code => rule.Data.Complexity.GetValueOrDefault((primary.Code, code))?.Apc).OfType<string>().Distinct().ToList();
         if (promoted.Count > 1)
         {
-            Withhold(priced, rows, apcs, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "a claim whose services qualify the primary comprehensive service for complexity adjustments to different APCs")));
+            Withhold(line, lines, priced, rows, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "a claim whose services qualify the primary comprehensive service for complexity adjustments to different APCs")));
             return;
         }
 
         var apc = promoted.Count == 1 ? promoted[0] : rows[primary.Id]!.Apc!;
-        Package(line, primary, apc, priced, rows, apcs, promoted.Count == 1 ? $"comprehensive APC {apc}, after a complexity adjustment" : $"comprehensive APC {apc}");
+        Package(line, primary, denied.GetValueOrDefault(primary.Id), apc, lines, priced, rows, apcs, promoted.Count == 1 ? $"comprehensive APC {apc}, after a complexity adjustment" : $"comprehensive APC {apc}");
+
+        // Planning for radiosurgery is paid apart from it, its imaging through a composite APC as on any claim.
+        if (apc == RadiosurgeryApc)
+        {
+            Composites(line, lines, priced, rows, apcs, rule);
+        }
     }
 
-    // One line pays the claim at an APC's rate, once; every other service is packaged into it, apart from the exclusions.
-    private void Package(LineContext line, LineRequest payer, string apc, List<LineRequest> priced, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc>? apcs, string what)
+    // One line pays the claim at an APC's rate, once; every other service is packaged into it, apart from the exclusions. A
+    // payer that the code editor denies, for the reason given, is paid nothing, and still packages the others.
+    private void Package(LineContext line, LineRequest payer, string? denied, string apc, IReadOnlyList<LineRequest> lines, List<LineRequest> priced, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc>? apcs, string what)
     {
         if (apcs is null)
         {
-            Withhold(priced, rows, apcs, line.Data.Missing(line.Data.OppsApc, line.Day));
+            Withhold(line, lines, priced, rows, line.Data.Missing(line.Data.OppsApc, line.Day));
             return;
         }
 
         if (apcs.GetValueOrDefault(apc) is not { Rate: not null } row)
         {
-            Withhold(priced, rows, apcs, new Reason(ReasonCodes.NoRateListed, ("source", line.Data.OppsApc.Title), ("code", $"APC {apc}"), ("date", Reason.Day(line.Day))));
+            Withhold(line, lines, priced, rows, new Reason(ReasonCodes.NoRateListed, ("source", line.Data.OppsApc.Title), ("code", $"APC {apc}"), ("date", Reason.Day(line.Day))));
             return;
         }
 
-        _results[payer.Id] = new PaidAs(row, new Reason(ReasonCodes.PaidThroughApc, ("apc", what)), OppsSystem.Packaging);
-        foreach (var other in priced.Where(l => l != payer && !Excluded(l, rows, apcs)))
+        Comprehensive = true;
+        if (denied is null)
         {
-            // Preventive services are not packaged, and a service without a copayment may be one.
-            _results[other.Id] = rows[other.Id] is { NoCopayment: true }
-                ? new Withheld(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"telling whether a service without a copayment is a preventive service, which {what} does not package")))
-                : Packed($"status indicator {rows[other.Id]!.Indicator}, packaged into {what}, paid on line {payer.Id}");
+            _results[payer.Id] = new PaidAs(row, new Reason(ReasonCodes.PaidThroughApc, ("apc", what)), OppsSystem.Packaging);
+        }
+
+        foreach (var other in Packable(line, lines, priced, rows).Where(l => l != payer))
+        {
+            var (editor, problem) = OppsSystem.PackagingLists(line with { Line = other });
+            if (apc == RadiosurgeryApc && editor?.Code(other.Code, line.Day) is { RadiosurgeryPlanning: true })
+            {
+                continue;
+            }
+
+            // Without the code editor's lists: a service another schedule pays, or one without a copayment, such as a
+            // preventive service, may be one a comprehensive APC leaves out.
+            _results[other.Id] = problem is not null && (rows[other.Id] is { NoCopayment: true } || !priced.Contains(other))
+                ? new Withheld(problem)
+                : Packed($"status indicator {rows[other.Id]!.Indicator}, packaged into {what}, {(denied is null ? $"paid on line {payer.Id}" : $"of line {payer.Id}, {denied}")}");
         }
     }
 
-    private void Withhold(List<LineRequest> priced, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc>? apcs, Reason reason) =>
-        priced.Where(l => !Excluded(l, rows, apcs)).ToList().ForEach(l => _results[l.Id] = new Withheld(reason));
+    // The services a comprehensive APC could package: those the OPPS prices, and those it leaves to another fee schedule.
+    private List<LineRequest> Packable(LineContext line, IReadOnlyList<LineRequest> lines, List<LineRequest> priced, Dictionary<string, OppsRate?> rows) =>
+        [.. lines.Where(l => !_results.ContainsKey(l.Id) && rows[l.Id] is { } row && (priced.Contains(l) || row.Indicator is "A" or "Y") && !NeverPackaged(line.Data, line.Day, l.Code, row))];
 
-    // Not packaged into a comprehensive APC (addendum J exclusions). A New Technology APC is known only from addendum A.
-    private static bool Excluded(LineRequest line, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc>? apcs) =>
-        rows[line.Id] is not { } row || OppsSystem.Excluded.Contains(row.Indicator) || line.Code == OppsSystem.UnclassifiedDrug
-        || (row.Apc is { } apc && apcs?.GetValueOrDefault(apc)?.NewTechnology == true);
+    private void Withhold(LineContext line, IReadOnlyList<LineRequest> lines, List<LineRequest> priced, Dictionary<string, OppsRate?> rows, Reason reason) =>
+        Each(Packable(line, lines, priced, rows), new Withheld(reason));
+
+    // Critical care packages the services the code editor lists with it, on any date of the claim, unless a line of the claim
+    // has a modifier for a distinct service; the monitoring service that it also packages with others stays packaged even then.
+    // Trauma activation packages nothing of its own.
+    private void CriticalCare(LineContext line, IReadOnlyList<LineRequest> lines, IReadOnlyList<LineRequest> whole, Dictionary<string, OppsRate?> rows, List<LineRequest> priced, Served<OppsRule>? rule)
+    {
+        if (!whole.Any(l => rows[l.Id]?.Apc == CriticalCareApc))
+        {
+            return;
+        }
+
+        var distinct = whole.Any(l => l.Modifiers.Any(Distinct.Contains) || PaymentModifierRoles.Has(line with { Line = l }, PaymentModifierRoles.DistinctService));
+        foreach (var other in priced.Where(l => !_results.ContainsKey(l.Id)).ToList())
+        {
+            if (OppsSystem.PackagingLists(line with { Line = other }).Problem is { } problem)
+            {
+                // Addendum M names the services that could be packaged, and the rest of the claim is ranked with them.
+                if (rule?.Data.Composites.GetValueOrDefault(other.Code)?.Apcs.Contains(CriticalCareApc) == true)
+                {
+                    Each([.. priced.Where(l => Planned.Contains(rows[l.Id]!.Indicator))], new Withheld(problem));
+                    return;
+                }
+            }
+            else if (OppsSystem.Packages(line, other) is { CriticalCareAncillary: true } listed && (!distinct || listed.StvPackaged))
+            {
+                _results[other.Id] = Packed($"status indicator {rows[other.Id]!.Indicator}, packaged into the critical care on the claim");
+            }
+        }
+    }
 
     // Composite APCs on each date (10.2.1; 90 FR 53448, section II.A.2.c). A procedure discontinued before anesthesia or
     // reduced is no composite candidate (IOCE specification, 5.5). Whether one is paid.
-    private bool Composites(LineContext line, List<LineRequest> priced, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc>? apcs, Served<OppsRule>? rule)
+    private bool Composites(LineContext line, IReadOnlyList<LineRequest> lines, IEnumerable<LineRequest> candidates, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc>? apcs, Served<OppsRule>? rule)
     {
-        var assigned = priced
-            .Where(l => !OppsSystem.Terminated(line with { Line = l }))
+        var assigned = candidates
+            .Where(l => !_results.ContainsKey(l.Id) && !OppsSystem.Terminated(line with { Line = l }))
             .Select(l => (Line: l, Apcs: rule?.Data.Composites.GetValueOrDefault(l.Code)?.Apcs ?? []))
             .Where(l => l.Apcs.Count > 0)
             .ToList();
@@ -1644,7 +1945,9 @@ internal sealed class OppsClaim
                 }
                 else if (mental.Sum(l => rows[l.Id]!.Rate!.Value * (l.Units ?? 1)) > cap)
                 {
-                    paid |= Composite(line, mental, MentalHealth, rows, apcs, "composite APC 8010, mental health services");
+                    // Training and education for mental health, always packaged, still carries the payment when it is the day's first.
+                    var first = lines.FirstOrDefault(l => l.DateOfService == day.Key && !_results.ContainsKey(l.Id) && (l.Code == MentalHealthTraining || mental.Contains(l)))!;
+                    paid |= Composite(line, mental.Contains(first) ? mental : [first, .. mental], MentalHealth, rows, apcs, "composite APC 8010, mental health services");
                 }
             }
         }
@@ -1652,7 +1955,7 @@ internal sealed class OppsClaim
         return paid;
     }
 
-    // The highest rate of the members pays the composite; of equal rates, the first entered.
+    // The first member entered pays the composite, as the code editor assigns it.
     private bool Composite(LineContext line, List<LineRequest> members, string apc, Dictionary<string, OppsRate?> rows, FrozenDictionary<string, OppsApc> apcs, string what)
     {
         if (apcs.GetValueOrDefault(apc) is not { Rate: not null } row)
@@ -1668,7 +1971,7 @@ internal sealed class OppsClaim
             return false;
         }
 
-        var payer = members.OrderByDescending(l => rows[l.Id]!.Rate).First();
+        var payer = members[0];
         _results[payer.Id] = new PaidAs(row, new Reason(ReasonCodes.PaidThroughApc, ("apc", what)), OppsSystem.Packaging, older);
         foreach (var other in members.Where(l => l != payer))
         {
@@ -1691,9 +1994,6 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
 
     public override int Position => position;
 
-    // CMS describes some exclusions by kind, which no file lists.
-    public override Reason? Unseen => new(ReasonCodes.NeedsClaimInformation, ("what", "which services on the claim are ambulance services, screenings, preventive services, self-administered drugs, cell and gene therapies or therapy on a separate claim, which a comprehensive APC does not package"));
-
     public override string? Link(LineContext line, IReadOnlyList<LineContext> encounter) =>
         OppsClaim.Of(line).Outcome(line.Line.Id) is { } and not OppsClaim.Withheld ? $"claim|{line.Line.Ccn}" : null;
 
@@ -1707,25 +2007,25 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
         }
 
         var row = OppsSystem.RowOf(line);
-        if (!OppsSystem.Prices(line, line.Line, row) || OppsSystem.Excluded.Contains(row!.Indicator) || line.Line.Code == OppsSystem.UnclassifiedDrug)
+        if (!OppsSystem.Prices(line, line.Line, row) || OppsClaim.NeverPackaged(line.Data, line.Day, line.Line.Code, row!))
         {
             return null;
         }
 
         var seen = encounter.Select(l => l.Line.Id).ToHashSet();
-        var unseen = OppsClaim.Considered(line).Where(l => !seen.Contains(l.Id) && Unpriced(line, l)).Select(l => l.Id).ToList();
+        var unseen = OppsClaim.Considered(line).Where(l => !seen.Contains(l.Id) && Unpriced(line, l) && !OppsSystem.Rejected(line with { Line = l })).Select(l => l.Id).ToList();
         return unseen.Count > 0 ? Reason.LinkedUnavailable(unseen) : null;
     }
 
     // A line the OPPS would price, or whose code nothing shows, which has no estimate.
     private static bool Unpriced(LineContext line, LineRequest other) =>
         OppsSystem.RowOf(line, other.Code) is { } row
-            ? row.Indicator is not ("A" or "Y" or "Q4")
+            ? row.Indicator is not ("A" or "Y" or "Q4") && !OppsSystem.PaidByPhysicianSchedule(line, other)
             : CodeShape.IsLevelOne(other.Code) || line.Data.Codes.On(line.Day)?.Data.Codes.ContainsKey(other.Code) != true;
 
     // Every service the claim could package, as entered, is taken to be the whole claim.
     public override Reason? Assumes(LineContext line, IReadOnlyList<LineContext> encounter) =>
-        OppsSystem.RowOf(line) is { } row && OppsSystem.Prices(line, line.Line, row) && !OppsSystem.Excluded.Contains(row.Indicator)
+        OppsSystem.RowOf(line) is { } row && OppsSystem.Prices(line, line.Line, row) && !OppsClaim.NeverPackaged(line.Data, line.Day, line.Line.Code, row)
             ? new Reason(ReasonCodes.NeedsClaimInformation, ("what", "the other services on the hospital's claim, which can package this one: the estimate takes the claim to be the lines entered"))
             : null;
 
@@ -1733,13 +2033,19 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
     {
         foreach (var draft in linked)
         {
+            // Without the code editor's lists, whether the comprehensive APC leaves a service out is known only in part.
+            if (OppsClaim.Of(draft.Line).Comprehensive && OppsSystem.PackagingLists(draft.Line).Problem is { } unlisted)
+            {
+                draft.Unseen(Rule, unlisted.Definition.AnotherDate ? new Reason(ReasonCodes.NoDatasetForDateOrSetting) : unlisted);
+            }
+
             switch (OppsClaim.Of(draft.Line).Outcome(draft.Line.Line.Id))
             {
                 case OppsClaim.Kept kept:
                     draft.Label(kept.Label);
                     break;
                 case OppsClaim.Denied denied:
-                    draft.Change(Rule, "Not paid: on the date of an inpatient-only procedure", Operation.Multiply, new TraceValue("Share paid", 0, new StatedByRule(Rule), ValueFormat.Percent));
+                    draft.Change(Rule, denied.Step, Operation.Multiply, new TraceValue("Share paid", 0, new StatedByRule(Rule), ValueFormat.Percent));
                     draft.NotPaid(denied.Reason);
                     break;
                 case OppsClaim.Packaged packaged:
@@ -1747,23 +2053,13 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
                     draft.Change(Rule, "No separate payment: packaged", Operation.Multiply, new TraceValue("Share paid", 0, new StatedByRule(Rule), ValueFormat.Percent));
                     draft.NotPaid(packaged.Label);
                     break;
-                case OppsClaim.PaidAs paid:
-                    var line = draft.Line;
-
-                    // The APC's indicator, not the line's own, decides what the hospital must supply, such as its wage
-                    // index. CMS's payers (J1, J2, V and Q3) are all wage adjusted, so this only guards the rule's order.
-                    var hospital = OppsSystem.HospitalOf(line, paid.Apc.Indicator, paid.Apc.Apc);
-                    var modifiers = OppsModifiers.Of(line, paid.Apc.Indicator, paid.Apc.Apc, hospital.RuralSch);
-                    if ((hospital.Problem ?? modifiers.Problem) is { } problem)
-                    {
-                        draft.Unavailable(problem);
-                        break;
-                    }
-
-                    var national = new TraceValue($"National unadjusted rate of APC {paid.Apc.Apc}", paid.Apc.Rate!.Value, line.Data.OppsApc.Source(line.Data.OppsApc.On(line.Day)!, paid.Apc.Row, "rate", line.Day));
-                    var title = new TraceFact("APC", $"{paid.Apc.Apc} {paid.Apc.Title}", line.Data.OppsApc.Source(line.Data.OppsApc.On(line.Day)!, paid.Apc.Row, "title", line.Day));
-                    var rate = OppsSystem.Adjust(line, draft, national, paid.Apc.Indicator, paid.Apc.Apc, modifiers, [title]);
-                    draft.Replace(paid.Rule, $"Paid once, through APC {paid.Apc.Apc}", rate);
+                case OppsClaim.PaidAs paid when !OppsSystem.Prices(draft.Line, draft.Line.Line, OppsSystem.RowOf(draft.Line)):
+                    // A line with no rate of its own has the composite's already.
+                    draft.Label(paid.Label);
+                    break;
+                case OppsClaim.PaidAs paid when OppsSystem.Through(draft.Line, draft, paid, []) is { } rate:
+                    draft.Unrounded = (rate, null);
+                    draft.Becomes(OppsSystem.Total(draft, paid.Rule, $"Paid once, through APC {paid.Apc.Apc}"));
                     draft.Label(paid.Label);
                     break;
                 default:
@@ -1862,7 +2158,7 @@ internal sealed class OppsMultipleProcedureRule(int position) : Adjustment
             return null;
         }
 
-        if (OppsClaim.Of(line).Outcome(line.Line.Id) is OppsClaim.PaidAs && OppsSystem.RowOf(line)!.Indicator != "J1")
+        if (OppsClaim.Of(line).Outcome(line.Line.Id) is OppsClaim.PaidAs paid && OppsSystem.RowOf(line)!.Indicator != "J1" && paid.Apc.Apc != OppsSystem.RowOf(line)!.Apc)
         {
             return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the terminated procedure discount on a service paid through an APC other than its own comprehensive APC"));
         }
@@ -1873,9 +2169,19 @@ internal sealed class OppsMultipleProcedureRule(int position) : Adjustment
             return problem;
         }
 
-        if (Terminated(line) && Editor(line) is { TerminatedDevice: true })
+        if (PaymentModifierRoles.Has(line, PaymentModifierRoles.TerminatedBeforeAnesthesia) && Editor(line) is { TerminatedDevice: true })
         {
-            return new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the device offset CMS takes before discounting a discontinued device-intensive procedure"));
+            if (OppsSystem.OwnDevice(line) is null)
+            {
+                return OppsSystem.PackagingLists(line).Problem
+                    ?? new Reason(ReasonCodes.NotImplementedInRelease, ("what", "taking the device off the rate of a procedure discontinued before anesthesia when CMS's code editor files give no amount for it"));
+            }
+
+            // Its part is worked out with every line the claim pays.
+            if (OppsClaim.Considered(line).Where(l => l.Id != line.Line.Id && OppsClaim.Of(line).Outcome(l.Id) is OppsClaim.Withheld).Select(l => l.Id).ToList() is { Count: > 0 } withheld)
+            {
+                return OppsClaim.Linked(withheld);
+            }
         }
 
         // The specification's formulas do not say how a repeat procedure, which is not discounted, is paid for both sides.
@@ -1931,13 +2237,13 @@ internal sealed class OppsMultipleProcedureRule(int position) : Adjustment
         }
     }
 
-    // CMS's OPPS Pricer truncates each fraction to 8 places.
+    // CMS's OPPS Pricer truncates each fraction to 8 places, and multiplies it by the unrounded rate and the units.
     private TraceValue Computed(string name, decimal value) =>
         new(name, decimal.Round(value, 8, MidpointRounding.ToZero), new StatedByRule(Rule), ValueFormat.Percent);
 
     private void Change(Draft draft, TraceValue share)
     {
-        draft.Change(Rule, "After the multiple procedure discount", Operation.Multiply, share, true);
+        draft.Becomes(OppsSystem.Total(draft, Rule, "After the multiple procedure discount", share));
         draft.Discount = share;
     }
 
@@ -1986,7 +2292,8 @@ internal sealed class OppsMultipleProcedureRule(int position) : Adjustment
 
     private static EditorCode? Editor(LineContext line) => OppsSystem.EditorOf(line).Data?.Code(line.Line.Code, line.Day);
 
-    // The payment that decides the highest: the national rate, at the terminated share where it applies (5.3.1).
+    // The payment that decides the highest: the national rate, at the terminated share where it applies, without a device
+    // that was not used (5.3.1).
     private static decimal Ranking(LineContext line) =>
-        OppsSystem.RowOf(line)!.Rate!.Value * (Terminated(line) ? line.Data.Policy.Find(OppsSystem.TerminatedShare, line.Day)!.Value : 1);
+        (OppsSystem.RowOf(line)!.Rate!.Value - (OppsSystem.OwnDevice(line)?.Value ?? 0)) * (Terminated(line) ? line.Data.Policy.Find(OppsSystem.TerminatedShare, line.Day)!.Value : 1);
 }

@@ -4,10 +4,12 @@ import {
   compareAlerts,
   compareGrafana,
   counterProblems,
+  dashboardQueries,
   GRAFANA,
   ini,
   instantProblems,
   instruments,
+  LONG_RUNNING,
   menuProblems,
   metricsIn,
   promName,
@@ -114,19 +116,24 @@ test("[OBS-04] grafana.ini must keep Entra-only sign-in for Admins", () => {
 });
 
 test("[OBS-03] counters are read by increase in long-running processes and by maximum in short-lived ones", () => {
-  const good =
-    'sum (increase(breakingb_job_lines_total{service_name=~"breakingb-api|breakingb-jobs"}[1h]) or max_over_time(breakingb_job_lines_total{service_name!~"breakingb-api|breakingb-jobs"}[1h]))';
+  const good = `sum (increase(breakingb_job_lines_total{service_name=~"${LONG_RUNNING}"}[1h]) or max_over_time(breakingb_job_lines_total{service_name!~"${LONG_RUNNING}"}[1h]))`;
   assert.deepEqual(counterProblems(good), []);
   assert.deepEqual(
     counterProblems('sum(rate(breakingb_ai_requests_total{service_name="breakingb-api"}[5m]))'),
     [],
   );
   assert.deepEqual(counterProblems("sum(increase(breakingb_ai_proposals_total[1h]))"), [
-    "increase(breakingb_ai_proposals_total) must read only breakingb-api|breakingb-jobs",
+    `increase(breakingb_ai_proposals_total) must read only ${LONG_RUNNING}`,
   ]);
   assert.deepEqual(counterProblems("sum(max_over_time(breakingb_ingest_runs_total[1h]))"), [
-    "max_over_time(breakingb_ingest_runs_total) must leave out breakingb-api|breakingb-jobs",
+    `max_over_time(breakingb_ingest_runs_total) must leave out ${LONG_RUNNING}`,
   ]);
+  assert.deepEqual(
+    counterProblems(
+      "sum(max_over_time(breakingb_ingest_runs_total[$__range]) - (last_over_time(breakingb_ingest_runs_total[5m] offset $__range) or max_over_time(breakingb_ingest_runs_total[$__range]) * 0))",
+    ),
+    [],
+  );
   assert.deepEqual(counterProblems("sum(rate(kube_pod_container_status_restarts_total[5m]))"), []);
 });
 
@@ -154,4 +161,21 @@ test("[OBS-03] a gauge read once is read over the range, which may end later tha
   assert.equal(read("max(breakingb_ref_rows)", false), 0);
   assert.equal(read("max(last_over_time(breakingb_ref_rows[$__range]))"), 0);
   assert.equal(read("sum(increase(breakingb_price_total[$__range]))"), 0);
+  assert.equal(read('max(last_over_time(kube_job_status_failed{namespace="a"}[$__range]))'), 0);
+  assert.equal(
+    read('sum(increase(http_server_request_duration_seconds_count{a="b"}[$__range]))'),
+    0,
+  );
+});
+
+test("[OBS-03] the panels of a collapsed row are checked too", () => {
+  const panel = (title, expr) => ({ title, targets: [{ expr }] });
+  const dashboard = {
+    title: "Breaking B: Jobs",
+    panels: [{ type: "row", panels: [panel("Rows", "max(a_b)")] }],
+  };
+  assert.deepEqual(
+    dashboardQueries(dashboard).map((q) => [q.where, q.expr]),
+    [["Breaking B: Jobs: Rows", "max(a_b)"]],
+  );
 });

@@ -274,6 +274,16 @@ public sealed class PricingService(Snapshots snapshots)
     }
 
     /// <summary>
+    /// The yearly Part B deductible of each year the request has a date of service in, and of today's, from the data that
+    /// prices it (ADJ-05); none where the request cannot be read.
+    /// </summary>
+    public async Task<IReadOnlyList<(int Year, PolicyParameter Amount)>> DeductiblesAsync(PriceRequestBody body, DateOnly today)
+    {
+        var (_, _, data) = await ReadAsync(body);
+        return data is null ? [] : [.. body.Lines.Select(l => l.DateOfService ?? today).Append(today).DistinctBy(d => d.Year).OrderBy(d => d.Year).SelectMany(d => data.Policy.Find(Policy.Deductible, d) is { } amount ? new[] { (d.Year, amount) } : [])];
+    }
+
+    /// <summary>
     /// What the engine refuses in a request that reads well, such as a remaining deductible over the year's, as
     /// field errors (ADJ-07, DSN-09): invalid input, never an estimate that is unavailable.
     /// </summary>

@@ -69,19 +69,31 @@ internal static class CodingEdits
     private sealed record Tested(EditSetting Setting, LineContext Line, IReadOnlyList<LineContext> SameDay, IReadOnlyList<Draft> Drafts, IReadOnlyList<Outcome> Outcomes);
 
     // Each line of a claim asks which of them the edits deny, which depends only on the claim, the data and the hospital.
-    private static readonly ConditionalWeakTable<IReadOnlyList<LineRequest>, ConditionalWeakTable<Snapshot, ConcurrentDictionary<(DateBasis? Reference, string? Ccn), FrozenSet<string>>>> HospitalDenials = new();
+    private static readonly ConditionalWeakTable<IReadOnlyList<LineRequest>, ConditionalWeakTable<Snapshot, ConcurrentDictionary<(DateBasis? Reference, string? Ccn), HospitalDenial>>> HospitalDenials = new();
+
+    /// <param name="Lines">The lines an edit or their own modifier denies.</param>
+    /// <param name="ByPair">Those of them that only a code pair edit denies.</param>
+    private sealed record HospitalDenial(FrozenSet<string> Lines, FrozenSet<string> ByPair);
 
     /// <summary>
     /// The lines of a hospital's claim that its edits deny. Packaging and the discount leave them out (IOCE specification,
     /// 5.3, 5.4.1, 5.5 and 5.6.4), so they are known before any line has a rate.
     /// </summary>
-    internal static IReadOnlySet<string> DeniedOnHospitalClaim(LineContext line) =>
+    internal static IReadOnlySet<string> DeniedOnHospitalClaim(LineContext line) => DenialsOf(line).Lines;
+
+    /// <summary>
+    /// The lines of a hospital's claim that a code pair edit alone denies. A comprehensive procedure among them still
+    /// packages the claim, which Medicare then pays nothing for (IOCE edit 47).
+    /// </summary>
+    internal static IReadOnlySet<string> DeniedByPairOnHospitalClaim(LineContext line) => DenialsOf(line).ByPair;
+
+    private static HospitalDenial DenialsOf(LineContext line) =>
         line.Claim.Count == 0
             ? HospitalDenied(line)
             : HospitalDenials.GetOrCreateValue(line.Claim).GetOrCreateValue(line.Data)
                 .GetOrAdd((line.Basis.Provisional ? line.Basis : null, line.Line.Ccn), _ => HospitalDenied(line));
 
-    private static FrozenSet<string> HospitalDenied(LineContext line)
+    private static HospitalDenial HospitalDenied(LineContext line)
     {
         const EditSetting setting = EditSetting.OutpatientHospital;
         var claim = OppsSystem.ClaimOf(line).Where(l => !OppsSystem.Invalid(line, l))
@@ -91,7 +103,9 @@ internal static class CodingEdits
             var sameDay = claim.Where(o => o != l && o.Line.DateOfService == l.Line.DateOfService).ToList();
             return new Tested(setting, l, sameDay, [], [PairOutcome(setting, l, sameDay, line.Data), UnitOutcome(setting, l, sameDay, line.Data, false, false)]);
         });
-        return Denied(tested, line.Data).Select(d => d.Line).ToFrozenSet();
+        return new(
+            Denied(tested, line.Data).Select(d => d.Line).ToFrozenSet(),
+            tested.Where(t => t.Outcomes[0].Denial is not null && t.Outcomes[1].Denial is null && !CoverageModifiers.Denies(t.Line.Line)).Select(t => t.Line.Line.Id).ToFrozenSet());
     }
 
     // The lines an edit denies, by setting. An add-on code can be another's primary code, so a denial can lead to the next;

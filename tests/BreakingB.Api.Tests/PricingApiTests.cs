@@ -47,7 +47,7 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
     {
         var result = await PriceAsync(new { lines = new[] { CaneLine } });
         Assert.Equal("1", result.GetProperty("bundleId").GetString());
-        Assert.Equal("Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.", result.GetProperty("note").GetString());
+        Assert.Equal("Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient's record.", result.GetProperty("note").GetString());
         var estimate = Estimate(result.GetProperty("lines"));
         Assert.Equal(["amounts", "attention", "bonuses", "checks", "facts", "ifAnswered", "payee", "paymentSystem", "qpStatus", "references", "setting", "trace"], estimate.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(JsonValueKind.Null, estimate.GetProperty("trace").ValueKind);
@@ -545,7 +545,18 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal(
             ["lines[0].qpStatus", "settings.mipsPercent", "settings.participation", "settings.providerType", "settings.qpStatus"],
             await ErrorsAsync(new { lines = new[] { Line(CaneLine, qpStatus: "maybe") }, settings = wrong }));
-        Assert.Equal(["settings.mipsPercent"], await ErrorsAsync(new { lines = new[] { CaneLine }, settings = new { mipsPercent = "51" } }));
+        // The most a clinician can lose is 9 percent, and the most it can gain is that times a scaling factor of 3 (42 CFR
+        // 414.1405(b)(3) and (c), read 2027-01-02).
+        foreach (var percent in (string[])["-9.01", "-20", "27.01"])
+        {
+            Assert.Equal(["settings.mipsPercent"], await ErrorsAsync(new { lines = new[] { CaneLine }, settings = new { mipsPercent = percent } }));
+        }
+
+        foreach (var percent in (string[])["-9", "27"])
+        {
+            Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/price", new { lines = new[] { CaneLine }, settings = new { mipsPercent = percent } })).StatusCode);
+        }
+
 
         var miscased = Line(CaneLine);
         miscased["setting"] = "Facility";

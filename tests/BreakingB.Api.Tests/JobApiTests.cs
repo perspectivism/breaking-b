@@ -275,18 +275,50 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
 
     [Fact]
     [Trait("Req", "BULK-05")]
-    public async Task Delete_job_removes_inputs_and_results_at_once()
+    public async Task Delete_job_hides_it_at_once_and_the_cleanup_removes_all_of_it_a_part_at_a_time()
     {
         var client = api.As("owner-delete");
         var location = (await UploadAsync(client, DrugCsv, "?priceAll=true")).Headers.Location!.ToString();
         await api.RunJobsAsync();
-        Assert.Equal(1, await api.CountAsync("job.job_input", location));
         Assert.Equal(1, await api.CountAsync("job.job_result", location));
+        await using var connection = await api.Database.Source.OpenConnectionAsync(Cancel);
+
+        // More lines than one transaction deletes, and a row in every table a job has.
+        var job = Guid.Parse(location.Split('/')[^1]);
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO job.job_input (job_id, claim, line, fields) SELECT @job, 1 + n, 1, '{}' FROM generate_series(1, @rows) n;
+            INSERT INTO job.job_claim (job_id, claim, service_at_billing) VALUES (@job, 1, true);
+            INSERT INTO job.job_skipped (job_id, claim, position, reason) VALUES (@job, 9, 'row 9', 'synthetic');
+            INSERT INTO job.job_tally (job_id, level_one, tally) VALUES (@job, true, '{}') ON CONFLICT DO NOTHING;
+            INSERT INTO job.remittance_file (job_id, file, attached_at, payments, claims_read, claims_skipped) VALUES (@job, 1, now(), '[]', 1, 0);
+            INSERT INTO job.remittance_claim (job_id, file, claim, skipped) VALUES (@job, 1, 1, '{}');
+            INSERT INTO job.reconciliation (job_id, state, queued_at) VALUES (@job, 'complete', now());
+            INSERT INTO job.reconciliation_line (job_id, row_number, kind, status, result) VALUES (@job, 1, 'priced', 'unmatched', '{}')
+            """,
+            new { job, rows = JobStore.DeletedTogether + 1 });
+        var tables = (await connection.QueryAsync<string>(
+            "SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema = 'job' AND column_name = 'job_id' AND table_name IN (SELECT relname FROM pg_class WHERE relkind = 'r')")).ToList();
+        foreach (var table in tables)
+        {
+            Assert.NotEqual(0, await api.CountAsync("job." + table, location));
+        }
 
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(new Uri(location, UriKind.Relative), Cancel)).StatusCode);
-        Assert.Equal(0, await api.CountAsync("job.job_input", location));
-        Assert.Equal(0, await api.CountAsync("job.job_result", location));
-        Assert.Equal(HttpStatusCode.NotFound, (await client.Get(location)).StatusCode);
+        foreach (var path in new[] { string.Empty, "/summary", "/results.csv", "/skipped", "/reconciliation" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await client.Get(location + path)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync(new Uri(location, UriKind.Relative), Cancel)).StatusCode);
+
+        await api.CleanUpAsync();
+        foreach (var table in tables)
+        {
+            Assert.Equal(0, await api.CountAsync("job." + table, location));
+        }
+
+        Assert.Equal(0, await api.CountJobsAsync("owner-delete"));
     }
 
     [Fact]
@@ -821,6 +853,8 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
         Assert.Equal(HttpStatusCode.NotFound, (await client.Get(changed)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.Get(modified)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.Get(hipps)).StatusCode);
+        await api.CleanUpAsync();
+        Assert.Equal(0, await api.CountAsync("job.job_input", location) + await api.CountAsync("job.remittance_claim", changed));
 
         async Task AttachAsync(string job, RemittanceLine line)
         {
@@ -1654,8 +1688,7 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
             Assert.Equal(HttpStatusCode.NotFound, (await client.Get(expired + path)).StatusCode);
         }
 
-        var cleanup = new JobCleanup(api.Services.GetRequiredService<NpgsqlDataSource>(), TimeProvider.System, NullLogger<JobCleanup>.Instance);
-        Assert.True(await cleanup.RunAsync(Cancel) >= 2);
+        Assert.True(await api.CleanUpAsync() >= 2);
         Assert.Equal(0, await api.CountAsync("job.job_input", expired));
         Assert.Equal(0, await api.CountAsync("job.job_result", expired));
         Assert.Equal(0, await api.CountAsync("job.job_input", $"/api/v1/jobs/{stopped}"));
@@ -1957,6 +1990,33 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
             ? requested.GetProperty("estimates")[0].GetProperty("amounts").GetProperty("allowed").GetProperty("value").GetString()
             : null;
 
+    // Nothing is wrong with another insurer's claim: it is counted apart from those to correct, and listed apart when asked.
+    [Fact]
+    [Trait("Req", "BULK-02")]
+    [Trait("Req", "EDI-02")]
+    public async Task Claims_for_other_insurers_are_counted_apart_from_those_to_correct()
+    {
+        var client = api.As("owner-other-insurers");
+        var body = (IEnumerable<string>)
+        [
+            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug), Synthetic837.Claim("TESTCLAIM2"),
+            "HL*3*1*22*0", "SBR*P*18*******CI", Synthetic837.Claim("TESTCLAIM3"), .. Synthetic837.Line(1, TestWorld.Drug),
+            "HL*4*3*23*0", "PAT*19", Synthetic837.Claim("TESTCLAIM4"), .. Synthetic837.Line(1, TestWorld.Drug),
+        ];
+        var location = (await UploadAsync(client, Synthetic837.File(body), "?priceAll=true")).Headers.Location!.ToString();
+        await api.RunJobsAsync();
+        var summary = await (await client.Get(location + "/summary")).JsonAsync();
+        Assert.Equal((4, 1, 2), (Number("claimsRead"), Number("claimsSkipped"), Number("claimsOtherInsurer")));
+        Assert.Equal(2, (await (await client.Get(location)).JsonAsync()).GetProperty("progress").GetProperty("claimsOtherInsurer").GetInt32());
+        Assert.Contains(summary.GetProperty("counts").EnumerateArray(), c => c.GetProperty("status").GetString() == "otherInsurer" && c.GetProperty("count").GetInt32() == 2);
+        foreach (var (query, claims) in new[] { ("", (int[])[2, 3, 4]), ("?otherInsurer=false", [2]), ("?otherInsurer=true", [3, 4]) })
+        {
+            Assert.Equal(claims, (await (await client.Get(location + "/skipped" + query)).JsonAsync()).GetProperty("skipped").EnumerateArray().Select(s => s.GetProperty("claim").GetInt32()));
+        }
+
+        int Number(string name) => summary.GetProperty(name).GetInt32();
+    }
+
     [Fact]
     [Trait("Req", "BULK-02")]
     [Trait("Req", "EDI-07")]
@@ -2247,6 +2307,9 @@ public sealed class JobApiTests(JobApiTests.Factory api) : IClassFixture<JobApiT
             command.Parameters.AddWithValue("identity", identity);
             Assert.Equal(1, await command.ExecuteNonQueryAsync(Cancel));
         }
+
+        /// <summary>What the clean-up does when it is woken or every few minutes; these tests run it themselves.</summary>
+        public Task<int> CleanUpAsync() => Services.GetRequiredService<JobCleanup>().RunAsync(Cancel);
 
         /// <summary>Ends a job's retention now.</summary>
         public async Task ExpireAsync(string location)

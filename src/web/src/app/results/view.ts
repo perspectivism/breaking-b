@@ -4,7 +4,7 @@ import type { Deductible } from '../worksheet/model';
 import { billerOf } from './step-links';
 
 export type Line = Schemas['LineBodyResult'];
-type Estimate = Schemas['EstimateBody'];
+export type Estimate = Schemas['EstimateBody'];
 type Total = Schemas['TotalBody'];
 type Source = Schemas['SourceBody'];
 

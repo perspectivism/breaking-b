@@ -1,7 +1,7 @@
 {
   "uid": "breakingb-application",
   "title": "Breaking B: Application",
-  "description": "Requests, errors, pricing and search latency, unpriced reasons, database time and jobs (OBS-03).",
+  "description": "Alerts, requests, errors, pricing and search speed, unpriced reasons, database, memory and jobs (OBS-03).",
   "tags": ["breakingb"],
   "timezone": "utc",
   "editable": false,
@@ -34,18 +34,6 @@
     },
     {
       "type": "link",
-      "title": "Kubernetes",
-      "tooltip": "Open the Kubernetes dashboard",
-      "icon": "dashboard",
-      "url": "/d/breakingb-kubernetes",
-      "tags": [],
-      "asDropdown": false,
-      "keepTime": true,
-      "includeVars": false,
-      "targetBlank": false
-    },
-    {
-      "type": "link",
       "title": "Data integrity",
       "tooltip": "Open the Data integrity dashboard",
       "icon": "dashboard",
@@ -67,6 +55,18 @@
       "keepTime": true,
       "includeVars": false,
       "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Kubernetes",
+      "tooltip": "Open the Kubernetes dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-kubernetes",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
     }
   ],
   "panels": [
@@ -83,13 +83,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "# Application\n\nRequests, errors, pricing and search speed, unpriced reasons, database time and jobs."
+        "content": "# Application\n\nAlerts, requests, errors, pricing and search speed, unpriced reasons, database, memory and jobs."
       }
     },
     {
       "id": 1,
       "type": "row",
-      "title": "Requests",
+      "title": "At a glance",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -101,34 +101,59 @@
     },
     {
       "id": 2,
-      "type": "timeseries",
-      "title": "Requests per second by route",
+      "type": "table",
+      "title": "Alerts that fired in the selected range",
+      "description": "\"A few seconds ago\" means the alert is firing now. Each has a runbook of the same name in docs/runbooks/.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
+        "h": 6,
+        "w": 24,
         "x": 0,
         "y": 4
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "short",
+          "noValue": "No alert fired"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last firing"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              }
+            ]
+          }
+        ]
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Last firing",
+            "desc": true
+          }
+        ]
       },
       "targets": [
         {
@@ -137,43 +162,70 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count[$__rate_interval]))",
-          "legendFormat": "{{http_route}}",
-          "interval": "1m"
+          "expr": "max by (alertname, severity, dataset) (max_over_time(timestamp(ALERTS{alertstate=\"firing\"})[$__range:1m])) * 1000",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "alertname": 0,
+              "severity": 1,
+              "dataset": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "alertname": "Alert",
+              "severity": "Severity",
+              "dataset": "Dataset",
+              "Value": "Last firing"
+            }
+          }
         }
       ]
     },
     {
       "id": 3,
-      "type": "timeseries",
-      "title": "Server error share",
-      "description": "The Error rate alert fires above 2 percent for 10 minutes.",
+      "type": "stat",
+      "title": "Newest measurement",
+      "description": "When Breaking B last reported. The tables below hold the last values it sent, however long ago that was.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 4
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 10
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "dateTimeFromNow",
+          "noValue": "None in this range",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "colorMode": "value",
+        "graphMode": "none"
       },
       "targets": [
         {
@@ -182,42 +234,61 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~\"5..\"}[$__rate_interval])) / sum(rate(http_server_request_duration_seconds_count[$__rate_interval]))",
-          "legendFormat": "5xx share",
-          "interval": "1m"
+          "expr": "max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:1m]) * 1000",
+          "instant": true,
+          "range": false,
+          "legendFormat": "newest"
         }
       ]
     },
     {
       "id": 4,
-      "type": "timeseries",
-      "title": "Request latency p95 by route",
+      "type": "stat",
+      "title": "Days to certificate expiry",
+      "description": "The certificate of the web app's public address, read every hour. Not read without one, as on a local installation. The Certificate alert fires below 14 days.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 12
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 10
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Not read",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": -100000
+              },
+              {
+                "color": "text",
+                "value": 14
+              }
+            ]
+          }
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "colorMode": "value",
+        "graphMode": "none"
       },
       "targets": [
         {
@@ -226,29 +297,274 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{service_name=\"breakingb-api\"}[$__rate_interval])))",
-          "legendFormat": "{{http_route}}",
-          "interval": "1m"
+          "expr": "min(breakingb_certificate_expiry_seconds) / 86400",
+          "legendFormat": "days"
         }
       ]
     },
     {
       "id": 5,
+      "type": "stat",
+      "title": "Admins",
+      "description": "People and groups with the Admin role in Entra. Not read without Entra sign-in, as on a local installation. The No Admin alert fires at 0.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Not read",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "text",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "min(breakingb_admin_assignments)",
+          "legendFormat": "Admins"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "Requests",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Requests by route (selected range)",
+      "description": "Requests to api, without the cluster's health probes. Nineteen of twenty requests are faster than the last column says; 10 s means 10 s or more.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 15
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No requests"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Server errors"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 140
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.5
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Slowest 5% take at least"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Server errors",
+            "desc": true
+          },
+          {
+            "displayName": "Requests",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(sum by (http_route) (increase(http_server_request_duration_seconds_count{service_name=\"breakingb-api\", http_route!~\"/health/.*\"}[$__range])) > 0, \"http_route\", \"Pages and files of the web app\", \"http_route\", \"\")",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace((sum by (http_route) (increase(http_server_request_duration_seconds_count{service_name=\"breakingb-api\", http_route!~\"/health/.*\", http_response_status_code=~\"5..\"}[$__range])) or sum by (http_route) (increase(http_server_request_duration_seconds_count{service_name=\"breakingb-api\", http_route!~\"/health/.*\"}[$__range])) * 0) and sum by (http_route) (increase(http_server_request_duration_seconds_count{service_name=\"breakingb-api\", http_route!~\"/health/.*\"}[$__range])) > 0, \"http_route\", \"Pages and files of the web app\", \"http_route\", \"\")",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "label_replace(histogram_quantile(0.95, sum by (le, http_route) (increase(http_server_request_duration_seconds_bucket{service_name=\"breakingb-api\", http_route!~\"/health/.*\"}[$__range]))) >= 0, \"http_route\", \"Pages and files of the web app\", \"http_route\", \"\")",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "http_route": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            },
+            "renameByName": {
+              "http_route": "Route",
+              "Value #A": "Requests",
+              "Value #B": "Server errors",
+              "Value #C": "Slowest 5% take at least"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
       "type": "timeseries",
-      "title": "Rate-limited requests by channel",
+      "title": "Requests per minute",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 12
+        "w": 8,
+        "x": 0,
+        "y": 24
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "short",
+          "noValue": "No requests",
+          "min": 0
         },
         "overrides": []
       },
@@ -270,14 +586,129 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (channel) (rate(breakingb_rate_limited_total{service_name=\"breakingb-api\"}[$__rate_interval]))",
-          "legendFormat": "{{channel}}",
+          "expr": "sum(rate(http_server_request_duration_seconds_count{service_name=\"breakingb-api\", http_route!~\"/health/.*\"}[$__rate_interval])) * 60",
+          "legendFormat": "requests",
           "interval": "1m"
         }
       ]
     },
     {
-      "id": 6,
+      "id": 9,
+      "type": "timeseries",
+      "title": "Share of requests that failed",
+      "description": "Server errors. The Error rate alert fires above the line, 2 percent, for 10 minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No requests",
+          "min": 0,
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 0.05
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.02
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum(rate(http_server_request_duration_seconds_count{service_name=\"breakingb-api\", http_route!~\"/health/.*\", http_response_status_code=~\"5..\"}[$__rate_interval])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{service_name=\"breakingb-api\", http_route!~\"/health/.*\"}[$__rate_interval]))",
+          "legendFormat": "failed",
+          "interval": "1m"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Rate-limited requests (per hour)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "None",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "maxDataPoints": 1500,
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (channel) (increase(breakingb_rate_limited_total{service_name=\"breakingb-api\"}[1h]))",
+          "legendFormat": "{{channel}}"
+        }
+      ]
+    },
+    {
+      "id": 11,
       "type": "row",
       "title": "Pricing and search",
       "collapsed": false,
@@ -285,15 +716,15 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 20
+        "y": 32
       },
       "panels": []
     },
     {
-      "id": 7,
+      "id": 12,
       "type": "timeseries",
-      "title": "Pricing one line, p95 by channel",
-      "description": "In api: the web app, REST and MCP. Target 200 ms; the Latency alert fires above 400 ms for 15 minutes.",
+      "title": "Time to price one line, slowest 5% (target 200 ms)",
+      "description": "Nineteen of twenty are faster than the graph. The Latency alert fires above the upper line, 400 ms, for 15 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -302,11 +733,38 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 21
+        "y": 33
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "noValue": "Nothing priced",
+          "min": 0,
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 0.45,
+            "drawStyle": "points",
+            "pointSize": 5
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.2
+              },
+              {
+                "color": "red",
+                "value": 0.4
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -328,14 +786,82 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(breakingb_price_duration_seconds_bucket{service_name=\"breakingb-api\", lines=\"one\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(breakingb_price_duration_seconds_bucket{service_name=\"breakingb-api\", lines=\"one\", channel=~\"web|rest|mcp\"}[$__rate_interval]))) >= 0",
           "legendFormat": "{{channel}}",
           "interval": "1m"
         }
       ]
     },
     {
-      "id": 8,
+      "id": 13,
+      "type": "timeseries",
+      "title": "Search time, slowest 5%, by kind (target 300 ms)",
+      "description": "Nineteen of twenty are faster than the graph. The target is for search without meaning, which also waits for Foundry.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 33
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No searches",
+          "min": 0,
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 0.35,
+            "drawStyle": "points",
+            "pointSize": 5
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.3
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, mode) (rate(breakingb_search_duration_seconds_bucket{service_name=\"breakingb-api\"}[$__rate_interval]))) >= 0",
+          "legendFormat": "{{mode}}",
+          "interval": "1m"
+        }
+      ]
+    },
+    {
+      "id": 14,
       "type": "timeseries",
       "title": "Pricing requests by outcome (per hour)",
       "datasource": {
@@ -345,56 +871,17 @@
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 21
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (outcome) (increase(breakingb_price_total{service_name=~\"breakingb-api|breakingb-jobs\"}[1h]) or max_over_time(breakingb_price_total{service_name!~\"breakingb-api|breakingb-jobs\"}[1h]))",
-          "legendFormat": "{{outcome}}"
-        }
-      ],
-      "maxDataPoints": 1500
-    },
-    {
-      "id": 9,
-      "type": "timeseries",
-      "title": "Pricing requests by payment system (per hour)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
         "x": 0,
-        "y": 29
+        "y": 41
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "Nothing priced",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
         },
         "overrides": []
       },
@@ -409,6 +896,7 @@
           "sort": "desc"
         }
       },
+      "maxDataPoints": 1500,
       "targets": [
         {
           "refId": "A",
@@ -416,74 +904,34 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (payment_system) (increase(breakingb_price_total{service_name=~\"breakingb-api|breakingb-jobs\"}[1h]) or max_over_time(breakingb_price_total{service_name!~\"breakingb-api|breakingb-jobs\"}[1h]))",
-          "legendFormat": "{{payment_system}}"
-        }
-      ],
-      "maxDataPoints": 1500
-    },
-    {
-      "id": 10,
-      "type": "timeseries",
-      "title": "Search p95 by mode",
-      "description": "Target 300 ms without semantic matching.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 29
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le, mode) (rate(breakingb_search_duration_seconds_bucket{service_name=\"breakingb-api\"}[$__rate_interval])))",
-          "legendFormat": "{{mode}}",
-          "interval": "1m"
+          "expr": "sum by (outcome) (increase(breakingb_price_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]) or max_over_time(breakingb_price_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]))",
+          "legendFormat": "{{outcome}}"
         }
       ]
     },
     {
-      "id": 11,
+      "id": 15,
       "type": "timeseries",
       "title": "Unpriced lines by reason code (per hour)",
+      "description": "Reasons such as no_data_for_date say that data is missing. What each means: docs/reference/reason-codes.md.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 37
+        "w": 12,
+        "x": 12,
+        "y": 41
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "None",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
         },
         "overrides": []
       },
@@ -498,6 +946,7 @@
           "sort": "desc"
         }
       },
+      "maxDataPoints": 1500,
       "targets": [
         {
           "refId": "A",
@@ -505,29 +954,28 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (reason) (increase(breakingb_unpriced_total{service_name=~\"breakingb-api|breakingb-jobs\"}[1h]) or max_over_time(breakingb_unpriced_total{service_name!~\"breakingb-api|breakingb-jobs\"}[1h]))",
+          "expr": "sum by (reason) (increase(breakingb_unpriced_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]) or max_over_time(breakingb_unpriced_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]))",
           "legendFormat": "{{reason}}"
         }
-      ],
-      "maxDataPoints": 1500
+      ]
     },
     {
-      "id": 12,
+      "id": 16,
       "type": "row",
-      "title": "Database",
+      "title": "Database and memory",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 49
       },
       "panels": []
     },
     {
-      "id": 13,
+      "id": 17,
       "type": "timeseries",
-      "title": "Database operation p95 (api)",
+      "title": "Database time, slowest 5% (api)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -536,11 +984,12 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 46
+        "y": 50
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "min": 0
         },
         "overrides": []
       },
@@ -563,15 +1012,16 @@
             "uid": "prometheus"
           },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(db_client_operation_duration_seconds_bucket{service_name=\"breakingb-api\"}[$__rate_interval])))",
-          "legendFormat": "p95",
+          "legendFormat": "slowest 5%",
           "interval": "1m"
         }
       ]
     },
     {
-      "id": 14,
+      "id": 18,
       "type": "timeseries",
-      "title": "Connections by state",
+      "title": "Database connections (api)",
+      "description": "Used connections that stay at the most allowed mean that requests wait for the database.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -580,11 +1030,12 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 46
+        "y": 50
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0
         },
         "overrides": []
       },
@@ -606,13 +1057,114 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (db_client_connection_state) (db_client_connection_count)",
+          "expr": "sum by (db_client_connection_state) (db_client_connection_count{service_name=\"breakingb-api\"})",
           "legendFormat": "{{db_client_connection_state}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(db_client_connection_max{service_name=\"breakingb-api\"})",
+          "legendFormat": "most allowed"
         }
       ]
     },
     {
-      "id": 15,
+      "id": 19,
+      "type": "timeseries",
+      "title": "Database size",
+      "description": "Everything Breaking B keeps, indexes included. Large bulk jobs take most of it until they expire. On Azure the server's disk grows when nearly full and never shrinks.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 58
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Not measured yet",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(breakingb_database_size_bytes)",
+          "legendFormat": "database"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Memory in use by process",
+      "description": "Each process that runs on. On Kubernetes, the Kubernetes dashboard shows it against the limit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 58
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Not measured yet",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (service_name, host_name) (dotnet_process_memory_working_set_bytes{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"})",
+          "legendFormat": "{{service_name}} {{host_name}}"
+        }
+      ]
+    },
+    {
+      "id": 21,
       "type": "row",
       "title": "Jobs",
       "collapsed": false,
@@ -620,12 +1172,12 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 54
+        "y": 66
       },
       "panels": []
     },
     {
-      "id": 16,
+      "id": 22,
       "type": "timeseries",
       "title": "Jobs by state",
       "datasource": {
@@ -636,11 +1188,13 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 55
+        "y": 67
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "No jobs",
+          "min": 0
         },
         "overrides": []
       },
@@ -668,10 +1222,10 @@
       ]
     },
     {
-      "id": 17,
+      "id": 23,
       "type": "timeseries",
       "title": "Oldest waiting job by state",
-      "description": "The Job backlog alert fires when a queued job waits over 15 minutes.",
+      "description": "The Job backlog alert fires when a queued job waits longer than the line, 15 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -680,11 +1234,32 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 55
+        "y": 67
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "noValue": "No job waiting",
+          "min": 0,
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 1000
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 900
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -712,7 +1287,7 @@
       ]
     },
     {
-      "id": 18,
+      "id": 24,
       "type": "timeseries",
       "title": "Job lines by outcome (per hour)",
       "datasource": {
@@ -723,11 +1298,16 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 55
+        "y": 67
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "No job lines",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
         },
         "overrides": []
       },
@@ -742,6 +1322,7 @@
           "sort": "desc"
         }
       },
+      "maxDataPoints": 1500,
       "targets": [
         {
           "refId": "A",
@@ -749,11 +1330,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (outcome) (increase(breakingb_job_lines_total{service_name=~\"breakingb-api|breakingb-jobs\"}[1h]) or max_over_time(breakingb_job_lines_total{service_name!~\"breakingb-api|breakingb-jobs\"}[1h]))",
+          "expr": "sum by (outcome) (increase(breakingb_job_lines_total{service_name=~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]) or max_over_time(breakingb_job_lines_total{service_name!~\"breakingb-api|breakingb-jobs|breakingb-watch\"}[1h]))",
           "legendFormat": "{{outcome}}"
         }
-      ],
-      "maxDataPoints": 1500
+      ]
     }
   ]
 }

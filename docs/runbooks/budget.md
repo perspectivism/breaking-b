@@ -6,7 +6,7 @@ Abbreviations: artificial intelligence (AI).
 
 ## What it means
 
-The deployment costs more than planned. The budget counts the resource group and, when the person deploying could create a budget on the subscription, the cluster's nodes, which Azure keeps in a resource group of their own ([Prerequisites](../deployment/azure.md#prerequisites)). Otherwise it leaves out the nodes, most of the cost, is set lower to match, and `deploy.sh` says so under **Needs attention**. The usual causes are AI use, more nodes than expected, or larger database or storage tiers.
+The deployment costs more than planned. Without `--budget`, the amount leaves room: a month that costs what `deploy.sh` estimated stays below 80 percent. The forecast mail comes only when a month heads for about a quarter more than planned. The budget counts the resource group and, when the person deploying could create a budget on the subscription, the cluster's nodes, which Azure keeps in a resource group of their own ([Prerequisites](../deployment/azure.md#prerequisites)). Otherwise it leaves out the nodes, most of the cost, is set lower to match, and `deploy.sh` says so under **Needs attention**. The usual causes are AI use, more nodes than expected, or larger database or storage tiers.
 
 ## Check
 
@@ -17,7 +17,7 @@ The deployment costs more than planned. The budget counts the resource group and
 ## Fix
 
 - AI: lower the daily limits, or turn web lookup or AI off, on **Settings** in administration.
-- Compute: from `large`, run `deploy.sh --size standard`, which lowers the number of app nodes and the size of the database server. No deployment changes to or from `small`, whose machines differ: deploy a second one and tear down the first. The database's disk keeps its size, since Azure cannot make one smaller. Stopping the cluster when idle [saves most](../specification/costs.md#spending-less).
+- Compute: from `large`, run `deploy.sh --size standard`, which lowers the number of app nodes and the size of the database server. To `small`, [change the machines](../deployment/upgrade.md#changing-the-machines) first. The database's disk keeps its size, since Azure cannot make one smaller. Stopping the cluster when idle [saves most](../specification/costs.md#spending-less).
 - Expected growth: raise the amount with `deploy.sh --budget`.
 
 ## Related

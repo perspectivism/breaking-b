@@ -150,7 +150,7 @@ A network policy cannot name public sites, so the application's own allowlist an
 
 ## Size presets
 
-Starting points until P3 measures them.
+Starting points until P3 measures them. The nodes are Azure's `Das` machines of the v6 generation, or of v5 or v7 with `--node-generation`. A subscription's quota is set for each generation: when it has too little for the one asked for, preflight names one that has room, and the quota to request.
 
 |  | Small | Standard | Large |
 | --- | --- | --- | --- |

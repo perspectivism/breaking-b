@@ -133,9 +133,10 @@ if (builder.Configuration.GetValue("Pricing:Refresh", true))
     builder.Services.AddHostedService<SnapshotRefresh>();
 }
 
+builder.Services.AddSingleton<JobCleanup>();
 if (builder.Configuration.GetValue("Jobs:Cleanup", true))
 {
-    builder.Services.AddHostedService<JobCleanup>();
+    builder.Services.AddHostedService(p => p.GetRequiredService<JobCleanup>());
 }
 
 // Entra in deployments (IAM-01); development sign-in for Compose and the dev container (IAM-07); otherwise nobody.

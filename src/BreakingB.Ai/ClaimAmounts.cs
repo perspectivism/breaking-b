@@ -78,19 +78,22 @@ internal static class ClaimAmounts
             var old = before.FirstOrDefault(l => l.Id == line.Id);
             foreach (var e in line.Estimates)
             {
+                // Each payee's estimates are told apart among themselves: the hospital's setting is no alternative to the clinician's.
+                List<EstimateBody> earlier = Alike(old), later = Alike(line);
                 // A year with one rate for every clinician, as before 2026, is compared with each rate of a year that has two (ADJ-10).
                 // A line with one setting in each is compared where the change is the setting itself.
-                foreach (var o in (old?.Estimates ?? []).Where(o => (o.PaymentSystem, o.Payee) == (e.PaymentSystem, e.Payee)
-                    && (o.Setting == e.Setting || !(Several(old!.Estimates, x => x.Setting) || Several(line.Estimates, x => x.Setting)))
+                foreach (var o in earlier.Where(o => (o.Setting == e.Setting || !(Several(earlier, x => x.Setting) || Several(later, x => x.Setting)))
                     && (o.QpStatus == e.QpStatus || o.QpStatus is null || e.QpStatus is null)))
                 {
                     if (Value(o, "allowed") is { } was && Value(e, "allowed") is { } now)
                     {
                         // An answer given is no condition: only one that is open in either result is named.
-                        var openQp = Several(line.Estimates, x => x.QpStatus) || Several(old!.Estimates, x => x.QpStatus);
-                        yield return (line, e.Payee, Words(new Answer(Several(line.Estimates, x => x.Setting) ? e.Setting : null, openQp ? e.QpStatus ?? o.QpStatus : null)), was, now);
+                        var openQp = Several(later, x => x.QpStatus) || Several(earlier, x => x.QpStatus);
+                        yield return (line, e.Payee, Words(new Answer(Several(later, x => x.Setting) ? e.Setting : null, openQp ? e.QpStatus ?? o.QpStatus : null)), was, now);
                     }
                 }
+
+                List<EstimateBody> Alike(LineBodyResult? l) => [.. (l?.Estimates ?? []).Where(x => (x.PaymentSystem, x.Payee) == (e.PaymentSystem, e.Payee))];
             }
         }
     }
@@ -264,6 +267,9 @@ internal static class ClaimAmounts
         [var met, var not, ..] when met.Patient == not.Patient => $"the patient pays {Dollars(met.Patient)}",
         [var met, var not, ..] => $"the patient pays {Dollars(met.Patient)} once the yearly deductible is met, or {Dollars(not.Patient)} with none of it paid yet",
     };
+
+    /// <summary>What an estimate depends on, such as "the service was given in a facility"; null where nothing is open.</summary>
+    public static string? If(string? setting, string? qp) => Words(new Answer(setting, qp));
 
     private static string? Words(Answer answer)
     {

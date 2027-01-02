@@ -245,7 +245,7 @@ public static class ReconciliationStore
             return false;
         }
 
-        await connection.ExecuteAsync("DELETE FROM job.reconciliation WHERE job_id = @job; DELETE FROM job.remittance_file WHERE job_id = @job", new { job }, transaction);
+        await connection.ExecuteAsync("DELETE FROM job.reconciliation WHERE job_id = @job; DELETE FROM job.remittance_file WHERE job_id = @job", new { job }, transaction, commandTimeout: 0);
         await transaction.CommitAsync();
         return true;
     }
@@ -304,7 +304,7 @@ public static class ReconciliationStore
             transaction);
         if (lease is not null)
         {
-            await connection.ExecuteAsync("DELETE FROM job.reconciliation_line WHERE job_id = @Job", new { lease.Job }, transaction);
+            await connection.ExecuteAsync("DELETE FROM job.reconciliation_line WHERE job_id = @Job", new { lease.Job }, transaction, commandTimeout: 0);
             var (files, earlier) = await connection.QuerySingleAsync<(int[]? Files, bool Earlier)>("SELECT claim_files, provisional FROM job.job WHERE id = @Job", new { lease.Job }, transaction);
             lease = lease with { ClaimFiles = files, EarlierRates = earlier };
         }
@@ -319,6 +319,7 @@ public static class ReconciliationStore
             """
             UPDATE job.reconciliation SET lease_expires = @expires
             WHERE job_id = @Job AND run = @Run AND lease_number = @Number AND state = 'running' AND lease_expires > @now
+              AND EXISTS (SELECT FROM job.job WHERE id = @Job AND expires_at > @now)
             """,
             new { lease.Job, lease.Run, lease.Number, now, expires = now + length }) == 1;
 
@@ -354,7 +355,8 @@ public static class ReconciliationStore
             """
             SELECT EXISTS (
               SELECT FROM job.reconciliation
-              WHERE job_id = @Job AND run = @Run AND lease_number = @Number AND state = 'running' AND lease_expires > @now FOR UPDATE)
+              WHERE job_id = @Job AND run = @Run AND lease_number = @Number AND state = 'running' AND lease_expires > @now
+                AND EXISTS (SELECT FROM job.job WHERE id = @Job AND expires_at > @now) FOR UPDATE)
             """,
             new { lease.Job, lease.Run, lease.Number, now },
             transaction);
@@ -528,7 +530,7 @@ public static class ReconciliationStore
             """,
             new { job, publishedAsOf, now },
             transaction);
-        await connection.ExecuteAsync("DELETE FROM job.reconciliation_line WHERE job_id = @job", new { job }, transaction);
+        await connection.ExecuteAsync("DELETE FROM job.reconciliation_line WHERE job_id = @job", new { job }, transaction, commandTimeout: 0);
         await connection.ExecuteAsync(
             """
             UPDATE job.reconciliation r SET state = 'failed', finished_at = @now, failure = @failure

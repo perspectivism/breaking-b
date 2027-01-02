@@ -81,6 +81,7 @@ Response `200`:
         "claimsRead": 2,
         "linesRead": 2,
         "claimsSkipped": 0,
+        "claimsOtherInsurer": 0,
         "claimsFlagged": 0,
         "linesPriced": 2
       },
@@ -228,7 +229,7 @@ Response `200`:
   "bundleId": "1",
   "engineVersion": "0.1.0",
   "publishedAsOf": null,
-  "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+  "note": "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient's record.",
   "notes": [],
   "lines": [
     {
@@ -636,7 +637,7 @@ Response `200`:
   "bundleId": "1",
   "engineVersion": "0.1.0",
   "publishedAsOf": null,
-  "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+  "note": "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient's record.",
   "notes": [],
   "lines": [
     {
@@ -1227,7 +1228,7 @@ Response `200`:
   "bundleId": "1",
   "engineVersion": "0.1.0",
   "publishedAsOf": null,
-  "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+  "note": "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient's record.",
   "notes": [],
   "lines": [
     {
@@ -1593,7 +1594,7 @@ Response `200`:
   "bundleId": "1",
   "engineVersion": "0.1.0",
   "publishedAsOf": null,
-  "note": "Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.",
+  "note": "Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient's record.",
   "notes": [],
   "lines": [
     {
@@ -2490,7 +2491,7 @@ Response `200`:
   "searchedFor": null,
   "priceAgain": null,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "question-13"
+  "promptVersion": "question-14"
 }
 ```
 
@@ -5284,6 +5285,7 @@ Response `202`, `Location: /api/v1/jobs/00000000-0000-4000-8000-000000000007`, `
     "claimsRead": 2,
     "linesRead": 2,
     "claimsSkipped": 0,
+    "claimsOtherInsurer": 0,
     "claimsFlagged": 0,
     "linesPriced": 0
   },
@@ -5320,6 +5322,7 @@ Response `202`, `Location: /api/v1/jobs/00000000-0000-4000-8000-000000000008`:
     "claimsRead": 1,
     "linesRead": 1,
     "claimsSkipped": 0,
+    "claimsOtherInsurer": 0,
     "claimsFlagged": 1,
     "linesPriced": 0
   },
@@ -5360,6 +5363,7 @@ Response `200`:
         "claimsRead": 2,
         "linesRead": 2,
         "claimsSkipped": 0,
+        "claimsOtherInsurer": 0,
         "claimsFlagged": 0,
         "linesPriced": 2
       },
@@ -5404,6 +5408,7 @@ Response `200`, `Retry-After: 5`:
     "claimsRead": 2,
     "linesRead": 2,
     "claimsSkipped": 0,
+    "claimsOtherInsurer": 0,
     "claimsFlagged": 0,
     "linesPriced": 0
   },
@@ -5473,6 +5478,7 @@ Response `200`, `Retry-After: 5`:
     "claimsRead": 1,
     "linesRead": 1,
     "claimsSkipped": 0,
+    "claimsOtherInsurer": 0,
     "claimsFlagged": 0,
     "linesPriced": 0
   },
@@ -5570,6 +5576,7 @@ Claims that could not be used, by position and reason, a page at a time.
 | `id` | path | yes | string (uuid) |  |
 | `after` | query | no | integer | The last claim number of the page before. |
 | `count` | query | no | integer | Claims per page, 1 to 100; 100 when left out. |
+| `otherInsurer` | query | no | boolean | true for only the claims another insurer pays, false for only those that need a correction; both when left out. |
 
 **Responses:** 200 [JobSkippedBody](#jobskippedbody) · 400 [ProblemDetails](#problemdetails) · 401 [ProblemDetails](#problemdetails) · 403 [ProblemDetails](#problemdetails) · 404 [ProblemDetails](#problemdetails) · 409 [ProblemDetails](#problemdetails) · 429 [ProblemDetails](#problemdetails) · 503 [ProblemDetails](#problemdetails)
 
@@ -5602,6 +5609,7 @@ Response `200`:
   "claimsRead": 2,
   "linesRead": 2,
   "claimsSkipped": 0,
+  "claimsOtherInsurer": 0,
   "counts": [
     {
       "status": "priced",
@@ -5980,6 +5988,7 @@ Response `200`:
     "claimsRead": 2,
     "linesRead": 2,
     "claimsSkipped": 0,
+    "claimsOtherInsurer": 0,
     "counts": [
       {
         "status": "priced",
@@ -7634,6 +7643,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `claimsRead` | integer | yes |  |
 | `linesRead` | integer | yes |  |
 | `claimsSkipped` | integer | yes | Claims that could not be used; each is listed with its position and reason. |
+| `claimsOtherInsurer` | integer | yes | Claims another insurer pays, which were not priced and need no correction; not among claimsSkipped. |
 | `claimsFlagged` | integer | yes | Claims with a line that needs review. |
 | `linesPriced` | integer | yes | Lines priced so far. |
 
@@ -7667,6 +7677,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `claimsRead` | integer | yes |  |
 | `linesRead` | integer | yes |  |
 | `claimsSkipped` | integer | yes |  |
+| `claimsOtherInsurer` | integer | yes | Claims another insurer pays, which were not priced and need no correction; not among claimsSkipped. |
 | `counts` | [SummaryCount](#summarycount)[] | yes |  |
 | `totals` | [SummaryTotal](#summarytotal)[] | yes |  |
 | `reasons` | [ReasonCount](#reasoncount)[] | yes |  |
@@ -8304,7 +8315,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `question` | string |  | Up to 500 characters, about the estimate in request. Send question or questionId, not both. |
-| `questionId` | string |  | A predefined general question, answered in Breaking B's own words with CMS links and no AI, so it needs no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ. |
+| `questionId` | string |  | A predefined general question, answered in Breaking B's own words with CMS links and no AI, so it needs no estimate: how-appeals-work, how-cost-sharing-works, how-fee-schedules-work, how-long-to-file, what-is-allowed-amount, what-modifiers-do, when-to-give-an-abn or why-estimates-differ. |
 | `request` | [PriceRequestBody](#pricerequestbody) |  | The body sent to /price. Refused if any input is upload-marked. |
 | `bundleId` | string |  | The bundleId the result returned, so the answer explains that result. |
 | `line` | string |  | Limits the question to one line. Leave it out to ask about the whole claim: a claim too large to send whole is sent with every line's amounts, and the steps of the lines the question names first. |
@@ -8687,7 +8698,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `providerType` | string |  | Who provided the services, where the payment system pays practitioners differently (ADJ-01): physician (the default), physicianAssistant, nursePractitioner, clinicalNurseSpecialist, certifiedNurseMidwife, clinicalSocialWorker, clinicalPsychologist, marriageAndFamilyTherapist or mentalHealthCounselor. |
 | `participation` | string |  | participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider's claim that is not assigned (ADJ-02). |
 | `qpStatus` | string |  | Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it. |
-| `mipsPercent` | string |  | The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as "-2.5", as a decimal string (ADJ-04). Not verified. |
+| `mipsPercent` | string |  | The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as "-2.5", as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified. |
 
 ### SettingsResponse
 
@@ -8758,6 +8769,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `claim` | integer | yes |  |
 | `position` | string | yes |  |
 | `reason` | string | yes |  |
+| `otherInsurer` | boolean | yes |  |
 
 ### SourceBody
 
@@ -9026,7 +9038,7 @@ string (binary)
 | `changes` | [WhatIfChanges](#whatifchanges) | yes |  |
 | `result` | [PriceResponse](#priceresponse) | yes |  |
 | `problem` | string | yes | Why it could not be priced. |
-| `lines` | string[] |  | Every line changed, line first: several when another date of service was priced for the claim. |
+| `lines` | string[] |  | Every line changed, line first: several when the question changes more than one, or another date of service was priced for the claim. |
 
 ### WhatIfChanges
 

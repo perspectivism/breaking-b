@@ -316,6 +316,7 @@ public static class PricingData
 
     private sealed record EditorCodeRow(
         string Code, int Lo, int Hi, bool Conditional, bool Independent, bool Inherent, bool Device, bool CtScan, bool XRay, bool InFull, bool OtherApc,
+        bool NoCostSharing, bool Outside, bool Planning, bool Ancillary, bool Stv, bool Separate, bool Therapy, bool AdvanceCare, bool Wellness, bool Software,
         Guid Artifact, string Member, int Number);
 
     // Only codes with a flag pricing reads, and only modifiers that exclude a line from the discount: the rest says nothing.
@@ -330,13 +331,21 @@ public static class PricingData
             SELECT code AS Code, lo_version::int AS Lo, hi_version::int AS Hi, bilateral_conditional = '1' AS Conditional, bilateral_independent = '1' AS Independent,
               bilateral_inherent = '1' AS Inherent, terminated_device = '1' AS Device, coalesce(ct_scan = '1', false) AS CtScan, coalesce(film_xray = '1', false) AS XRay,
               coalesce('1' IN (section_603_exclusion, deductible_na, deductible_coinsurance_na, coinsurance_na), false) AS InFull, coalesce(section_603_override = '1', false) AS OtherApc,
+              coalesce(deductible_coinsurance_na = '1', false) AS NoCostSharing,
+              coalesce(comprehensive_exclusion = '1', false) AS Outside, coalesce(radiosurgery_planning = '1', false) AS Planning, coalesce(critical_care_ancillary = '1', false) AS Ancillary,
+              coalesce(stv_packaged = '1', false) AS Stv, coalesce(separate_procedure = '1', false) AS Separate, coalesce(therapy_conditional = '1', false) AS Therapy,
+              coalesce(advance_care_planning = '1', false) AS AdvanceCare, coalesce(annual_wellness_visit = '1', false) AS Wellness, coalesce(addon_software = '1', false) AS Software,
               artifact_id AS Artifact, source_member AS Member, source_row AS Number
             FROM ref.ioce_code
-            WHERE release_id = @release AND '1' IN (bilateral_conditional, bilateral_independent, bilateral_inherent, terminated_device, ct_scan, film_xray, section_603_exclusion, section_603_override, deductible_na, deductible_coinsurance_na, coinsurance_na)
+            WHERE release_id = @release AND '1' IN (bilateral_conditional, bilateral_independent, bilateral_inherent, terminated_device, ct_scan, film_xray, section_603_exclusion, section_603_override, deductible_na, deductible_coinsurance_na, coinsurance_na,
+              comprehensive_exclusion, radiosurgery_planning, critical_care_ancillary, stv_packaged, separate_procedure, therapy_conditional, advance_care_planning, annual_wellness_visit, addon_software)
             """,
             new { release });
-        var before = await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM ref.ioce_code WHERE release_id = @release AND ct_scan IS NULL)", new { release });
+        var before = await connection.QuerySingleAsync<(bool Modifiers, bool Packaging)>(
+            "SELECT coalesce(bool_or(ct_scan IS NULL), false), coalesce(bool_or(comprehensive_exclusion IS NULL), false) FROM ref.ioce_code WHERE release_id = @release",
+            new { release });
         var modifierFiles = new SourceFiles("ioce_modifier");
+        var addOns = new SourceFiles("ioce_addon_software");
         var modifiers = await connection.QueryAsync<(string Modifier, decimal From, decimal To, Guid Artifact, string Member, int Number)>(
             "SELECT modifier, lo_version, hi_version, artifact_id, source_member, source_row FROM ref.ioce_modifier WHERE release_id = @release AND non_discount = '1'",
             new { release });
@@ -355,6 +364,16 @@ public static class PricingData
                     XRay = c.XRay,
                     OffCampusInFull = c.InFull,
                     OtherOffCampusApc = c.OtherApc,
+                    NoCostSharing = c.NoCostSharing,
+                    OutsideComprehensive = c.Outside,
+                    RadiosurgeryPlanning = c.Planning,
+                    CriticalCareAncillary = c.Ancillary,
+                    StvPackaged = c.Stv,
+                    SeparateProcedure = c.Separate,
+                    TherapyConditional = c.Therapy,
+                    AdvanceCarePlanning = c.AdvanceCare,
+                    AnnualWellnessVisit = c.Wellness,
+                    SoftwareAddOn = c.Software,
                 }).ToArray(),
                 StringComparer.Ordinal),
             modifiers.GroupBy(m => m.Modifier).ToFrozenDictionary(
@@ -363,9 +382,31 @@ public static class PricingData
                 StringComparer.Ordinal),
             await FilteredAsync(connection, release))
         {
-            ReadsModifierLists = !before,
+            ReadsModifierLists = !before.Modifiers,
+            ReadsPackagingLists = !before.Packaging,
+            Ranks = await EditorValuesAsync(connection, release, "ioce_comprehensive", "rank"),
+            DeviceOffsets = await EditorValuesAsync(connection, release, "ioce_device_offset", "offset_amount / 100"),
+            SoftwareAddOns = (await EditorRowsAsync<(string AddOn, string Primary, int From, int To, Guid Artifact, string Member, int Number)>(connection, release, "ioce_addon_software", "add_on, primary_code"))
+                .GroupBy(r => r.AddOn).ToFrozenDictionary(g => g.Key, g => g.Select(r => new EditorAddOn(r.From, r.To, r.Primary, addOns.Row(r.Artifact, r.Member, r.Number))).ToArray(), StringComparer.Ordinal),
         };
     }
+
+    private static async Task<FrozenDictionary<string, EditorValue[]>> EditorValuesAsync(NpgsqlConnection connection, Guid release, string table, string value)
+    {
+        var files = new SourceFiles(table);
+        var rows = await EditorRowsAsync<(string Code, decimal Value, int From, int To, Guid Artifact, string Member, int Number)>(connection, release, table, $"code, {value}");
+        return rows.GroupBy(r => r.Code).ToFrozenDictionary(g => g.Key, g => g.Select(r => new EditorValue(r.From, r.To, r.Value, files.Row(r.Artifact, r.Member, r.Number))).ToArray(), StringComparer.Ordinal);
+    }
+
+    // A release lists about seven years of versions and prices dates from its own quarter on, so only the versions of those
+    // are kept.
+    private static Task<IEnumerable<T>> EditorRowsAsync<T>(NpgsqlConnection connection, Guid release, string table, string columns) =>
+        connection.QueryAsync<T>(
+            $"""
+            SELECT {columns}, lo_version::int, hi_version::int, artifact_id, source_member, source_row FROM ref.{table}
+            WHERE release_id = @release AND hi_version >= (SELECT min(version) FROM ref.ioce_version WHERE release_id = @release AND date_ended >= lower(service_dates))
+            """,
+            new { release });
 
     private static async Task<PhysicianRelease> ReadPhysicianAsync(NpgsqlConnection connection, Guid release)
     {

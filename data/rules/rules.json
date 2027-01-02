@@ -543,7 +543,7 @@
       "system": "common",
       "name": "Annual deductible",
       "status": "implemented",
-      "limits": "Lines draw on it by date of service, then in the order entered, a facility's part of a line before the clinician's. Medicare uses the order in which it processes claims.",
+      "limits": "Lines draw on it by date of service, then in the order entered, a facility's part of a line before the clinician's; on a hospital outpatient claim, by coinsurance percentage, whatever the dates. Medicare uses the order in which it processes claims.",
       "evidence": "unverified",
       "sources": [
         {

@@ -248,10 +248,10 @@ Full text: [Spec 2, section 12](../../specs/02-application/spec.md#12-bulk-prici
 | BULK-02 | Streaming, claim by claim | A malformed claim is reported by position and the rest complete |
 | BULK-03 | Size, count and rate limits | Each limit refuses with its reason |
 | BULK-04 | PostgreSQL queue with KEDA scaling | Workers scale from and to zero |
-| BULK-05 | PHI handling | Raw bytes never stored; Delete job removes all; downloads delete nothing; logs hold no upload value |
+| BULK-05 | PHI handling | Raw bytes never stored; Delete job hides the job at once and removes all of it within minutes; downloads delete nothing; logs hold no upload value |
 | BULK-06 | Users see only their own jobs | Another user's job returns not found |
 | BULK-07 | CSV formula injection escaped | Each trigger character is neutralized |
-| BULK-08 | Upload data never reaches AI or web lookup | No free-text box; requests carry only the chosen question |
+| BULK-08 | Upload data never reaches AI or web lookup, except a code and its loaded description for **Explain in plain language** | No free-text box; requests carry only the chosen question; an explanation request carries only the two fields |
 | BULK-09 | Batch access | One application identity cannot read another's job; Admins see health only; MCP has no batch tool |
 | BULK-10 | Job reliability | Spec tests: lost lease, late publish, killed final attempt, retry limit, duplicates |
 | BULK-11 | Results at any size | Summary, filtered paged table and each download agree |

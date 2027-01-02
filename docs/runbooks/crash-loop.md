@@ -1,18 +1,18 @@
 # Crash loop
 
-**Alert** `CrashLoop`, critical: a pod restarted over 3 times in 15 minutes.
+**Alert** `CrashLoop`, critical: a pod restarted over 3 times in 30 minutes.
 
 ## What it means
 
 A container keeps exiting or failing its liveness probe. For `api`, other pods keep serving while one is available; for `worker`, jobs wait. An idle `worker` waits for jobs rather than exiting, so its restarts are failures too.
 
-An image that cannot be pulled never starts, so it never restarts and does not raise this alert: the **Kubernetes** dashboard shows it under containers waiting (`ImagePullBackOff`), and the rollout stops ([deploy and roll back](deploy-and-rollback.md)). Check the image tag in the values and the cluster's access to the registry.
+An image that cannot be pulled never starts, so it never restarts and does not raise this alert; [Copies missing](copies-missing.md) does, for `api`: the **Kubernetes** dashboard shows it under containers waiting (`ImagePullBackOff`), and the rollout stops ([deploy and roll back](deploy-and-rollback.md)). Check the image tag in the values and the cluster's access to the registry.
 
 ## Check
 
 [Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
 
-1. The **Kubernetes** dashboard: restarts per pod and containers waiting by reason.
+1. The **Kubernetes** dashboard: restarts per pod, containers last stopped for lack of memory, and containers waiting by reason.
 2. `kubectl describe pod <pod> -n breaking-b`: the last state and reason, such as `OOMKilled`.
 3. `kubectl logs <pod> --previous -n breaking-b`: the output of the run that ended.
 
@@ -40,4 +40,5 @@ bash deploy.sh --resource-group rg-breaking-b --app-memory 4
 
 ## Related
 
+- [Copies missing](copies-missing.md)
 - [Runbooks](README.md)

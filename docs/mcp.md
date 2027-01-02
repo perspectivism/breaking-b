@@ -44,7 +44,7 @@ Each time you sign in, Codex listens at `http://127.0.0.1/callback/<ID>`, where 
 
 **Other clients** connect to the same Uniform Resource Locator (URL) as a Streamable HTTP server, with the same client ID. The deployment registers `http://localhost` and `http://127.0.0.1`, each alone and with `/callback`, on any port.
 
-**Tested** on 2026-12-24, on Linux: Claude Code 2.1.337 and Codex 0.180.0 connect to a local instance with these commands, and Claude Code answered a question with its prices. Both completed sign-in with a client ID against a stand-in with the metadata Entra publishes. Neither has been tested against a deployment or Entra itself yet.
+**Tested** on 2026-12-24: Claude Code 2.1.337 and Codex 0.180.0 connect to a local instance with these commands, and Claude Code answered a question with its prices. Both completed sign-in with a client ID against a stand-in with the metadata Entra publishes. Neither has been tested against a deployment or Entra itself yet.
 
 ## Sign-in
 

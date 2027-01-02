@@ -185,6 +185,7 @@ erDiagram
     text position
     text reason
     text control_number "PHI; 837 only, for matching remittances"
+    boolean other_insurer "nothing to correct"
   }
   JOB_RESULT {
     uuid job_id FK

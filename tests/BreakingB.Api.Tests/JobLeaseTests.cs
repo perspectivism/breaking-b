@@ -47,8 +47,10 @@ public sealed class JobLeaseTests(JobApiTests.Factory api) : IClassFixture<JobAp
 
         var deleted = await QueuedAsync();
         var held = (await TakeAsync(connection, deleted, _start))!;
-        Assert.True(await JobStore.DeleteAsync(connection, deleted, JobApiTests.Factory.Owner));
+        Assert.True(await JobStore.DeleteAsync(connection, deleted, JobApiTests.Factory.Owner, _start + TimeSpan.FromSeconds(1)));
+        Assert.False(await JobStore.DeleteAsync(connection, deleted, JobApiTests.Factory.Owner, _start + TimeSpan.FromSeconds(1)));
         Assert.False(await JobStore.PublishAsync(connection, held, [Result()], _start + TimeSpan.FromSeconds(1), complete: true));
+        Assert.False(await JobStore.RenewAsync(connection, held, _start + TimeSpan.FromSeconds(1), Length));
         Assert.Equal(0, await CountAsync(connection, "SELECT count(*) FROM job.job_result WHERE job_id = @job", deleted));
     }
 

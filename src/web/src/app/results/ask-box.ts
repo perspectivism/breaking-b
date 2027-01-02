@@ -18,7 +18,22 @@ import { uncover } from '../shared/bring-into-view';
 import { Status } from '../shared/status';
 import { WorkingCard } from '../shared/working-card';
 import { WorksheetStore } from '../worksheet/worksheet-store';
-import { amountKinds, amountName, dollars, fillsText, lineNames, listing } from './view';
+import { payeeOf } from './step-links';
+import {
+  amountKinds,
+  amountName,
+  denialOf,
+  dollars,
+  fillsText,
+  lineNames,
+  listing,
+  rateName,
+  scenarioName,
+  systemName,
+  whyNoAmount,
+  type Estimate,
+  type Line,
+} from './view';
 
 /** The general questions anyone can ask, also about results from an upload (AI-01, BULK-08). */
 export const predefinedQuestions: readonly { readonly id: string; readonly text: string }[] = [
@@ -210,13 +225,23 @@ const noticeable = 500;
                     @if (changedLines(w).length > 1) {
                       <h5>Line {{ l.id }}: {{ l.input.code }}</h5>
                     }
-                    @for (e of l.estimates; track e.paymentSystem) {
+                    @for (e of l.estimates; track $index) {
+                      @if (estimateName(l, e); as name) {
+                        <p class="which">{{ name }}</p>
+                      }
+                      @if (denialOf(e); as why) {
+                        <p class="which">{{ why }}</p>
+                      } @else if (shownKinds(e).length === 0) {
+                        <p class="which">{{ whyNoAmount(l, e).text }}</p>
+                      }
                       <dl>
                         @for (kind of shownKinds(e); track kind[0]) {
                           <dt>{{ kind[0] }}</dt>
                           <dd>{{ kind[1] }}</dd>
                         }
                       </dl>
+                    } @empty {
+                      <p class="which">{{ whyNoAmount(l).text }}</p>
                     }
                   }
                 } @else {
@@ -463,20 +488,40 @@ export class AskBox {
     return w.lines?.length ? w.lines : [w.line];
   }
 
-  protected linesOf(
-    r: Schemas['PriceResponse'],
-    lines: readonly string[],
-  ): Schemas['LineBodyResult'][] {
+  protected linesOf(r: Schemas['PriceResponse'], lines: readonly string[]): Line[] {
     return r.lines.filter((l) => lines.includes(l.id));
   }
 
-  /** The available amounts of an estimate priced again, by name, in the usual order. */
-  protected shownKinds(e: Schemas['EstimateBody']): [string, string][] {
+  /** Which of a line's estimates one is, where there are several: who is paid, and for which setting or clinician. */
+  protected estimateName(line: Line, e: Estimate): string {
+    return line.estimates.length < 2
+      ? ''
+      : [
+          systemName(e.paymentSystem),
+          payeeOf(e) && `paid to the ${payeeOf(e)}`,
+          rateName(e.setting, e.qpStatus),
+        ]
+          .filter(Boolean)
+          .join(', ');
+  }
+
+  protected readonly denialOf = denialOf;
+  protected readonly whyNoAmount = whyNoAmount;
+
+  /** The amounts of an estimate priced again, by name, in the usual order: one for each deductible case left open. */
+  protected shownKinds(e: Estimate): [string, string][] {
     const shown: [string, string][] = [];
     for (const kind of amountKinds) {
       const amount = e.amounts[kind] as Schemas['AmountBody'] | undefined;
       if (amount?.status === 'available' && amount.value) {
         shown.push([amountName(kind), dollars(amount.value)]);
+      }
+      for (const s of (amount?.status === 'scenarios' && amount.scenarios) || []) {
+        const when = scenarioName(s.deductible);
+        shown.push([
+          `${amountName(kind)}, ${when.charAt(0).toLowerCase()}${when.slice(1)}`,
+          dollars(s.value),
+        ]);
       }
     }
     return shown;

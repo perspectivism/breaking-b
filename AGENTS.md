@@ -23,20 +23,24 @@ Stack: C# / .NET 10, ASP.NET Core, Angular + TypeScript, PostgreSQL (+ pgvector)
 These are never broken. If a rule blocks legitimate work, record the blocker in the current `progress.md` and do something else.
 
 ### Secrets
+
 - Never commit, print, log or read secrets, keys, tokens, connection strings with credentials, or kubeconfigs.
 - The design needs no secrets: use managed identities, workload identity, Entra authentication and GitHub OpenID Connect (OIDC).
 - Never bypass or disable git hooks: no `--no-verify`, no changing `core.hooksPath` (the maintainer and the dev container setup set it to `.githooks`), no removing hooks or making them non-executable. Never weaken `.claude/settings.json`.
 
 ### Git and GitHub
+
 - Commit locally at checkpoints. **Never push**, add remotes, create repositories, pull requests or releases. The maintainer does that manually.
 - Commit messages use Conventional Commits (`feat:`, `fix:`, `docs:`, `checkpoint:` ...).
 - **AI attribution** (`Co-Authored-By` AI trailers, "Generated with" lines, session links) in commits and pull requests is the committer's choice. In clones where the maintainer enabled `breakingb.rejectAiAttribution` (see [specs/README.md](specs/README.md#step-by-step) step 1), never add it; the `commit-msg` hook rejects it there.
 
 ### Azure
+
 - Never deploy, change or delete Azure resources unless the maintainer explicitly asks in the current session. Building, linting and `what-if` previews are fine when signed in.
 - During autonomous build runs there is no Azure sign-in; build against fakes and recorded responses. Agents never run `az login`; the maintainer signs in.
 
 ### Current Procedural Terminology (CPT) content
+
 - Never commit CPT codes, CPT descriptions or CPT modifiers (numeric and Category II modifiers included) anywhere: code, tests, fixtures, samples, docs, screenshots, logs, seed data or container images. CPT is licensed by the American Medical Association (AMA).
 - Public examples, tests, fixtures, screenshots and docs use **Healthcare Common Procedure Coding System (HCPCS) Level II codes and applicable Level II modifiers only** (for example TC, RT, LT, KX, NU, RR).
 - Describe CPT-shaped strings by shape, never by example. The shapes the guard checks, and where it checks them, are listed once, in the header of `scripts/guards/check-cpt.sh`, the check the pre-commit hook and CI run; other files point there instead of restating them. Guard tests build such strings at runtime from fragments, so no file contains a literal match.
@@ -46,10 +50,12 @@ These are never broken. If a rule blocks legitimate work, record the blocker in 
 - Never accept license terms (AMA, X12, CMS click-through pages or any other); the maintainer decides. Licensed files live only in the hook-blocked `data/licensed/` path, and agents never open or print them.
 
 ### X12 standards
+
 - The project never accepts an X12 license and never uses a source or tool that requires one: no X12 implementation guides, data dictionaries, schemas, code lists or sample files, and no third-party parser, library or mapping that bundles X12 definitions.
 - Every field rule in the EDI importer (837 and 835) cites a permitted public source (CMS and Medicare contractor companion guides, other public CMS documents, public X12 syntax, CMS code sets) read during the work, in the project's own words.
 
 ### Correctness and honesty
+
 - Never invent expected reimbursement values. Expected values come from CMS-published amounts, CMS tools, official pricer outputs, or a Medicare contractor's published amounts for rates the contractor sets, with the source and retrieval date recorded next to the test. A synthetic test that exercises a real CMS rule cites the CMS formula; a plumbing test may use a clearly labeled fake rule with an independently worked expected result. Both count as test coverage; only a comparison with an independent official reference counts as verified reimbursement accuracy.
 - Never invent CMS dataset locations, API endpoints, file layouts, formulas or regulatory requirements. Verify against current authoritative sources; if something cannot be verified, say so and record it as an open question.
 - Never state actual performance, scale, cost or accuracy numbers that were not measured by a test or benchmark in this repository. Targets and estimates are allowed when labeled as such, with their assumptions. When quoting a vendor price, link the vendor's pricing page and record the retrieval date. Placeholders stay placeholders.
@@ -58,12 +64,15 @@ These are never broken. If a rule blocks legitimate work, record the blocker in 
 - Model-written Uniform Resource Locators (URLs) have no authority. For discovery, Breaking B takes candidate links only from search-tool metadata or pages it fetched, then applies its normal source checks; for citations, it displays URLs only from validated records in its provenance index of documents it downloaded or fetched itself.
 
 ### Personal information
+
 - Never commit the maintainer's or anyone's personal details: home-directory paths, personal email addresses, local usernames or hostnames, Azure subscription or tenant identifiers (IDs), or public Internet Protocol (IP) addresses. One exception: the maintainer's name as copyright holder in `NOTICE`, its display on the About page and in the contributor agreement Gist ([Spec 2 LIC-01, LIC-02 and LIC-07](specs/02-application/spec.md#17-licensing)). This includes `progress.md`, logs, docs and scripts.
 - Use placeholders: `/home/<you>/`, `jane@example.com`, `00000000-0000-0000-0000-000000000000`, documentation IP ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`).
 - Agents make project commits only from clones where the maintainer enabled the no-reply opt-in (`breakingb.requireNoreplyEmail`, see [specs/README.md](specs/README.md#step-by-step) step 1); there the hook requires GitHub no-reply author and committer emails. Contributors choose their own commit email. The content checks apply to every commit and every contributor; the local username and hostname check covers only the committing machine.
 
 ### Protected health information (PHI)
+
 - Uploaded claims and remittances (837 and 835 files, CSVs) are untrusted input that may contain PHI. Never store raw uploads, never log their contents, never send them or results derived from them to AI models or web search, never use real PHI in tests. Treat claim identifiers as potentially PHI.
+- One exception, started by the user for one line at a time: **Explain in plain language** may send a line's HCPCS code, as it stands in the loaded code set, with that code set's description, to the model and, where that description is a clipped one and web lookup is on, to web search. Nothing else of the line, the claim or the result goes with it: no patient, provider or claim identifier, date, modifier, units, place, charge or amount, and no other line. A code that is not in the loaded code set sends nothing.
 
 ## How to work
 
@@ -71,7 +80,7 @@ These are never broken. If a rule blocks legitimate work, record the blocker in 
 - **Verify, don't recall.** Use the Microsoft Learn MCP server and official CMS pages for anything version- or policy-specific.
 - **Scope discipline.** Every feature must trace to a requirement ID in the spec or a decision in an architecture decision record (ADR). Prefer depth (correctness, failure handling, tests, measurement) over breadth. If a change only makes a demo more elaborate, don't make it.
 - **Decide and record.** When something is ambiguous during an autonomous run, choose the most reasonable option, record it in an ADR or `progress.md`, and continue. Stop only when truly blocked.
-- **Track progress.** Update the active `specs/*/progress.md` *before* starting each step and after finishing it. It is a local, gitignored working log: never commit it, and never leave anything only there that must persist. Record decisions in ADRs as they are made and open items for the maintainer in `docs/open-items.md`.
+- **Track progress.** Update the active `specs/*/progress.md` _before_ starting each step and after finishing it. It is a local, gitignored working log: never commit it, and never leave anything only there that must persist. Record decisions in ADRs as they are made and open items for the maintainer in `docs/open-items.md`.
 - **Check entry points.** Every diagram, document and test plan accounts for every system entry point in the spec's canonical entry-point list, or says why one is omitted.
 
 ## Engineering conventions

@@ -45,6 +45,12 @@
         <dt>Claims skipped</dt>
         <dd class="amount">{{ j.progress.claimsSkipped }}</dd>
       </div>
+      @if (Number(j.progress.claimsOtherInsurer) > 0) {
+        <div>
+          <dt>For other insurers</dt>
+          <dd class="amount">{{ j.progress.claimsOtherInsurer }}</dd>
+        </div>
+      }
       <div>
         <dt>Claims flagged</dt>
         <dd class="amount">{{ j.progress.claimsFlagged }}</dd>
@@ -453,6 +459,12 @@
             <p class="hint">
               <strong>Skipped</strong> claims were not priced. Correct them in the file, then add it
               again. Claims skipped, below, says what is wrong with each.
+            </p>
+          }
+          @if (Number(s.claimsOtherInsurer) > 0) {
+            <p class="hint">
+              Claims <strong>for other insurers</strong> were not priced: Breaking B prices Original
+              Medicare only. Nothing in them needs a correction.
             </p>
           }
 
@@ -1003,7 +1015,8 @@
   @if (j.state !== "validating") {
     <h2 class="screen-only">Delete job</h2>
     <p class="hint screen-only">
-      Deletes the job's inputs and results now. Downloads you saved are not affected.
+      The job disappears at once, and its inputs and results are removed within minutes. Downloads
+      you saved are not affected.
     </p>
     <button type="button" (click)="remove()">Delete job</button>
   }

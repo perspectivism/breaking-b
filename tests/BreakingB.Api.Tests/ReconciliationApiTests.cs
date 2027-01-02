@@ -1516,6 +1516,49 @@ public sealed class ReconciliationApiTests(JobApiTests.Factory api) : IClassFixt
         Assert.Equal(["needs_review", "needs_review", "needs_review"], rows.Where(r => r.GetProperty("controlNumber").GetString() == "TESTCLAIM3").Select(Status));
     }
 
+    // Medicare takes a payment back before it changes one (S28), so a later denial, as of a claim sent twice, leaves the first
+    // answer standing, whichever file it is in; also one that allowed the service and put all of it to the deductible. Two
+    // answers that each allowed something stay uncertain.
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    public async Task A_claim_answered_and_then_denied_again_keeps_its_first_answer()
+    {
+        var client = api.As("owner-reconcile-duplicate");
+        var location = await PricedJobAsync(client, Enumerable.Range(1, 4).SelectMany(n => (string[])[Synthetic837.Claim($"TESTCLAIM{n}"), .. Synthetic837.Line(1, TestWorld.Drug)]));
+        IEnumerable<string> Duplicate(string claim) => [.. Synthetic835.Claim(claim, 45m, 0m, status: "4"), .. Synthetic835.Line(TestWorld.Drug, 45m, 0m, null, [new("OA", "TEST1", 45m)])];
+        IEnumerable<string> Deductible(string claim) => [.. Synthetic835.Claim(claim, 45m, 0m, 30m), .. Synthetic835.Line(TestWorld.Drug, 45m, 0m, 30m, [new("CO", "45", 15m), new("PR", "1", 30m)])];
+        var rows = await ComparedAsync(client, location,
+            Synthetic835.File(0m, [.. Duplicate("TESTCLAIM1"), .. Duplicate("TESTCLAIM2"), .. Deductible("TESTCLAIM4")], paid: "20261224"),
+            Synthetic835.File(43.12m, [.. PaidFirst("TESTCLAIM1"), .. Deductible("TESTCLAIM2"), .. Refused("TESTCLAIM3"), .. Paid("TESTCLAIM4")]));
+
+        var paid = Row(rows, "TESTCLAIM1");
+        Assert.Equal(("potential_underpayment", "19.60"), (Status(paid), paid.GetProperty("remittance").GetProperty("payment").GetString()));
+        Assert.Contains("claim_denied_again", Reasons(paid));
+        var allowed = Row(rows, "TESTCLAIM2");
+        Assert.NotEqual("denied", Status(allowed));
+        Assert.Equal("30.00", allowed.GetProperty("remittance").GetProperty("allowed").GetString());
+        Assert.Contains("claim_denied_again", Reasons(allowed));
+        Assert.Equal("denied", Status(Row(rows, "TESTCLAIM3")));
+        Assert.All(rows.Where(r => r.GetProperty("controlNumber").GetString() == "TESTCLAIM4"), r => Assert.Equal("needs_review", Status(r)));
+    }
+
+    // A line billed at $0, such as a code reported for information, comes back with no charge and no payment: it says nothing
+    // about whether the others were denied.
+    [Fact]
+    [Trait("Req", "RCN-02")]
+    public async Task A_denial_that_lists_a_line_without_a_charge_is_still_a_denial()
+    {
+        var client = api.As("owner-reconcile-nocharge");
+        var location = await PricedJobAsync(client, [Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug), .. Synthetic837.Line(2, TestWorld.Cane, units: "1", charge: "0", modifiers: "NU")]);
+        string[] free = [.. Synthetic835.Line(TestWorld.Cane, 0m, 0m, null, [], modifiers: "NU")];
+        var rows = await ComparedAsync(client, location,
+            Synthetic835.File(0m, [.. Refused("TESTCLAIM1"), .. free]),
+            Synthetic835.File(23.52m, [.. Paid("TESTCLAIM1"), .. free], paid: "20261224"));
+        var again = rows.Single(r => r.GetProperty("kind").GetString() == "matched" && r.GetProperty("priced").GetProperty("line").GetInt32() == 1);
+        Assert.Equal(("matches_estimate", "2026-12-24"), (Status(again), again.GetProperty("remittance").GetProperty("paid").GetString()));
+        Assert.Contains("claim_answered_again", Reasons(again));
+    }
+
     [Fact]
     [Trait("Req", "RCN-02")]
     public async Task A_claim_denied_as_a_whole_or_answered_unreadably_says_so_on_its_lines()

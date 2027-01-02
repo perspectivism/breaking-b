@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BreakingB.Admin;
@@ -17,7 +18,7 @@ public sealed record QuestionBody
     [Description("Up to 500 characters, about the estimate in request. Send question or questionId, not both.")]
     public string? Question { get; init; }
 
-    [Description("A predefined general question, answered in Breaking B's own words with CMS links and no AI, so it needs no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ.")]
+    [Description("A predefined general question, answered in Breaking B's own words with CMS links and no AI, so it needs no estimate: how-appeals-work, how-cost-sharing-works, how-fee-schedules-work, how-long-to-file, what-is-allowed-amount, what-modifiers-do, when-to-give-an-abn or why-estimates-differ.")]
     public string? QuestionId { get; init; }
 
     [Description("The body sent to /price. Refused if any input is upload-marked.")]
@@ -101,7 +102,7 @@ public sealed record CitationBody
 /// <summary>A changed line, priced by the engine because the question needed it (AI-01).</summary>
 public sealed record WhatIfBody(string Line, WhatIfChanges Changes, PriceResponse? Result, [property: Description("Why it could not be priced.")] string? Problem)
 {
-    [Description("Every line changed, line first: several when another date of service was priced for the claim.")]
+    [Description("Every line changed, line first: several when the question changes more than one, or another date of service was priced for the claim.")]
     public IReadOnlyList<string> Lines { get; init; } = [];
 }
 
@@ -137,14 +138,15 @@ public sealed record AnswerReview(int Sentences, int Dropped, int UnknownAmounts
 /// found are always shown. When nothing answers a question about Medicare, the
 /// question, with the service it is about named, is searched on the web, where web lookup is on (AI-04). A question about
 /// what Medicare requires counts as answered only from where that rule is stated (ADR 0083). Breaking B then keeps only sentences it can
-/// check: citations must be IDs it sent, a fact needs one, dollar amounts must be ones the engine produced or a cited web
-/// page states, codes must be ones it sent, and addresses are removed. The general questions have written answers.
+/// check: citations must be IDs it sent, a fact needs one, codes must be ones it sent, and addresses are removed. The model
+/// writes no amount of the estimate: Breaking B prints each from the engine's own record, and lets a sentence give only an
+/// amount that the CMS or web page it cites states. The general questions have written answers.
 /// </summary>
 public sealed partial class Questions(
     Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, WebAnswers web, CodeFinder finder, NpgsqlDataSource database, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-13";
+    public const string PromptVersion = "question-14";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
@@ -169,11 +171,12 @@ public sealed partial class Questions(
         with C), passages of web pages (IDs starting with N), and what Medicare's files and rules say about each
         line's code (IDs starting with M): its unit limit, whether it is an add-on code and its primary codes, how both sides
         are billed. To say why something was or was not priced, cite the R records that state it. Where Medicare
-        denies a line, never say only that it comes to $0.00 or that an edit applies: say what denies it and why, with the
+        denies a line, never say only that it comes to nothing or that an edit applies: say what denies it and why, with the
         limit it is over if there is one, citing the R record of why Medicare denies it. Where a record says that units are paid
-        as both sides, say so in its words. For what someone pays,
-        take the record of that line's amounts, or of the whole claim's for a total, and give both deductible cases when it
-        has both.
+        as both sides, say so in its words.
+        Never write a dollar amount of this claim. Breaking B writes each amount itself, from the record or step you cite: cite
+        the one that has it, and say in words what it is, why it is so, or what it depends on. For a question about an amount,
+        cite the record of that line's amounts, or of the whole claim's for a total.
         First fill in asksForPrice: true when the question asks what Medicare allows or pays, or what the patient owes, for
         lines of this claim or for the whole claim, as entered or with changed inputs; false for any other amount, such as the
         yearly deductible or the price of something not on the claim. Then fill in asksForChange: true when the question asks
@@ -191,10 +194,10 @@ public sealed partial class Questions(
         steps: when the question needs their steps, say to ask again with that line's number. Answer the question itself
         first, in at most four short sentences, in plain language for someone who is not a billing expert, and leave out what
         was not asked and what is not known. Only when the question asks about each line or every line, write one short
-        sentence for each line of the claim instead, in order and leaving none out: for a line under amountsOnly, say what
-        it comes to and under which fee schedule. Mark a sentence "fact" only when what you cite states it, and cite those IDs. Mark
-        anything else "interpretation". Never write a web address. Never write a dollar amount that is not in a step, a record
-        or a web passage you cite, and write each with its dollar sign. Never calculate. Never write a code that is not in the
+        sentence for each line of the claim instead, in order and leaving none out: for a line under amountsOnly, say
+        under which fee schedule it is paid. Mark a sentence "fact" only when what you cite states it, and cite those IDs. Mark
+        anything else "interpretation". Never write a web address. The only dollar amounts you may write are those a P, A, N or G
+        item you cite states, with the dollar sign. Write a percentage only as what you cite gives it. Never calculate. Never write a code that is not in the
         data. Never write an ID in a sentence, or speak of records, steps, data, passages or this claim's fields, or of what you were
         given or not given: say what they say. When they say nothing about what was asked, only about something else, that is
         no answer: set noSource to true.
@@ -208,17 +211,18 @@ public sealed partial class Questions(
         when the question is about something other than this estimate, medical codes, or Medicare's payment, coverage or
         billing rules.
         If answering needs the estimate with changed inputs, such as other units, modifiers, setting, rental month or date of
-        service (as YYYY-MM-DD), set priceAgain to the line and the changes, leave answer empty, and you will be sent the new
-        result. Do so whenever asksForChange is true. Otherwise set priceAgain to null.
+        service (as YYYY-MM-DD), set priceAgain to every line the question changes and the changes, leave answer empty, and you will be sent the new
+        result. Name all the lines when the question changes both, each or all of them. Do so whenever asksForChange is true. Otherwise set priceAgain to null.
         """;
 
-    private const string AgainInstructions = "The claim was priced again with the changes in priceAgain: its steps have IDs starting with W, and records say what each line comes to in both and the difference. Breaking B writes what each line comes to, as entered and with the change, above your answer. Say only why they differ, in at most two short sentences without a dollar amount, and leave answer empty when nothing is left to say. Say “with the change”, never “priced again”.";
-    private const string ChangeInstructions = "The question is about this claim with a change, and nothing you are given says what the claim comes to with it: the amounts are for the claim as entered. Set priceAgain to the line and the change, with an empty modifiers list to take every modifier off, and leave answer empty. Only when the question names no change of units, modifiers, setting, rental month or date of service, set priceAgain to null and answer it.";
+    private const string AgainInstructions = "The claim was priced again with the changes in priceAgain: its steps have IDs starting with W, and records say what each line comes to in both and the difference. Breaking B writes what each line comes to, as entered and with the change, and who pays it, above your answer. Say only why they differ, in at most two short sentences without a dollar amount, and leave answer empty when nothing is left to say. Say “with the change”, never “priced again”.";
+    private const string ChangeInstructions = "The question is about this claim with a change, and nothing you are given says what the claim comes to with it: the amounts are for the claim as entered. Set priceAgain to every line it changes and the change, with an empty modifiers list to take every modifier off, and leave answer empty. Only when the question names no change of units, modifiers, setting, rental month or date of service, set priceAgain to null and answer it.";
     private const string CodesInstructions = "Breaking B's code search ran for the code the question asks for: what it found has IDs starting with C, and the person sees the list. Name the codes that answer the question, with what each is for, citing their IDs, and answer the rest of the question.";
     private const string WebInstructions = "The question was searched on the web: passages of the pages found have IDs starting with N. Answer from them, but never give a price from them for a code of the claim that has amounts in the result. Give a limit with its number, its period and what it counts, in the page's own terms, such as “2 sessions for each spinal region in any 12 months in a row”. What a society, a study or another insurer recommends is not Medicare's rule.";
     private const string NowInstructions = "Answer now, and set priceAgain to null.";
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // The parts are text inside the message's own JSON, so what HTML would need escaped is left as it is.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static readonly AiSchema Schema = new("answer", BinaryData.FromString(
         """
@@ -252,9 +256,9 @@ public sealed partial class Questions(
                 {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["line", "units", "modifiers", "setting", "rentalMonth", "dateOfService"],
+                  "required": ["lines", "units", "modifiers", "setting", "rentalMonth", "dateOfService"],
                   "properties": {
-                    "line": { "type": "string" },
+                    "lines": { "type": "array", "items": { "type": "string" } },
                     "units": { "type": ["string", "null"] },
                     "modifiers": { "type": ["array", "null"], "items": { "type": "string" } },
                     "setting": { "type": ["string", "null"] },
@@ -293,12 +297,15 @@ public sealed partial class Questions(
             return new QuestionOutcome(null, [], Unavailable.Upload);
         }
 
-        var levelOne = SemanticSearch.HasLevelOneShape(question) || (request is not null && LevelOneGate.Refusals(request.Lines).Count > 0);
+        // Any five digits could be a CPT code, other than those said to be a ZIP code.
+        var ofClaim = request is not null && LevelOneGate.Refusals(request.Lines).Count > 0;
+        var levelOne = ofClaim || SemanticSearch.HasLevelOneShape(WithoutZip(question));
+        Unavailable OfQuestion(Unavailable problem) => problem == Unavailable.Cpt && !ofClaim && SemanticSearch.HasLevelOneShape(WithoutZip(question)) ? Unavailable.FiveDigits : problem;
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var asked = request?.Lines.FirstOrDefault(l => body.Line is null || l.Id == body.Line);
         var date = asked?.DateOfService ?? today;
         var data = new Data();
-        data.AddGeneral();
+        data.AddGeneral(request is null ? [] : await pricing.DeductiblesAsync(request, today));
         bool mayQuoteLevelOne, maySearchLevelOne;
         var about = new List<(string Code, string? Description)>();
         await using (var connection = await database.OpenConnectionAsync(cancellationToken))
@@ -362,7 +369,7 @@ public sealed partial class Questions(
                     && request.Lines.Where(l => l.Id != without.Groups["n"].Value).ToList() is { Count: > 0 } others && others.Count < request.Lines.Count
                     && (await pricing.PriceAsync(request with { Lines = others }, rights, today, Channels.Ai)).Result is { Provisional: null } fewer)
                 {
-                    return new QuestionOutcome(LineAnswers.Without(fewer, without.Groups["n"].Value), [], null);
+                    return new QuestionOutcome(LineAnswers.Without(fewer, without.Groups["n"].Value, [.. Named(request, null, question).Where(l => l != without.Groups["n"].Value)]), [], null);
                 }
 
                 if (LineAnswers.AsksModifiers(question) && (await pricing.InputsAsync(request, dates: false)).Result is { } needs)
@@ -404,7 +411,7 @@ public sealed partial class Questions(
             : await finder.ForQuestionAsync(question, about, date, mayQuoteLevelOne, cancellationToken);
         if (codes.Problem is { } notAsked)
         {
-            return new QuestionOutcome(null, [], notAsked);
+            return new QuestionOutcome(null, [], OfQuestion(notAsked));
         }
 
         var found = codes.Codes.Count > 0 ? codes.Codes : codes.Closest;
@@ -451,25 +458,28 @@ public sealed partial class Questions(
         WhatIfBody? whatIf = null;
         if (request is not null && asked is not null && lastYear)
         {
-            whatIf = await AgainAsync(new Reply.Change(asked.Id, null, null, null, null, date.AddYears(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), claim: body.Line is null);
+            whatIf = await AgainAsync(new Reply.Change([asked.Id], null, null, null, null, date.AddYears(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)), claim: body.Line is null);
         }
 
         var first = await gate.AskAsync(Ask(question, today, data, levelOne, whatIf, found.Count > 0, onWeb: false, last: false), cancellationToken);
         if (first.Problem is { } problem)
         {
-            return new QuestionOutcome(null, [], problem);
+            return new QuestionOutcome(null, [], OfQuestion(problem));
         }
 
         var reply = Parse(first.Reply!.Text);
         var model = first.Reply.Model;
-        var priceAgain = whatIf is null && request is not null ? reply?.PriceAgain : null;
+        var (meant, names, asEntered) = request is null ? (null, false, false) : Meant(request, body.Line, question, data.NamedIn(question));
+
+        // A change to several lines is read from the words first: a model made it to one of them, and the total was wrong.
+        var priceAgain = whatIf is null && request is not null ? meant is { Lines.Count: > 1 } && reply is not null ? meant : reply?.PriceAgain : null;
         var (unclear, notChanged) = (false, false);
         if (priceAgain is null && whatIf is null && request is not null && reply is not null)
         {
             // A model can answer for a changed claim without having it priced, and call the amounts the same: the change is
             // read from the question's words where they leave no doubt, and otherwise the model is asked for it once more,
             // where it says itself that the question is about a change, or the words name one and not its line.
-            (priceAgain, var names, var asEntered) = Meant(request, body.Line, question);
+            priceAgain = meant;
             var otherYear = OtherYear(request, today, question);
             if (priceAgain is null && (names || otherYear || reply.AsksForChange == true))
             {
@@ -524,24 +534,30 @@ public sealed partial class Questions(
         IReadOnlyList<string> named = request is null ? [] : Named(request, body.Line, question);
         var service = Service(whole, [.. (request?.Lines ?? []).Where(l => named.Count == 0 || named.Contains(l.Id, StringComparer.Ordinal)).Select(l => l.Code.Trim().ToUpperInvariant())], about);
         var asksRule = reply?.AsksForRule == true || HowOften().IsMatch(question);
-        var (kept, review) = Check(reply, data, question);
-        var supported = Supported(kept) && Stated(reply, kept, data, question, service);
+        var changed = whatIf?.Result is not null;
+        // Why a payment system applies is not how an amount came about.
+        var explains = !asksRule && ((Why().IsMatch(question) && !AsksSystem().IsMatch(question)) || Explains().IsMatch(question));
+        var (given, review) = Check(reply, data, question);
 
         // Where Breaking B priced what is asked, its amounts are the answer whatever the model made of the question, and no
         // web page's take their place. A reply that cannot be read says nothing of the question, so its words do.
         // What a change comes to is among it, unless a rule alone is asked for: given both, a model said the amount as entered
         // was the new one.
-        var changed = whatIf?.Result is not null;
-        var asksPrice = (changed && (reply?.AsksForRule != true || Data.GivesAmounts(kept))) || reply?.AsksForPrice == true || ((whatIf is not null || reply is null) && AsksPrice().IsMatch(question));
+        var asksPrice = (changed && (reply?.AsksForRule != true || Data.GivesAmounts(given))) || reply?.AsksForPrice == true || ((whatIf is not null || reply is null) && AsksPrice().IsMatch(question));
         var elsewhere = request is null ? null : NotOnClaim(request, question);
+        var (ofWhole, ofEach) = (AsksClaim().IsMatch(question), EveryLine().IsMatch(question) || OfEveryLine().IsMatch(question));
+        var some = changed && ofEach && named.Count == 0 && whatIf!.Lines.Count < request!.Lines.Count && whatIf.Changes.DateOfService is null && data.NamedIn(question).Count == 0;
         var prices = request is null || !asksPrice || (elsewhere is not null && named.Count == 0) ? []
-            : changed ? data.Differences(AsksClaim().IsMatch(question), AsksClaim().IsMatch(question) || EveryLine().IsMatch(question))
-            : data.Prices(named, PayeeIn(question));
+            : changed ? data.Differences(ofWhole, ofWhole || ofEach, LineAnswers.AsksShares(question), some ? whatIf!.Lines : [])
+            : data.Prices(named.Count > 0 || ofWhole || ofEach ? named : data.LinesOf(question, given), PayeeIn(question));
         if (data.NotPricedAgain is { } notPriced && (prices.Count > 0 || !asksRule))
         {
             // That a line has no price with the change is the answer; a change that is not one leaves the claim as entered.
             prices = data.NoPriceAgain || prices.Count == 0 ? [notPriced] : [notPriced, AsEntered, .. prices];
         }
+
+        var kept = data.WithOwnAmounts(given, prices, changed || data.NoPriceAgain, explains);
+        var supported = Supported(kept) && Stated(reply, kept, data, question, service);
 
         // A question of one part that asks for a price asks for nothing more, though the model may call it a rule as well.
         asksRule &= prices.Count == 0 || HowOften().IsMatch(question) || SecondPart().IsMatch(question);
@@ -565,13 +581,18 @@ public sealed partial class Questions(
         {
             // "How often is this covered?" finds nothing: the service is named, where every code it could name may be sent to
             // web search. A dental code never is (AI-04).
-            var words = !about.Any(a => CodeShape.IsDental(a.Code)) && (maySearchLevelOne || !(LevelOne(whole) || about.Any(a => CodeShape.IsLevelOne(a.Code)))) ? whole : question;
-            var (pages, notSearched) = await web.AvailableAsync(cancellationToken) is { } off
-                ? ([], off)
+            // A question that only points at such a code would find pages about anything, so it is not searched at all.
+            var nameable = !about.Any(a => CodeShape.IsDental(a.Code)) && (maySearchLevelOne || !(LevelOne(whole) || about.Any(a => CodeShape.IsLevelOne(a.Code))));
+            var words = nameable ? whole : question;
+            var (pages, notSearched) = await web.AvailableAsync(cancellationToken) is { } off ? ([], off)
+                : !nameable && whole != question && Own(question).Count == 0 ? ([], Unavailable.NotNamed)
                 : await web.FindAsync(words, LevelOne(words) || (words != question && about.Any(a => CodeShape.IsLevelOne(a.Code))), servesLevelOne, cancellationToken);
             webProblem = notSearched;
             onWeb = notSearched is null;
             searchedFor = onWeb ? words : null;
+
+            // Found with a test: a page on another service states a limit as well, and it was told as this one's.
+            pages = [.. pages.Where(p => data.IsAbout(p, codes.Standalone ?? question, named, Points().IsMatch(question)))];
             if (pages.Count > 0)
             {
                 data.AddPages(pages);
@@ -579,6 +600,7 @@ public sealed partial class Questions(
                 (webProblem, unread) = (third.Problem, third.Problem is not null);
                 var fromPages = third.Reply is { } last ? Parse(last.Text) : null;
                 var (fromWeb, webReview) = Check(fromPages, data, question);
+                fromWeb = data.WithOwnAmounts(fromWeb, prices, changed || data.NoPriceAgain, steps: false);
                 if (Supported(fromWeb) && Stated(fromPages, fromWeb, data, question, service))
                 {
                     (kept, review, model, supported) = (fromWeb, webReview, third.Reply!.Model, true);
@@ -593,12 +615,12 @@ public sealed partial class Questions(
                 : [.. prices, new AnswerSentence(unread ? $"Pages were found for the rest of the question, but they could not be read: {webProblem!.Message}" : "I couldn't find a CMS source for the rest of the question.", "notice", [])];
             supported = true;
         }
-        else if (supported && prices.Count > 0 && !ReferenceEquals(kept, prices) && (changed || data.NoPriceAgain || !Data.GivesAmounts(kept)))
+        else if (supported && prices.Count > 0 && !(priceOnly && ReferenceEquals(kept, prices)))
         {
-            // The rest of the question was answered, and the price asked for with it was left out. Of a changed claim, what
-            // the model says from the same records says it again, and an amount it gives may be the one as entered.
+            // What Breaking B priced leads, each amount with the cases and conditions it depends on, and the model's reasons
+            // follow. Of a changed claim, what the model says from the same records only says it again.
             var said = prices.SelectMany(p => p.Citations).ToHashSet(StringComparer.Ordinal);
-            kept = [.. prices, .. kept.Where(s => whatIf is null || !(s.Citations.Any(said.Contains) || ((changed || data.NoPriceAgain) && Dollars().IsMatch(s.Text) && (s.Citations.Count == 0 || Data.GivesAmounts([s])))))];
+            kept = [.. prices, .. kept.Where(s => whatIf is null || !s.Citations.Any(said.Contains))];
         }
         else if (supported && data.NotPricedAgain is { } left && !kept.Any(s => s.Citations.Contains(left.Citations[0])))
         {
@@ -664,7 +686,14 @@ public sealed partial class Questions(
 
         async Task<WhatIfBody> AgainAsync(Reply.Change change, bool claim = false)
         {
-            change = change with { Line = Named(request!, change.Line) };
+            change = change with { Lines = [.. (change.Lines ?? []).Select(l => Named(request!, l)).Distinct(StringComparer.Ordinal)] };
+            foreach (var (line, words) in InWords(request!, change, claim))
+            {
+                // A place of service that was open has no amount as entered to compare with: the change says which applies.
+                data.Change(line, words, answers: change is { Setting: not null, Units: null, Modifiers: null, RentalMonth: null, DateOfService: null }
+                    && priced?.Result?.Lines.FirstOrDefault(l => l.Id == line)?.Estimates.Select(e => e.Setting).Distinct().Count() > 1);
+            }
+
             var (again, unpriced, needsModifier) = await PriceAgainAsync(request!, change, claim, rights);
             if (again.Result is { } result && (await pricing.ExplainAsync(Changed(request!, change, claim)!)).Result is { } steps)
             {
@@ -688,7 +717,7 @@ public sealed partial class Questions(
             return again;
         }
 
-        static bool LevelOne(string text) => SemanticSearch.HasLevelOneShape(text) || WebFindings.MayHoldLevelOne(text);
+        static bool LevelOne(string text) => WithoutZip(text) is var said && (SemanticSearch.HasLevelOneShape(said) || WebFindings.MayHoldLevelOne(said));
     }
 
     /// <summary>
@@ -778,9 +807,13 @@ public sealed partial class Questions(
             return true;
         }
 
-        bool States(IEnumerable<string> ids) => ids.Where(data.Citations.ContainsKey)
-            .Any(id => id[0] switch { 'P' => data.IsAbout(id, service), 'M' => !often, 'A' or 'G' or 'N' => true, _ => false });
-        return States(kept.SelectMany(s => s.Citations)) && (reply?.AsksForRule != true || States(reply.RuleStatedIn ?? []));
+        bool States(IEnumerable<string> ids, bool rules = true) => ids.Where(data.Citations.ContainsKey)
+            .Any(id => id[0] switch { 'P' => data.IsAbout(id, service), 'M' => rules && !often, 'A' or 'G' or 'N' => true, _ => false });
+        var cited = kept.SelectMany(s => s.Citations).ToList();
+
+        // A reply that answers from a page and names no source for the rule has named it in its citation. What the files say
+        // of a code is no such source: it is true of every code, whatever is asked.
+        return States(cited) && (reply?.AsksForRule != true || States(reply.RuleStatedIn is { Count: > 0 } stated ? stated : reply.NoSource ? [] : cited, rules: reply.RuleStatedIn is { Count: > 0 }));
     }
 
     /// <summary>
@@ -793,6 +826,16 @@ public sealed partial class Questions(
             .Where(w => w.Length > 3 && !w.Any(char.IsDigit)).Select(w => w.TrimEnd('S')).Where(w => w.Length > 3 && !EveryService.Contains(w));
         return [.. words, .. codes, .. codes.Any(c => c[0] is 'E' or 'K') ? Equipment : []];
     }
+
+    // The words of a question that name a service, without those said of any.
+    private static HashSet<string> Own(string question) =>
+        [.. Words(question).Where(w => w.Length > 3 && !w.Any(char.IsDigit)).Select(w => w.TrimEnd('S')).Where(w => w.Length > 3 && !EveryService.Contains(w) && !OfMoney.Contains(w))];
+
+    // Said of any amount.
+    private static readonly HashSet<string> OfMoney = new(StringComparer.Ordinal)
+    {
+        "COINSURANCE", "COPAY", "COPAYMENT", "DEDUCTIBLE", "ESTIMATE", "EXPECT", "INSURANCE", "MONEY", "OWED", "RATE", "REIMBURSE", "REIMBURSED", "REIMBURSEMENT", "SHARE", "TOTAL",
+    };
 
     /// <summary>The words of a question that tell passages apart; all of them where none does.</summary>
     internal static string Telling(string question)
@@ -877,6 +920,14 @@ public sealed partial class Questions(
     [GeneratedRegex(@"\blines?\s*#?\s*(?<n>[0-9]+)(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|&)\s+|\s*&\s*|\s*(?<to>-|–|\bto\b|\bthrough\b)\s*)(?:lines?\s*)?#?(?<n>[0-9]+)(?![0-9.,]*\s*(?:%|units?\b|dollars?\b)))*", RegexOptions.IgnoreCase)]
     private static partial Regex LineNumbers();
 
+    /// <summary>The words of a text, each also without a final S.</summary>
+    internal static HashSet<string> WordsOf(string text)
+    {
+        var words = Words(text);
+        words.UnionWith(words.Where(w => w.EndsWith('S')).Select(w => w.TrimEnd('S')).ToList());
+        return words;
+    }
+
     private static HashSet<string> Words(string text) => [.. NoWord().Split(text.ToUpperInvariant()).Where(w => w.Length > 0)];
 
     [GeneratedRegex(@"[^\p{L}\p{Nd}]+")]
@@ -938,7 +989,8 @@ public sealed partial class Questions(
     /// true where it names such a change and not of which line, or which modifier; AsEntered where a line it can be about
     /// already has those units.
     /// </summary>
-    private static (Reply.Change? Change, bool Names, bool AsEntered) Meant(PriceRequestBody request, string? only, string question)
+    /// <param name="called">The lines it calls by what their service is.</param>
+    private static (Reply.Change? Change, bool Names, bool AsEntered) Meant(PriceRequestBody request, string? only, string question, List<string> called)
     {
         var units = UnitsNamed().Matches(question);
         var off = WithoutModifier().Match(question);
@@ -950,6 +1002,11 @@ public sealed partial class Questions(
 
         var named = Named(request, only, question);
         var lines = request.Lines.Where(l => named.Count == 0 || named.Contains(l.Id, StringComparer.Ordinal)).ToList();
+
+        // "Both lines with 2 units" and "lines 1 and 2 with 2 units" change them all: each of them by name, or every line
+        // where the question names none.
+        var all = lines.Count > 1 && (named.Count == 0 ? called.Count == 0 && (EachChanged().IsMatch(question) || EveryLine().IsMatch(question))
+            : LineNumbers().Matches(question) is [var list] && list.Groups["n"].Captures.Count > 1);
         if (off.Success)
         {
             // What follows "the modifier" is its name only where a line has it: "without the modifier ON it" names none.
@@ -957,17 +1014,28 @@ public sealed partial class Questions(
             return lines.Where(l => modifier.Length == 0 ? l.Modifiers is { Count: > 0 } : Has(l, modifier)).ToList() switch
             {
                 [] => (null, false, false),
-                [{ Modifiers.Count: 1 } one] => (new Reply.Change(one.Id, null, [], null, null), false, false),
-                [var one] when modifier.Length > 0 => (new Reply.Change(one.Id, null, [.. one.Modifiers!.Where(m => !Is(m, modifier))], null, null), false, false),
+                [{ Modifiers.Count: 1 } one] => (new Reply.Change([one.Id], null, [], null, null), false, false),
+                [var one] when modifier.Length > 0 => (new Reply.Change([one.Id], null, [.. one.Modifiers!.Where(m => !Is(m, modifier))], null, null), false, false),
+
+                // All of them, where what stays on each is the same.
+                [var one, .. var more] several when all && Left(one) is var left && more.TrueForAll(l => Left(l).SequenceEqual(left, StringComparer.OrdinalIgnoreCase)) =>
+                    (new Reply.Change([.. several.Select(l => l.Id)], null, left, null, null), false, false),
                 _ => (null, true, false),
             };
+
+            List<string> Left(LineBody line) => [.. line.Modifiers!.Where(m => modifier.Length > 0 && !Is(m, modifier))];
         }
 
         var count = units[0].Groups["n"].Value;
         var number = decimal.Parse(count, NumberStyles.Number, CultureInfo.InvariantCulture);
+        if (all)
+        {
+            return lines.TrueForAll(l => (l.Units ?? 1) == number) ? (null, false, true) : (new Reply.Change([.. lines.Select(l => l.Id)], count, null, null, null), false, false);
+        }
+
         return lines is not [var line] ? (null, true, lines.Exists(l => (l.Units ?? 1) == number))
             : (line.Units ?? 1) == number ? (null, false, true)
-            : (new Reply.Change(line.Id, count, null, null, null), false, false);
+            : (new Reply.Change([line.Id], count, null, null, null), false, false);
 
         static bool Has(LineBody line, string modifier) => (line.Modifiers ?? []).Any(m => Is(m, modifier));
 
@@ -1062,7 +1130,7 @@ public sealed partial class Questions(
 
         if (again is not null)
         {
-            parts.Add(new AiPart("priceAgain", JsonSerializer.Serialize(new { again.Line, again.Changes, again.Problem }, Json)));
+            parts.Add(new AiPart("priceAgain", JsonSerializer.Serialize(new { again.Lines, again.Changes, again.Problem }, Json)));
         }
 
         string?[] added = [change ? ChangeInstructions : null, again is null ? null : AgainInstructions, searched ? CodesInstructions : null, onWeb ? WebInstructions : null, last ? NowInstructions : null];
@@ -1079,7 +1147,8 @@ public sealed partial class Questions(
     {
         // Model text may hold anything, Level I content included: only a known line and values the engine
         // can take go back to the model and the page (CPT-05).
-        var line = request.Lines.Any(l => l.Id == change.Line) ? change.Line : string.Empty;
+        string[] named = [.. change.Lines.Where(c => request.Lines.Any(l => l.Id == c))];
+        var line = named.FirstOrDefault() ?? string.Empty;
         var changes = new WhatIfChanges(
             decimal.TryParse(change.Units, NumberStyles.Number, CultureInfo.InvariantCulture, out _) ? change.Units : null,
             change.Modifiers?.Where(CodeShape.IsLevelTwoModifier).ToList(),
@@ -1091,10 +1160,17 @@ public sealed partial class Questions(
         };
         if (Changed(request, change, claim) is not { } changed)
         {
-            return (new WhatIfBody(line, changes, null, "The changes asked for are not ones Breaking B can price.") { Lines = line.Length == 0 ? [] : [line] }, false, false);
+            return (new WhatIfBody(line, changes, null, "The changes asked for are not ones Breaking B can price.") { Lines = named }, false, false);
         }
 
-        string[] lines = [line, .. changed.Lines.Zip(request.Lines).Where(l => l.First != l.Second && l.First.Id != line).Select(l => l.First.Id)];
+        // A month of rental says nothing of an item billed as bought.
+        if (change is { RentalMonth: not null, Units: null, Modifiers: null, Setting: null, DateOfService: null }
+            && request.Lines.Where(l => named.Contains(l.Id)).Select(l => (l.Id, Bought: (l.Modifiers ?? []).FirstOrDefault(m => m is "NU" or "UE"))).ToList() is var bought && bought.TrueForAll(l => l.Bought is not null))
+        {
+            return (new WhatIfBody(line, changes, null, $"{ClaimAmounts.Capital(ClaimAmounts.Lines(named))} {(named.Length == 1 ? "is" : "are")} billed as bought, with modifier {string.Join(" or ", bought.Select(l => l.Bought).Distinct())}, so a rental month does not apply.") { Lines = named }, false, false);
+        }
+
+        string[] lines = [.. named, .. changed.Lines.Zip(request.Lines).Where(l => l.First != l.Second && !named.Contains(l.First.Id)).Select(l => l.First.Id)];
 
         var outcome = await pricing.PriceAsync(changed with { Include = [] }, rights, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime), Channels.Ai);
         return outcome.Result is { } result
@@ -1103,15 +1179,70 @@ public sealed partial class Questions(
                 outcome.Unpriced is { Reason: ReasonCodes.MissingInput, Detail: var lacks } && lacks.Contains("modifier", StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>The request with one line changed, or null when the change names no line or is not a valid one.</summary>
+    /// <summary>What a change makes of each line it moves, in words that follow an amount, such as "with 3 units" or "in a facility".</summary>
+    private static IEnumerable<(string Line, string Words)> InWords(PriceRequestBody request, Reply.Change change, bool claim)
+    {
+        foreach (var (now, was) in Changed(request, change, claim) is { } changed ? changed.Lines.Zip(request.Lines) : [])
+        {
+            if (now == was)
+            {
+                continue;
+            }
+
+            List<string?> says = [now.Units == was.Units ? null : $"with {(now.Units ?? 1).ToString("0.###", CultureInfo.InvariantCulture)} {(now.Units == 1 ? "unit" : "units")}"];
+            string[] before = [.. was.Modifiers ?? []], after = [.. now.Modifiers ?? []];
+            string[] added = [.. after.Except(before, StringComparer.OrdinalIgnoreCase)], gone = [.. before.Except(after, StringComparer.OrdinalIgnoreCase)];
+            if (added.Concat(gone).Any(m => !CodeShape.IsLevelTwoModifier(m)))
+            {
+                // Their names stay out of AI answers (CPT-05).
+                yield return (now.Id, "with the change");
+                continue;
+            }
+
+            says.Add((added.Length, gone.Length) switch
+            {
+                (0, 0) => null,
+                (0, _) => $"without {Modifiers(gone)}",
+                (_, 0) => $"with {Modifiers(added)}",
+                _ => $"with {Modifiers(added)} instead of {string.Join(" and ", gone)}",
+            });
+            says.Add(now.Setting == was.Setting ? null : now.Setting switch
+            {
+                "facility" => "in a facility",
+                "nonFacility" => "in an office or at home",
+                AscSystem.Setting => "at an ambulatory surgical center",
+                OppsSystem.Setting => "at a hospital outpatient department",
+                CriticalAccess.Setting => "at a critical access hospital",
+                _ => "with the change",
+            });
+            says.Add(now.RentalMonth == was.RentalMonth ? null : $"in rental month {now.RentalMonth}");
+            says.Add(now.DateOfService == was.DateOfService ? null : $"on {now.DateOfService:yyyy-MM-dd}");
+            yield return (now.Id, string.Join(", ", says.OfType<string>()));
+        }
+
+        static string Modifiers(string[] of) => $"{(of.Length == 1 ? "modifier" : "modifiers")} {string.Join(" and ", of)}";
+    }
+
+    /// <summary>The request with the lines of a change changed, or null when it names none or is not a valid one.</summary>
     private static PriceRequestBody? Changed(PriceRequestBody request, Reply.Change change, bool claim)
     {
-        var index = request.Lines.ToList().FindIndex(l => l.Id == change.Line);
-        if (index < 0)
+        var of = change.Lines.Distinct(StringComparer.Ordinal).ToList();
+        if (of.Count == 0 || !of.TrueForAll(c => request.Lines.Any(l => l.Id == c)))
         {
             return null;
         }
 
+        PriceRequestBody? changed = request;
+        foreach (var line in of)
+        {
+            changed = changed is null ? null : Changed(changed, change, request.Lines.ToList().FindIndex(l => l.Id == line), claim);
+        }
+
+        return changed;
+    }
+
+    private static PriceRequestBody? Changed(PriceRequestBody request, Reply.Change change, int index, bool claim)
+    {
         var line = request.Lines[index];
         if (change.Units is { } units)
         {
@@ -1221,11 +1352,11 @@ public sealed partial class Questions(
 
     // A telephone number is the model's own: nothing it is sent is there to be called.
     [GeneratedRegex(@"(?<![\w-])(?:1[\s.-]?)?(?:\([0-9]{3}\)\s?|[0-9]{3}[\s.-])[0-9A-Z]{3}[\s.-][0-9A-Z]{4}(?![\w-])|\b1-8[0-9]{2}-[0-9A-Z-]{5,}", RegexOptions.None)]
-    private static partial Regex Telephone();
+    internal static partial Regex Telephone();
 
     // An amount in words, which cannot be held against the estimate's.
     [GeneratedRegex(@"\b(?:hundred|million|thousand|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|one|two|three|four|five|six|seven|eight|nine)(?:[\s-]+\w+)?\s+dollars?\b", RegexOptions.IgnoreCase)]
-    private static partial Regex AmountInWords();
+    internal static partial Regex AmountInWords();
 
     // A HCPCS code: a letter and four digits, or four digits and a digit or letter, on its own; not a ZIP code said to be one.
     [GeneratedRegex(@"(?<!\bZIP(?:\s+code)?\s)(?<![\w.,$-])(?:[A-V][0-9]{4}|[0-9]{4}[0-9A-Z])(?![\w%]|[.,-][0-9])")]
@@ -1255,6 +1386,9 @@ public sealed partial class Questions(
 
     [GeneratedRegex(@"^\W*why\b", RegexOptions.IgnoreCase)]
     private static partial Regex Why();
+
+    [GeneratedRegex(@"\b(?:payment\s+systems?|fee\s+schedules?)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AsksSystem();
 
     // What a question about what is wrong is about: the claim, or lines of it.
     private const string TheClaim =
@@ -1302,7 +1436,7 @@ public sealed partial class Questions(
     private static partial Regex WithoutLine();
 
     // Another insurer or a plan in Medicare's place or beside it, or a hospice: Original Medicare paying first is not the whole answer.
-    [GeneratedRegex(@"\b(?:secondary\s+(?:claim|insur\w+|pay(?:er|ment|or)s?)|(?:pays?|paid|paying|is)\s+(?:second(?:ary)?|last)|(?:another|other|private|commercial|supplement(?:al|ary)?)\s+(?:insurance|insurer|payer|plan)s?|Medicare\s+Advantage|(?:advantage|supplement)\s+plans?|part\s+C|HMO|PPO|Medicaid|Medi-?gap|dual(?:ly)?[\s-]+eligib\w+|QMB|TRICARE|workers['’]?\s+comp\w*|(?:employer|group\s+health)\s+(?:insurance|plan)s?|hospice)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:secondary\s+(?:claim|insur\w+|pay(?:er|ment|or)s?)|(?:pays?|paid|paying|is)\s+(?:second(?:ary)?|last(?!\s+(?:month|quarter|time|week|year)))|(?:another|other|private|commercial|supplement(?:al|ary)?)\s+(?:insurance|insurer|payer|plan)s?|Medicare\s+Advantage|(?:advantage|supplement)\s+plans?|part\s+C|HMO|PPO|Medicaid|Medi-?gap|dual(?:ly)?[\s-]+eligib\w+|QMB|TRICARE|workers['’]?\s+comp\w*|(?:employer|group\s+health)\s+(?:insurance|plan)s?|hospice)\b", RegexOptions.IgnoreCase)]
     private static partial Regex OtherPayer();
 
     [GeneratedRegex(@"\b(?:facility|hospital)(?:['’]s)?\b(?!\s+outpatient)", RegexOptions.IgnoreCase)]
@@ -1330,8 +1464,12 @@ public sealed partial class Questions(
     [GeneratedRegex(@"\bwithout\s+(?:(?:a|an|any|its|that|the|this)\s+)?(?:(?<before>(?-i:[A-Z0-9]{2}))\s+)?modifiers?\b(?:\s+(?<after>(?-i:[A-Z0-9]{2}))\b)?", RegexOptions.IgnoreCase)]
     private static partial Regex WithoutModifier();
 
+    // A change made to each of the lines: "if both had 2 units", "2 units on each line".
+    [GeneratedRegex(@"\bboth\b(?!\s+(?:cases|deductible|sides))|\b(?:all|each|every)\s+(?:one\s+)?(?:of\s+)?(?:the\s+|them\b|these\s+)?(?:(?:[0-9]+|two|three|four|five|six)\s+)?(?:\w+\s+)?(?:codes?|items?|lines?|services?)\b|\b(?:all|each)\s+of\s+them\b", RegexOptions.IgnoreCase)]
+    private static partial Regex EachChanged();
+
     // Words that point at the service without naming it.
-    [GeneratedRegex(@"\b(?:it(?!\s+(?:mean|say)s?\b)|this(?!\s+(?:amount|bill|claim|deductible|estimate|line|modifier|number|price|total)s?\b)|(?:the|that|these|those)\s+(?:code|drug|item|procedure|service|test|treatment)s?|lines?\s*#?\s*[0-9]+)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:it(?!\s+(?:mean|say)s?\b)|this(?!\s+(?:amount|bill|case|claim|deductible|estimate|line|modifier|month|number|point|price|time|total|week|year)s?\b)|(?:the|that|these|those)\s+(?:code|drug|item|procedure|service|test|treatment)s?|lines?\s*#?\s*[0-9]+)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Points();
 
     // The fee schedules a sentence can name, with the payment systems whose lines it is true of.
@@ -1438,6 +1576,24 @@ public sealed partial class Questions(
     [GeneratedRegex(@"\$\s?(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)|(?<![0-9.,])(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:dollars?|usd)\b|\busd\s*(?<n>[0-9][0-9,]*(?:\.[0-9]+)?)", RegexOptions.IgnoreCase)]
     internal static partial Regex Dollars();
 
+    [GeneratedRegex(@"(?<![\w.,])(?<n>[0-9]+(?:\.[0-9]+)?)\s*(?:%|percent\b)", RegexOptions.IgnoreCase)]
+    private static partial Regex Percentages();
+
+    // What share Medicare pays, not what anyone else does.
+    [GeneratedRegex(@"\bMedicare\b(?:(?!\b(?:beneficiary|coinsurance|patient)\b)[^.;])*?(?<![\w.,])(?<n>[0-9]+(?:\.[0-9]+)?)\s*(?:%|percent\b)", RegexOptions.IgnoreCase)]
+    private static partial Regex MedicareShare();
+
+    // Where a sentence goes on to another statement, such as what another line is paid under.
+    [GeneratedRegex(@",?\s+(?:and|but|while)\s+(?=lines?\s*#?[0-9])", RegexOptions.IgnoreCase)]
+    private static partial Regex AndLine();
+
+    // A five-digit number said to be a ZIP code is no code.
+    [GeneratedRegex(@"\bZIP(?:\s+codes?)?(?:\s+(?:is|of))?\s*[:#]?\s*[0-9]{5}(?:-[0-9]{4})?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex ZipSaid();
+
+    /// <summary>A question without the numbers it calls a ZIP code, to tell whether it may hold a Level I code.</summary>
+    internal static string WithoutZip(string question) => ZipSaid().Replace(question, " ");
+
     // The same amount without its currency: the number a word for money leads to, such as "pays 80" or "allowed amount is
     // 412.37", unless it counts something else or is a year.
     [GeneratedRegex(
@@ -1468,6 +1624,9 @@ public sealed partial class Questions(
         // The same amounts by the line they are of; those of the whole claim under no line.
         private readonly Dictionary<string, HashSet<decimal>> _amountsOf = new(StringComparer.Ordinal);
         private const string WholeClaim = "";
+
+        // Every percentage in the records and steps of a line, which a sentence about it may give.
+        private readonly Dictionary<string, HashSet<decimal>> _percentages = new(StringComparer.Ordinal);
 
         // Each web finding's amount, by its citation ID.
         private readonly Dictionary<string, decimal> _findingAmounts = new(StringComparer.Ordinal);
@@ -1503,13 +1662,18 @@ public sealed partial class Questions(
         {
             if (outcome.Unpriced is { } unpriced)
             {
-                Add(unpriced.Line, "why it could not be priced", unpriced.Detail, new
+                var says = Add(unpriced.Line, "why it could not be priced", unpriced.Detail, new
                 {
                     reason = unpriced.Reason,
                     availablePricingDates = Ranges(unpriced.AvailablePricingDates),
                     nextSteps = unpriced.NextSteps.Select(s => s.Action),
                     dataLoad = unpriced.Data?.Outcome,
                 });
+                if (unpriced.Line is { } alone)
+                {
+                    _unpriced[alone] = says with { Text = $"Line {alone}: no price. {unpriced.Detail}" };
+                }
+
                 return;
             }
 
@@ -1619,16 +1783,20 @@ public sealed partial class Questions(
 
                 foreach (var (system, payee, text) in parts)
                 {
-                    AddWithAmounts(line.Id, $"{system}, amounts", text, new { paymentSystem = system, payee }, scenario, payee);
-                    amounts.Add($"R{_results.Count}");
+                    var says = AddWithAmounts(line.Id, $"{system}, amounts", text, new { paymentSystem = system, payee }, scenario, payee);
+                    amounts.Add(says.Citations[0]);
                     if (scenario.Length == 0)
                     {
                         _priced.Add(line.Input.Code.Trim().ToUpperInvariant());
-                        _prices.Add((line.Id, payee, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}: {text}", "fact", [$"R{_results.Count}"])));
+                        _prices.Add((line.Id, payee, says));
                     }
                     else if (scenario == Again)
                     {
-                        _again.Add((line.Id, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}, with the change: {text}", "fact", [$"R{_results.Count}"])));
+                        _again.Add((line.Id, says));
+                    }
+                    else
+                    {
+                        _others.Add((line.Id, payee, says));
                     }
                 }
 
@@ -1636,14 +1804,14 @@ public sealed partial class Questions(
                 foreach (var (payee, why) in line.Estimates.Where(e => parts.Count > 0 && !parts.Exists(p => (p.System, p.Payee) == (e.PaymentSystem, e.Payee)))
                     .Select(e => (e.Payee, Why: e.Amounts.GetValueOrDefault("allowed")?.Reason?.Text)).Where(e => e.Why is not null).Distinct())
                 {
-                    Add(line.Id, "why a part of it has no amount", $"no price. {why}", new { payee }, scenario, payee);
+                    var says = Add(line.Id, "why a part of it has no amount", $"no price. {why}", new { payee }, scenario, payee);
                     if (scenario.Length == 0)
                     {
-                        _prices.Add((line.Id, payee, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}: no price. {why}", "fact", [$"R{_results.Count}"])));
+                        _prices.Add((line.Id, payee, says));
                     }
                     else if (scenario == Again)
                     {
-                        _again.Add((line.Id, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}, with the change: no price. {why}", "fact", [$"R{_results.Count}"])));
+                        _again.Add((line.Id, says));
                     }
                 }
 
@@ -1651,14 +1819,14 @@ public sealed partial class Questions(
                 if (parts.Count == 0 && (scenario.Length == 0 || scenario == Again) && ClaimAmounts.WhyNone(line) is { Count: > 0 } lacking)
                 {
                     var none = $"no price. {string.Join(" ", lacking.Select(r => r.Text).Concat(WhyModifiers(line.Id, lacking)))}";
-                    Add(line.Id, "why it has no price", none, new { reasons = lacking.Select(r => r.Reason) }, scenario);
+                    var says = Add(line.Id, "why it has no price", none, new { reasons = lacking.Select(r => r.Reason) }, scenario);
                     if (scenario.Length == 0)
                     {
-                        _unpriced[line.Id] = new AnswerSentence($"Line {line.Id}: {none}", "fact", [$"R{_results.Count}"]);
+                        _unpriced[line.Id] = says;
                     }
                     else
                     {
-                        _again.Add((line.Id, new AnswerSentence($"Line {line.Id}, with the change: {none}", "fact", [$"R{_results.Count}"])));
+                        _again.Add((line.Id, says));
                     }
                 }
 
@@ -1737,7 +1905,8 @@ public sealed partial class Questions(
             var sentences = Stops().Split(text);
             return sentences.Any(Wrong) ? string.Join(' ', sentences.Where(s => !Wrong(s))) : text;
 
-            bool Wrong(string sentence) => sentence.Split(';').Any(WrongPart);
+            // "Line 1 is paid under one and line 2 under another" is judged as the two statements it is.
+            bool Wrong(string sentence) => sentence.Split(';').Any(s => AndLine().Split(s) is { Length: > 1 } parts && Array.TrueForAll(parts, p => Schedules.Any(x => x.Named.IsMatch(p))) ? parts.Any(WrongPart) : WrongPart(s));
 
             // Judged only where it puts one line, a list of lines or every line under one schedule: one that compares two can be right.
             bool WrongPart(string sentence)
@@ -1828,19 +1997,35 @@ public sealed partial class Questions(
         // The scenario of a claim priced again with the changes a question asks about.
         public const string Again = "priced again, ";
 
+        // What was changed on each line, in words, such as "with 3 units"; and the lines whose place of service was open as
+        // entered, so that the change answers it and there is nothing to compare with.
+        private readonly Dictionary<string, string> _changes = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _answered = new(StringComparer.Ordinal);
+
+        public void Change(string line, string inWords, bool answers)
+        {
+            _changes[line] = inWords;
+            if (answers)
+            {
+                _answered.Add(line);
+            }
+        }
+
+        private string With(string? line) => line is not null && _changes.TryGetValue(line, out var words) ? words : "with the change";
+
         /// <summary>What the whole claim comes to and who pays it, so that a total is never left to the model.</summary>
         public void AddClaimAmounts(IReadOnlyList<LineBodyResult> lines, string scenario)
         {
             foreach (var (payee, text) in ClaimAmounts.OfClaim(lines))
             {
-                AddWithAmounts(null, "the whole claim, amounts", text, new { payee }, scenario);
+                var says = AddWithAmounts(null, "the whole claim, amounts", scenario == Again ? text.Replace(", adding up ", " with the change, adding up ", StringComparison.Ordinal) : text, new { payee }, scenario);
                 if (scenario.Length == 0)
                 {
-                    _prices.Add((null, payee, new AnswerSentence(text, "fact", [$"R{_results.Count}"])));
+                    _prices.Add((null, payee, says));
                 }
                 else if (scenario == Again)
                 {
-                    _claimAgain.Add(new AnswerSentence(text.Replace(", adding up ", " with the change, adding up ", StringComparison.Ordinal), "fact", [$"R{_results.Count}"]));
+                    _claimAgain.Add(says);
                 }
             }
         }
@@ -1853,17 +2038,17 @@ public sealed partial class Questions(
         /// <summary>How each line's allowed amount differs once priced again.</summary>
         public void AddDifferences(IReadOnlyList<LineBodyResult> first, IReadOnlyList<LineBodyResult> again)
         {
-            foreach (var (line, payee, answer, before, after) in ClaimAmounts.Differences(first, again))
+            foreach (var (line, payee, answer, before, after) in ClaimAmounts.Differences(first, again).Where(d => !_answered.Contains(d.Line.Id)))
             {
-                var says = $"Medicare allows {ClaimAmounts.Dollars(before)} as entered and {ClaimAmounts.Dollars(after)} priced again, {ClaimAmounts.Change(before, after)}.";
-                AddWithAmounts(line.Id, "the difference", $"{(answer is null ? "" : $"If {answer}: ")}{says}", new { }, Again, payee);
+                var differs = $"Medicare allows {ClaimAmounts.Dollars(before)} as entered and {ClaimAmounts.Dollars(after)} {With(line.Id)}, {ClaimAmounts.Change(before, after)}.";
+                var says = AddWithAmounts(line.Id, "the difference", answer is null ? differs : $"if {answer}, {differs}", new { }, "", payee, kind: Again);
+                _says[^1] = _says[^1] with { Scenario = Again };
                 foreach (var reason in _reasons.Where(d => d.Line == line.Id && d.Scenario == Again))
                 {
                     reason.Amounts.Add($"R{_results.Count}");
                 }
 
-                var with = says.Replace(" priced again,", " with the change,", StringComparison.Ordinal);
-                _differences.Add((line.Id, before != after, new AnswerSentence($"{ClaimAmounts.Capital(ClaimAmounts.Named(line.Id, payee))}: {(answer is null ? with : $"if {answer}, {with}")}", "fact", [$"R{_results.Count}"])));
+                _differences.Add((line.Id, before != after, says));
             }
         }
 
@@ -1876,16 +2061,21 @@ public sealed partial class Questions(
         /// </summary>
         /// <param name="claim">Whether the question is about the claim, which then gets its new total as well.</param>
         /// <param name="others">Whether to say that the other lines stay the same.</param>
-        public IReadOnlyList<AnswerSentence> Differences(bool claim, bool others)
+        /// <param name="shares">Whether the question asks who pays, so that each line's shares with the change follow what Medicare allows.</param>
+        /// <param name="only">The lines changed, where the question speaks of every line and not all were.</param>
+        public IReadOnlyList<AnswerSentence> Differences(bool claim, bool others, bool shares, IReadOnlyList<string> only)
         {
             var fresh = _again.Where(a => !_differences.Exists(d => d.Line == a.Line)).ToList();
             var moved = fresh.Count > 0 || _differences.Exists(d => d.Changed);
             var still = _differences.Select(d => d.Line).Distinct(StringComparer.Ordinal).Count(l => !_differences.Exists(d => d.Line == l && d.Changed) && !fresh.Exists(a => a.Line == l));
+            string? rest = only.Count > 0 ? $"Only {ClaimAmounts.Lines(only)} {(only.Count == 1 ? "was" : "were")} changed. Ask about each of the others in turn."
+                : !others || !moved || still == 0 ? null
+                : still == 1 ? "The other line stays the same." : $"The other {still} lines stay the same.";
             return
             [
-                .. _differences.Where(d => d.Changed || !moved).Select(d => d.Says),
+                .. _differences.Where(d => d.Changed || !moved).GroupBy(d => d.Line).SelectMany(d => d.Select(x => x.Says).Concat(shares ? _again.Where(a => a.Line == d.Key).Select(a => a.Says) : [])),
                 .. fresh.Select(a => a.Says),
-                .. others && moved && still > 0 ? [new AnswerSentence(still == 1 ? "The other line stays the same." : $"The other {still} lines stay the same.", "notice", [])] : Array.Empty<AnswerSentence>(),
+                .. rest is null ? Array.Empty<AnswerSentence>() : [new AnswerSentence(rest, "notice", [])],
                 .. claim ? _claimAgain : [],
             ];
         }
@@ -1894,30 +2084,151 @@ public sealed partial class Questions(
         private readonly HashSet<string> _priced = new(StringComparer.Ordinal);
         private readonly List<(string? Line, string? Payee, AnswerSentence Says)> _prices = [];
 
-        /// <summary>The estimate's own amounts: those of the lines named, or the whole claim's and then each line's.</summary>
+        // The same of the estimates beside it, with earlier rates or a supplied one.
+        private readonly List<(string? Line, string? Payee, AnswerSentence Says)> _others = [];
+
+        /// <summary>
+        /// The estimate's own amounts: those of the lines named, or the whole claim's and then each line's, with why a line has
+        /// none, and after them those of an estimate with earlier rates or a supplied one.
+        /// </summary>
         /// <param name="payee">Whose claim alone, where the question says and the estimate has more than one.</param>
         public IReadOnlyList<AnswerSentence> Prices(IReadOnlyList<string> lines, string? payee) =>
-            [.. _prices.Where(p => lines.Count == 0 || lines.Contains(p.Line, StringComparer.Ordinal)).Where(p => payee is null || p.Payee == payee || !_prices.Exists(o => o.Payee == payee)).OrderBy(p => p.Line is not null).Select(p => p.Says)];
+            [.. _prices.Concat(_unpriced.Select(u => (Line: (string?)u.Key, Payee: (string?)null, Says: u.Value))).Concat(_others).Where(p => lines.Count == 0 || lines.Contains(p.Line, StringComparer.Ordinal)).Where(p => payee is null || p.Payee == payee || !_prices.Exists(o => o.Payee == payee)).OrderBy(p => p.Line is not null).Select(p => p.Says)];
 
-        private void AddWithAmounts(string? line, string what, string text, object details, string scenario, string? payee = null)
+        /// <summary>
+        /// The lines a question about a price is about where it names none by number or code: those it calls by what the
+        /// service is, or else those the model answered for, where the question has a word for the service that is not in its
+        /// description. None where it is about the claim.
+        /// </summary>
+        public IReadOnlyList<string> LinesOf(string question, IReadOnlyList<AnswerSentence> answer)
+        {
+            if (NamedIn(question) is { Count: > 0 } called)
+            {
+                return called;
+            }
+
+            var lines = Own(question).Count == 0 ? [] : answer.SelectMany(s => s.Citations).Where(c => c[0] is 'L' or 'R' or 'S' or 'W').Select(c => Citations[c].Line).Distinct().ToList();
+            return lines.Contains(null) ? [] : [.. lines.OfType<string>()];
+        }
+
+        // What Breaking B says of a record or a step, and the amounts in it.
+        private sealed record Said(string Id, string? Line, string Scenario, bool Step, AnswerSentence Says, HashSet<decimal> Amounts);
+
+        private readonly List<Said> _says = [];
+
+        /// <summary>Whether a sentence is Breaking B's own.</summary>
+        public bool IsOwn(AnswerSentence sentence) => _says.Exists(s => ReferenceEquals(s.Says, sentence));
+
+        /// <summary>The most steps written out beside the model's sentences about how or why.</summary>
+        private const int MostSteps = 3;
+
+        /// <summary>
+        /// The answer with every amount of the estimate in Breaking B's own words (AI-01): in place of a model's sentence that
+        /// gives one stands the record or step that holds it, which says what the amount is and what it depends on. A model
+        /// gave the right amount the wrong role, such as what Medicare allows as what it pays. A sentence keeps an amount only
+        /// where the CMS or web page it cites states it.
+        /// </summary>
+        /// <param name="lead">What the answer opens with: its amounts are said already.</param>
+        /// <param name="changed">Whether the claim was priced again, so that only what it comes to with the change answers.</param>
+        /// <param name="steps">Whether the question asks how or why, so that the steps a sentence cites are written out after it.</param>
+        public IReadOnlyList<AnswerSentence> WithOwnAmounts(IReadOnlyList<AnswerSentence> answer, IReadOnlyList<AnswerSentence> lead, bool changed, bool steps)
+        {
+            var all = lead.ToList();
+            var shown = 0;
+            foreach (var sentence in answer)
+            {
+                var parts = Stops().Split(sentence.Text);
+                var words = parts.Where(p => AmountsIn(p).TrueForAll(n => Quoted(p, sentence.Citations, n))).ToList();
+                var own = parts.Except(words, StringComparer.Ordinal).SelectMany(p => AmountsIn(p).Select(n => (Part: p, Amount: n))).ToList();
+                var first = words.Count > 0 && ReferenceEquals(words[0], parts[0]);
+                if (first)
+                {
+                    all.Add(sentence with { Text = string.Join(' ', words) });
+                }
+
+                foreach (var (part, amount) in own)
+                {
+                    if (!all.Exists(s => IsOwn(s) && _says.First(x => ReferenceEquals(x.Says, s)) is var one && one.Amounts.Contains(amount) && OfPart(one, part, sentence.Citations)) && Holding(part, sentence.Citations, amount) is { } says)
+                    {
+                        all.Add(says);
+                    }
+                }
+
+                if (words.Count > 0 && !first)
+                {
+                    all.Add(sentence with { Text = string.Join(' ', words) });
+                }
+
+                foreach (var cited in steps && words.Count > 0 ? _says.Where(s => sentence.Citations.Contains(s.Id) && s.Amounts.Count > 0 && Answers(s)) : [])
+                {
+                    if (!all.Contains(cited.Says) && (!cited.Step || shown++ < MostSteps))
+                    {
+                        all.Add(cited.Says);
+                    }
+                }
+            }
+
+            return all[lead.Count..];
+
+            bool Answers(Said s) => changed == (s.Scenario == Again);
+
+            // The record a sentence cites comes first, then those of its lines, then a step.
+            AnswerSentence? Holding(string part, IReadOnlyList<string> citations, decimal amount) =>
+                _says.Where(s => s.Amounts.Contains(amount) && Answers(s) && OfPart(s, part, citations))
+                    .OrderBy(s => (citations.Contains(s.Id) ? 0 : 2) + (s.Step ? citations.Contains(s.Id) ? 1 : 3 : 0)).FirstOrDefault()?.Says;
+
+            bool OfPart(Said s, string part, IReadOnlyList<string> citations)
+            {
+                var named = NamedIn(part);
+                return citations.Contains(s.Id) || (s.Line is null ? AsksClaim().IsMatch(part) || (named.Count == 0 && citations.Count == 0)
+                    : named.Count > 0 ? named.Contains(s.Line) : citations.Count == 0 || citations.Any(c => Citations[c].Line == s.Line));
+            }
+        }
+
+        // The amounts of money in a text, with a currency or after a word for money.
+        private List<decimal> AmountsIn(string text) =>
+            [.. Questions.Dollars().Matches(text).Select(m => Parse(m.Groups["n"].Value)).OfType<decimal>()
+                .Concat(MoneyWords().Matches(text).Select(m => Parse(m.Groups["n"].Value)).OfType<decimal>().Where(_amounts.Contains)).Distinct()];
+
+        // Whether a page or finding the sentence cites states the amount, and the sentence is not about what the estimate prices.
+        private bool Quoted(string text, IReadOnlyList<string> citations, decimal amount) => citations.Any(c =>
+            (_findingAmounts.TryGetValue(c, out var found) && found == amount)
+            || (_statedAmounts.TryGetValue(c, out var stated) && stated.Contains(amount) && !OfPriced(text, pointing: c[0] != 'A')));
+
+        private bool OfPriced(string text, bool pointing) =>
+            Code().Matches(text).Any(m => _priced.Contains(m.Value))
+            || NamedIn(text).Exists(l => _prices.Exists(p => p.Line == l)) || (pointing && _prices.Count > 0 && _unpriced.Count == 0 && Points().IsMatch(text));
+
+        private AnswerSentence AddWithAmounts(string? line, string what, string text, object details, string scenario, string? payee = null, string? kind = null)
         {
             foreach (Match m in Questions.Dollars().Matches(text))
             {
                 Remember(m.Groups["n"].Value, line);
             }
 
-            Add(line, what, text, details, scenario, payee);
+            return Add(line, what, text, details, scenario, payee, kind);
         }
 
         /// <summary>The text with a dollar sign before each of the engine's amounts that lacks one.</summary>
         public string WithDollars(string text) => Bare().Replace(text, m => Parse(m.Value) is { } n && _amounts.Contains(n) ? $"${m.Value}" : m.Value);
 
-        private void Add(string? line, string what, string text, object details, string scenario = "", string? payee = null)
+        private AnswerSentence Add(string? line, string what, string text, object details, string scenario = "", string? payee = null, string? kind = null)
         {
             var id = $"R{_results.Count + 1}";
-            var where = $"{(line is null ? "All lines" : ClaimAmounts.Capital(ClaimAmounts.Named(line, payee)))}{(scenario.Length == 0 ? "" : $", {scenario.TrimEnd(' ', ',')}")}";
+            var where = $"{(line is null ? "All lines" : ClaimAmounts.Capital(ClaimAmounts.Named(line, payee)))}{(scenario.Length == 0 ? "" : $", {(scenario == Again ? With(line) : scenario.TrimEnd(' ', ','))}")}";
             Citations[id] = new CitationBody { Id = id, Kind = "result", Title = $"{where}: {text}", Line = line };
-            _results.Add(new { id, line, what = scenario + what, text, details });
+            _results.Add(new { id, line, what = (kind ?? scenario) + what, text, details });
+            Rates(line, text);
+            var says = new AnswerSentence(line is null ? ClaimAmounts.Capital(text) : Citations[id].Title, "fact", [id]);
+            _says.Add(new Said(id, line, scenario, false, says, [.. Questions.Dollars().Matches(text).Select(m => Parse(m.Groups["n"].Value)).OfType<decimal>()]));
+            return says;
+        }
+
+        // The percentages of each line's records and steps; those of the whole claim under no line.
+        private void Rates(string? line, string text)
+        {
+            var of = _percentages.TryGetValue(line ?? WholeClaim, out var known) ? known : _percentages[line ?? WholeClaim] = [];
+            of.UnionWith(Percentages().Matches(text).Select(m => Parse(m.Groups["n"].Value)).OfType<decimal>());
         }
 
         /// <summary>Why the claim could not be priced again with changed inputs, so an answer can say so.</summary>
@@ -1927,7 +2238,7 @@ public sealed partial class Questions(
             Add(line.Length == 0 ? null : line, unpriced ? "why it has no price" : "why it could not be priced again", why, new { }, Again);
             NoPriceAgain = unpriced && line.Length > 0;
             NotPricedAgain = new AnswerSentence(
-                NoPriceAgain ? $"Line {line}, with the change: no price. {why}{(needsModifier && _modifierReasons.TryGetValue(line, out var reason) ? $" {reason}" : "")}" : $"That change could not be priced: {why}",
+                NoPriceAgain ? $"Line {line}, {With(line)}: no price. {why}{(needsModifier && _modifierReasons.TryGetValue(line, out var reason) ? $" {reason}" : "")}" : $"That change could not be priced: {why}",
                 "fact", [$"R{_results.Count}"]);
         }
 
@@ -1955,6 +2266,7 @@ public sealed partial class Questions(
                 Citations[id] = new CitationBody { Id = id, Kind = "result", Title = description is null ? $"Line {line.Id}: {code}" : $"Line {line.Id}: {code}, {description}", Line = line.Id };
                 // "Cane, includes canes of all materials" is called a cane.
                 _names[line.Id] = [code, .. Words(description?.Split(',', ';', '(')[0] ?? "").Where(w => w.Length > 3 && !w.Any(char.IsDigit) && !EveryService.Contains(w.TrimEnd('S')))];
+                _subjects[line.Id] = [.. _names[line.Id].Select(w => w == code ? w : w.TrimEnd('S')), .. code[0] is 'E' or 'K' ? Equipment : []];
                 _claim.Add(new { id, line = line.Id, askedAbout = asked is null ? (bool?)null : line.Id == asked, code, description, line.Modifiers, line.Units, dateOfService = date, line.Setting });
             }
 
@@ -1974,15 +2286,29 @@ public sealed partial class Questions(
 
         private readonly List<object> _general = [];
 
-        /// <summary>The written answers' sentences, citable as A1, A2 and so on, each as the CMS page that states it.</summary>
-        public void AddGeneral()
+        /// <summary>
+        /// The written answers' sentences, citable as A1, A2 and so on, each as the CMS page that states it, and the yearly
+        /// deductible of the claim's years from the notices Breaking B takes it from.
+        /// </summary>
+        public void AddGeneral(IReadOnlyList<(int Year, PolicyParameter Amount)> deductibles)
         {
             foreach (var (question, sentence) in GeneralAnswers.Sourced)
             {
                 var id = $"A{_general.Count + 1}";
                 Citations[id] = GeneralAnswers.Citation(sentence.Sources[0], id);
                 _passageNumbers[id] = In(sentence.Text);
+                _statedAmounts[id] = StatedIn(sentence.Text);
                 _general.Add(new { id, about = question, text = sentence.Text });
+            }
+
+            foreach (var (year, yearly) in deductibles)
+            {
+                var id = $"A{_general.Count + 1}";
+                var text = $"The Part B deductible is {ClaimAmounts.Dollars(yearly.Value)} for {year}: what a patient pays once a year, before Medicare pays its share of most services.";
+                Citations[id] = new CitationBody { Id = id, Kind = "document", Title = yearly.Source.Title, Url = yearly.Source.Url.AbsoluteUri };
+                _passageNumbers[id] = In(text);
+                _statedAmounts[id] = StatedIn(text);
+                _general.Add(new { id, about = "What is the yearly Part B deductible?", text });
             }
         }
 
@@ -2005,8 +2331,11 @@ public sealed partial class Questions(
 
         private readonly List<object> _pages = [];
 
-        // The amounts of money on each web page passage: a sentence that cites it may state them, as CMS publishes them.
-        private readonly Dictionary<string, HashSet<decimal>> _pageAmounts = new(StringComparer.Ordinal);
+        // The amounts of money in each CMS passage, written answer and web page passage: a sentence that cites it may state
+        // them, as it publishes them.
+        private readonly Dictionary<string, HashSet<decimal>> _statedAmounts = new(StringComparer.Ordinal);
+
+        private static HashSet<decimal> StatedIn(string text) => [.. Questions.Dollars().Matches(text).Select(m => Parse(m.Groups["n"].Value)).OfType<decimal>()];
 
         /// <summary>Passages of pages fetched for the question, citable as N1, N2 and so on, linked to the page Breaking B fetched.</summary>
         internal void AddPages(IReadOnlyList<WebPassage> passages)
@@ -2016,10 +2345,26 @@ public sealed partial class Questions(
                 var id = $"N{_pages.Count + 1}";
                 Citations[id] = new CitationBody { Id = id, Kind = "document", Title = passage.Title, Url = passage.Url.AbsoluteUri };
                 _passageNumbers[id] = In(passage.Text);
-                _pageAmounts[id] = [.. Questions.Dollars().Matches(passage.Text).Select(m => Parse(m.Groups["n"].Value)).OfType<decimal>()];
+                _statedAmounts[id] = StatedIn(passage.Text);
                 _pages.Add(new { id, page = passage.Title, retrieved = passage.RetrievedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), text = passage.Text });
             }
         }
+
+        /// <summary>
+        /// Whether a page is about the service asked about: its title or text names the service by its code or by what it is
+        /// called, or holds what the question calls it. Any page on coverage has the words of a question about how often.
+        /// </summary>
+        /// <param name="points">Whether the question only points at the service, so that one other word it shares tells nothing.</param>
+        public bool IsAbout(WebPassage page, string question, IReadOnlyList<string> lines, bool points)
+        {
+            bool On(string word) => page.Words.Contains(word);
+            var names = _subjects.Where(l => lines.Count == 0 || lines.Contains(l.Key)).SelectMany(l => l.Value).ToHashSet(StringComparer.Ordinal);
+            var words = Own(question);
+            return names.Any(On) || (words.Count == 0 ? names.Count == 0 : words.Count == 1 ? !points && words.Any(On) : words.Count(On) > 1);
+        }
+
+        // What each line's service is called, whether or not another line's is called the same.
+        private readonly Dictionary<string, HashSet<string>> _subjects = new(StringComparer.Ordinal);
 
         public string PagesJson() => JsonSerializer.Serialize(_pages, Json);
 
@@ -2055,6 +2400,12 @@ public sealed partial class Questions(
                             PaymentSystem = estimate.PaymentSystem,
                             Step = step.Step,
                         };
+                        var which = ClaimAmounts.If(line.Estimates.Select(e => e.Setting).Distinct().Count() > 1 ? estimate.Setting : null, line.Estimates.Select(e => e.QpStatus).Distinct().Count() > 1 ? estimate.QpStatus : null);
+                        var says = $"Line {line.Line}{(prefix == "W" ? $", {With(line.Line)}" : scenario.Length == 0 ? "" : ", using the supplied rate")}{(which is null ? "" : $", if {which}")}"
+                            + step.Case switch { "met" => ", once the yearly deductible is met", "notMet" => ", with none of the yearly deductible paid yet", _ => "" } + $": {LineAnswers.InWords(step)}.";
+                        _says.Add(new Said(id, line.Line, prefix == "W" ? Again : scenario, true, new AnswerSentence(says, "fact", [id]),
+                            step.Result.Format == "dollars" ? [.. step.Inputs.Append(step.Result).Where(v => v.Format == "dollars").Select(v => Parse(v.Value)).OfType<decimal>()] : []));
+                        Rates(line.Line, string.Join(' ', step.Inputs.Append(step.Result).Where(v => v.Format == "percent" || (v.Format == "number" && Parse(v.Value) is > 0 and < 1)).Select(v => $"{(Parse(v.Value) * 100)?.ToString(CultureInfo.InvariantCulture)}%")));
                         if (step.Rule.EndsWith(".bilateral", StringComparison.Ordinal))
                         {
                             var of = (line.Line, prefix == "W" ? Again : scenario);
@@ -2157,6 +2508,7 @@ public sealed partial class Questions(
                     LastPage = passage.LastPage,
                 };
                 _passageNumbers[id] = In(passage.Text);
+                _statedAmounts[id] = StatedIn(passage.Text);
                 _passageWords[id] = Words($"{passage.Section} {passage.Heading} {passage.Text}");
                 _passages.Add(new { id, document = passage.Title, section = passage.Section, heading = passage.Heading, text = passage.Text });
             }
@@ -2185,15 +2537,25 @@ public sealed partial class Questions(
         public bool AmountsKnown(string text, IReadOnlyList<string> citations)
         {
             var calculated = In(StepsJson() + ResultsJson() + RulesJson());
-            var ours = Code().Matches(text).Any(m => _priced.Contains(m.Value))
-                || NamedIn(text).Exists(l => _prices.Exists(p => p.Line == l)) || (_prices.Count > 0 && _unpriced.Count == 0 && Points().IsMatch(text));
             var quoted = citations.SelectMany(c => _passageNumbers.GetValueOrDefault(c) ?? []).ToHashSet();
             return Dollars().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n && Amount(n))
                 && MoneyWords().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n && (Amount(n) || calculated.Contains(n)))
                 && Fractions().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n
-                    && (Amount(n) || calculated.Contains(n) || quoted.Contains(n) || (m.Groups["p"].Success && calculated.Contains(n / 100))));
+                    && (Amount(n) || calculated.Contains(n) || quoted.Contains(n) || (m.Groups["p"].Success && calculated.Contains(n / 100))))
+                && Percentages().Matches(text).All(m => Parse(m.Groups["n"].Value) is { } n && Percentage(n));
 
-            bool Amount(decimal n) => (_amounts.Contains(n) && OfItsLines(text, citations, n)) || citations.Any(c => (_findingAmounts.TryGetValue(c, out var found) && found == n) || (!ours && _pageAmounts.TryGetValue(c, out var stated) && stated.Contains(n)));
+            bool Amount(decimal n) => (_amounts.Contains(n) && OfItsLines(text, citations, n)) || Quoted(text, citations, n);
+
+            // One that a record or step of its lines gives, or that the page it cites does; or what the other share leaves
+            // Medicare, such as 80% where the coinsurance is 20%; or all of it, where a line has an amount of nothing.
+            bool Percentage(decimal n)
+            {
+                var named = NamedIn(text);
+                var lines = (named.Count > 0 ? named : citations.Select(c => Citations[c].Line).OfType<string>()).Append(WholeClaim).ToList();
+                var known = (lines.Count > 1 ? _percentages.Where(l => lines.Contains(l.Key)) : _percentages).SelectMany(l => l.Value).ToHashSet();
+                return known.Contains(n) || quoted.Contains(n) || (n == 100 && _amountsOf.Any(l => (lines.Count == 1 || lines.Contains(l.Key)) && !_denied.Contains(l.Key) && l.Value.Contains(0)))
+                    || (MedicareShare().Matches(text).Any(m => Parse(m.Groups["n"].Value) == n) && (known.Contains(100 - n) || quoted.Contains(100 - n)));
+            }
         }
 
         private static HashSet<decimal> In(string text) => [.. Numbers().Matches(text).Select(m => Parse(m.Value)).OfType<decimal>()];
@@ -2213,7 +2575,7 @@ public sealed partial class Questions(
         private static readonly string[] Ordinals = ["first", "second", "third", "fourth", "fifth", "sixth"];
 
         /// <summary>The lines a sentence names: by number, by place ("the second line"), by code or by what the service is called.</summary>
-        private List<string> NamedIn(string sentence)
+        public List<string> NamedIn(string sentence)
         {
             var words = Words(sentence);
             return [.. _names.Where(l => NumbersLine(sentence, l.Key) || words.Overlaps(l.Value)
@@ -2266,6 +2628,6 @@ public sealed partial class Questions(
     {
         internal sealed record Sentence(string? Text, string? Kind, IReadOnlyList<string>? Citations);
 
-        internal sealed record Change(string Line, string? Units, IReadOnlyList<string>? Modifiers, string? Setting, int? RentalMonth, string? DateOfService = null);
+        internal sealed record Change(IReadOnlyList<string> Lines, string? Units, IReadOnlyList<string>? Modifiers, string? Setting, int? RentalMonth, string? DateOfService = null);
     }
 }

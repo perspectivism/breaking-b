@@ -16,8 +16,13 @@ namespace BreakingB.Web.Tests;
 /// </summary>
 public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App>, IAsyncLifetime
 {
+    /// <summary>The general questions offered as links; the other written answers reply to typed questions.</summary>
+    private static readonly string[] Offered =
+        ["what-is-allowed-amount", "how-fee-schedules-work", "how-cost-sharing-works", "what-modifiers-do", "why-estimates-differ"];
+
     private static readonly string[] FirstPage = ["N1"];
     private static readonly string[] SecondLine = ["L2"];
+    private static readonly string[] FirstLine = ["1"];
     private static readonly string[] FirstStep = ["S1"];
     private static readonly string[] WebPage = ["N1"];
     private static readonly string[] NewEquipment = ["NU"];
@@ -724,7 +729,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             await Expect(page.Locator("app-line-result")).ToHaveCountAsync(1);
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
             await ask.GetByLabel("Ask a question").FillAsync("how much do 11 units of line 1 cost");
-            web.Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { line = "1", units = "11", modifiers = (string[]?)null, setting = (string?)null, rentalMonth = (int?)null } });
+            web.Foundry.Answer(new { answer = Array.Empty<object>(), noSource = false, priceAgain = new { lines = FirstLine, units = "11", modifiers = (string[]?)null, setting = (string?)null, rentalMonth = (int?)null } });
             web.Foundry.Answer(new { asksForPrice = true, asksForRule = false, answer = Array.Empty<object>(), noSource = false, priceAgain = (object?)null });
             await ask.GetByRole(AriaRole.Button, new() { Name = "Ask", Exact = true }).ClickAsync();
             await Expect(ask).ToContainTextAsync("Medicare denies every unit on the line");
@@ -976,7 +981,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
         {
             var page = await AskPageAsync(1280);
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
-            var questions = BreakingB.Ai.Questions.Predefined.Values.ToList();
+            var questions = Offered.Select(id => BreakingB.Ai.Questions.Predefined[id]).ToList();
             var asked = 0;
             page.Request += (_, r) => asked += r.Url.EndsWith("/questions", StringComparison.Ordinal) ? 1 : 0;
             await ask.GetByRole(AriaRole.Button, new() { Name = questions[0] }).ClickAsync();
@@ -1028,7 +1033,7 @@ public sealed partial class AiTests(AiTests.App web) : IClassFixture<AiTests.App
             var page = await AskPageAsync(width);
             var ask = page.GetByRole(AriaRole.Region, new() { Name = "Ask about this price" });
             var before = web.Foundry.Requests.Count;
-            foreach (var question in BreakingB.Ai.Questions.Predefined.Values)
+            foreach (var question in Offered.Select(id => BreakingB.Ai.Questions.Predefined[id]))
             {
                 await ask.GetByRole(AriaRole.Button, new() { Name = question }).ClickAsync();
                 await Expect(ask.Locator(".answer:not(.working) .asked")).ToHaveTextAsync(question);

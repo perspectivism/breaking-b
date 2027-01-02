@@ -15,7 +15,7 @@ The `ingest` CronJob checked the dataset three times and each check failed befor
 1. **Status** in administration: the dataset's last successful check, and open notices, such as a landing page that moved.
 2. **Releases**: any release of the dataset held, and why ([reasons](../data-pipeline.md#release-lifecycle)).
 3. The run's output: `kubectl logs job/<ingest job> -n breaking-b`. A failure names the dataset and the exception types, never a message, which could quote licensed content.
-4. The **Data integrity** dashboard: failed checks since the last success, and checks by outcome.
+4. The **Data integrity** dashboard: failed checks since the last success, and in the selected range.
 
 ## Fix
 

@@ -65,7 +65,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         await Expect(total).ToContainTextAsync("$80.00");
         await Expect(total).ToContainTextAsync(new Regex(@"Medicare pays\s*\$0\.00 to \$62\.72"));
         await Expect(total).ToContainTextAsync(new Regex(@"Patient pays\s*\$16\.00 to \$80\.00"));
-        await Expect(total).ToContainTextAsync("Depends on whether the patient’s Part B deductible is met.");
+        await Expect(total.Locator(".hint:not(.room) .answer")).ToHaveTextAsync("Fill in “Part B deductible” above to narrow it.");
 
         // The deductible was not entered: one note above the amounts says why they are shown both ways, once, and
         // its button goes to the setting (ADJ-07).
@@ -106,7 +106,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         var mue = checks.GetByRole(AriaRole.Row).Filter(new() { HasText = "Medically unlikely edits" });
         await Expect(mue).ToContainTextAsync("Checked");
         await Expect(mue).ToContainTextAsync("No published edit matched");
-        await Expect(page.GetByText("Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient's record.")).ToBeVisibleAsync();
 
         // The order every result reads in (RES-06).
         Assert.True(await page.EvaluateAsync<bool>(
@@ -401,7 +401,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
         Assert.Contains("Published amount: $100.00 (Synthetic dmepos data, Synthetic release, effective 2026-01-01 to 2026-06-30, rate_dme.txt row 1)", text, StringComparison.Ordinal);
         Assert.Contains($"CMS Synthetic dmepos data, Synthetic release, rates.zip: https://www.cms.gov/rates.zip (retrieved", text, StringComparison.Ordinal);
         Assert.Contains($"SHA-256 {App.Checksum}", text, StringComparison.Ordinal);
-        Assert.Contains("Original Medicare Part B estimate.", text, StringComparison.Ordinal);
+        Assert.Contains("Original Medicare Part B estimate, not a payment decision.", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1799,7 +1799,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
 
             var hospital = page.GetByRole(AriaRole.Region, new() { Name = "Hospital’s claim" });
             var clinician = page.GetByRole(AriaRole.Region, new() { Name = "Clinician’s claim" });
-            await Expect(hospital).ToContainTextAsync("Depends on whether the patient’s Part B deductible is met.");
+            await Expect(hospital).ToContainTextAsync("Fill in “Part B deductible” above to narrow it.");
             await Expect(clinician).ToContainTextAsync("$120.00");
             await Expect(clinician).ToContainTextAsync("$94.08");
             await Expect(clinician).ToContainTextAsync("$24.00");
@@ -1855,7 +1855,7 @@ public sealed class ResultsTests(ResultsTests.App web) : IClassFixture<ResultsTe
             // Who pays is a range like the total, never a dash that only an answer would fill. Synthetic: of $60.00 or $62.00 and
             // the cane's $100.00, the patient pays the $100.00 deductible and 20% of the rest; Medicare pays what is left less 2%.
             var card = page.Locator("app-claim-totals");
-            await Expect(card.Locator(".answer")).ToHaveTextAsync("Answer “Which one applies?” below to narrow it.");
+            await Expect(card.Locator(".hint:not(.room) .answer")).ToHaveTextAsync("Answer “Which one applies?” below to narrow it.");
             await Expect(card.Locator("dd")).ToHaveTextAsync(["$47.04 to $48.61", "$0.96 to $0.99", "$112.00 to $112.40"]);
             await Expect(page.Locator("app-estimate-set")).Not.ToContainTextAsync("Unavailable");
             await Expect(page.Locator("app-claim-totals")).Not.ToContainTextAsync("The reason is below.");

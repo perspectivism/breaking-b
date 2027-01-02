@@ -159,6 +159,11 @@ public sealed class TelemetryTests(TelemetryTests.Factory api) : IClassFixture<T
         Assert.Contains(metrics, m => m.Name == "http.server.request.duration" && m.Unit == "s");
         Assert.Contains(metrics, m => m.Name == "db.client.operation.duration" && m.Unit == "s");
         Assert.Contains(metrics, m => m.Name == "db.client.connection.count");
+        Assert.Contains(metrics, m => m.Name == "db.client.connection.max");
+
+        // Of the .NET runtime's metrics, the process's memory and nothing else.
+        Assert.Equal(["dotnet.process.memory.working_set"], metrics.Select(m => m.Name).Where(n => n.StartsWith("dotnet.", StringComparison.Ordinal)).Distinct());
+        Assert.Contains(metrics, m => m.Name == "dotnet.process.memory.working_set" && m.Unit == "By");
         Assert.Contains(Labels(metrics, "http.server.request.duration"), l => l.Contains("http.route=") && l.Contains("http.response.status_code="));
         Assert.Contains(Labels(metrics, "breakingb.search.duration"), l => l.Contains("mode=code"));
         Assert.Contains(Labels(metrics, "breakingb.ai.requests"), l => l.Contains("role=explanations") && l.Contains("outcome=ok"));
@@ -362,6 +367,8 @@ public sealed class TelemetryTests(TelemetryTests.Factory api) : IClassFixture<T
         Assert.Equal(7, Assert.Single(state.AiUsed, m => Has(m, "kind", "requests")).Value);
         Assert.Equal(new AiSettings().DailyAnswers, Assert.Single(state.AiLimit, m => Has(m, "kind", "answers")).Value);
         Assert.Equal(new AiSettings().DailyRequests, Assert.Single(state.AiLimit, m => Has(m, "kind", "requests")).Value);
+
+        Assert.InRange(Assert.Single(state.DatabaseSize).Value, 1 << 20, 1L << 40);
 
         // Only the latest run of a set counts: 3 of 4 cases passed.
         Assert.Equal(0.75, Assert.Single(state.Evaluations, m => Has(m, "set", "synthetic-gauge")).Value);

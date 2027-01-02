@@ -243,6 +243,13 @@
       "nextSteps": []
     },
     {
+      "code": "claim_denied_again",
+      "text": "Medicare answered this claim again and denied it, as it does a claim sent twice. The earlier payment was not taken back, so the answer paid {date} is the one compared.",
+      "summary": "Medicare later denied the claim again; the earlier answer stands and is compared.",
+      "appliesTo": ["reconciliation"],
+      "nextSteps": []
+    },
+    {
       "code": "claim_denied_whole",
       "text": "Medicare denied the whole claim. The remittance gives its reasons once for the claim, not for each line: {codes}.",
       "summary": "Medicare denied the whole claim.",
@@ -517,7 +524,7 @@
     },
     {
       "code": "hospital_deductible_order",
-      "text": "On a hospital outpatient claim, Medicare takes the deductible first from the service with the highest coinsurance percentage, whatever its date.",
+      "text": "On a hospital outpatient claim, Medicare takes the deductible first from the service with the highest coinsurance percentage, whatever its date. This estimate takes the hospital's drugs after those services.",
       "appliesTo": ["label"],
       "nextSteps": []
     },

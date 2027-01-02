@@ -30,6 +30,7 @@ public sealed record JobRow(
     int ClaimsRead,
     int LinesRead,
     int ClaimsSkipped,
+    int ClaimsOtherInsurer,
     int ClaimsFlagged,
     int LinesDone,
     int Remittances);
@@ -61,14 +62,18 @@ public sealed record ResultRow(
     int Claim, int Line, string Status, bool Flagged, string? Reason, string? PaymentSystem, string? ChargeReview, string DateBasis, DateOnly? ReferenceDate, decimal? Allowed, string Result,
     string? Geography = null, bool DependsOnQpStatus = false, string? Traces = null);
 
+/// <summary>What was read from a file: its claims, each in one of skipped, another insurer's and the rest, its lines, and the claims flagged.</summary>
+public sealed record ReadCounts(int Claims, int Lines, int Skipped, int OtherInsurer, int Flagged);
+
 /// <summary>A claim skipped while reading, by position and reason, as the owner sees it: never with its control number.</summary>
-public sealed record SkippedRow(int Claim, string Position, string Reason);
+/// <param name="OtherInsurer">Whether another insurer pays it, so nothing in it needs a correction.</param>
+public sealed record SkippedRow(int Claim, string Position, string Reason, bool OtherInsurer);
 
 /// <summary>
 /// A skipped claim as stored: also an 837 claim's control number, kept only to match remittances (RCN-02, ADR 0009). A
 /// separate type from <see cref="SkippedRow"/>, so the number never reaches the skipped-claims list, its CSV or the API.
 /// </summary>
-public sealed record SkippedToStore(int Claim, string Position, string Reason, string? ControlNumber);
+public sealed record SkippedToStore(int Claim, string Position, string Reason, string? ControlNumber, bool OtherInsurer);
 
 /// <summary>
 /// Every query on the job schema. Time comes from the caller, so lease expiry is tested with a fake clock. Every
@@ -83,7 +88,7 @@ public static class JobStore
         depends_on_qp_status AS DependsOnQpStatus, bundle_id AS BundleId,
         created_at AS CreatedAt, queued_at AS QueuedAt, started_at AS StartedAt, finished_at AS FinishedAt, expires_at AS ExpiresAt,
         attempts AS Attempts, rejection AS Rejection, failure AS Failure, claims_read AS ClaimsRead, lines_read AS LinesRead,
-        claims_skipped AS ClaimsSkipped, claims_flagged AS ClaimsFlagged, lines_done AS LinesDone,
+        claims_skipped AS ClaimsSkipped, claims_other_insurer AS ClaimsOtherInsurer, claims_flagged AS ClaimsFlagged, lines_done AS LinesDone,
         (SELECT count(*)::int FROM job.remittance_file f WHERE f.job_id = job.job.id AND f.digest IS NOT NULL) AS Remittances
         """;
 
@@ -126,20 +131,20 @@ public static class JobStore
         await connection.ExecuteAsync(
             """
             INSERT INTO job.job_claim (job_id, claim, patient_state, patient_zip, service_zip, service_at_billing, pickup_zip, patient, provider)
-            VALUES (@job, @Claim, @PatientState, @PatientZip, @ServiceZip, @ServiceAtBilling, @PickupZip, @Patient, @Provider)
+            SELECT @job, c.* FROM unnest(@numbers, @states, @patientZips, @serviceZips, @atBilling, @pickupZips, @patients, @providers) AS c
             """,
-            claims.Select(c => new
+            new
             {
                 job,
-                c.Claim,
-                c.Places.PatientState,
-                c.Places.PatientZip,
-                c.Places.ServiceZip,
-                c.Places.ServiceAtBilling,
-                c.Places.PickupZip,
-                c.Patient,
-                c.Provider,
-            }));
+                numbers = claims.Select(c => c.Claim).ToArray(),
+                states = claims.Select(c => c.Places.PatientState).ToArray(),
+                patientZips = claims.Select(c => c.Places.PatientZip).ToArray(),
+                serviceZips = claims.Select(c => c.Places.ServiceZip).ToArray(),
+                atBilling = claims.Select(c => c.Places.ServiceAtBilling).ToArray(),
+                pickupZips = claims.Select(c => c.Places.PickupZip).ToArray(),
+                patients = claims.Select(c => c.Patient).ToArray(),
+                providers = claims.Select(c => c.Provider).ToArray(),
+            });
 
     /// <summary>
     /// Once the file is read (EDI-14): claims whose patient number turned out uncertain lose it, and when the file has
@@ -152,6 +157,20 @@ public static class JobStore
             UPDATE job.job_claim SET unlinked = true WHERE job_id = @job AND @severalClaims AND (patient IS NULL OR provider IS NULL);
             """,
             new { job, uncertain = uncertain.ToArray(), severalClaims });
+
+    /// <summary>
+    /// The lines of earlier claims for a page's patients. OFFSET 0 keeps each part apart, so that it is looked up by all it is
+    /// given: joined, the planner takes a job missing from the statistics for one row, and read all of it for each claim.
+    /// </summary>
+    public const string LinksSql = """
+        SELECT c.claim, i.claim, i.line, i.fields::text, i.flag::text
+        FROM job.job_claim c
+        CROSS JOIN LATERAL (
+          SELECT o.claim FROM job.job_claim o WHERE o.job_id = c.job_id AND o.patient = c.patient AND o.provider = c.provider AND o.claim < c.claim OFFSET 0) o
+        CROSS JOIN LATERAL (SELECT i.* FROM job.job_input i WHERE i.job_id = c.job_id AND i.claim = o.claim OFFSET 0) i
+        WHERE c.job_id = @job AND c.claim > @afterClaim AND c.claim <= @lastClaim
+        ORDER BY c.claim, i.claim, i.line
+        """;
 
     /// <summary>
     /// For each claim after <paramref name="afterClaim"/> up to <paramref name="lastClaim"/>, the lines of earlier claims
@@ -169,14 +188,7 @@ public static class JobStore
         }
 
         var lines = (await connection.QueryAsync<(int Current, int Claim, int Line, string Fields, string? Flag)>(
-            """
-            SELECT c.claim, i.claim, i.line, i.fields::text, i.flag::text
-            FROM job.job_claim c
-            JOIN job.job_claim o ON o.job_id = c.job_id AND o.patient = c.patient AND o.provider = c.provider AND o.claim < c.claim
-            JOIN job.job_input i ON i.job_id = o.job_id AND i.claim = o.claim
-            WHERE c.job_id = @job AND c.claim > @afterClaim AND c.claim <= @lastClaim
-            ORDER BY c.claim, i.claim, i.line
-            """,
+            LinksSql,
             new { job, afterClaim, lastClaim }))
             .Select(r => (r.Current, r.Claim, r.Line, Fields: JsonSerializer.Deserialize<LineFields>(r.Fields, Json)!, Flag: r.Flag is null ? null : JsonSerializer.Deserialize<LineFlag>(r.Flag, Json)))
             .Where(r => r.Fields.DateOfService is not null && r.Fields.CountsMinutes != true && r.Fields.PaidAtCost != true && !JobLines.KeepsOut(r.Flag))
@@ -221,8 +233,19 @@ public static class JobStore
 
     public static async Task AddSkippedAsync(NpgsqlConnection connection, Guid job, IReadOnlyList<SkippedToStore> rows) =>
         await connection.ExecuteAsync(
-            "INSERT INTO job.job_skipped (job_id, claim, position, reason, control_number) VALUES (@job, @Claim, @Position, @Reason, @ControlNumber)",
-            rows.Select(r => new { job, r.Claim, r.Position, r.Reason, r.ControlNumber }));
+            """
+            INSERT INTO job.job_skipped (job_id, claim, position, reason, control_number, other_insurer)
+            SELECT @job, s.* FROM unnest(@numbers, @positions, @reasons, @controlNumbers, @others) AS s
+            """,
+            new
+            {
+                job,
+                numbers = rows.Select(r => r.Claim).ToArray(),
+                positions = rows.Select(r => r.Position).ToArray(),
+                reasons = rows.Select(r => r.Reason).ToArray(),
+                controlNumbers = rows.Select(r => r.ControlNumber).ToArray(),
+                others = rows.Select(r => r.OtherInsurer).ToArray(),
+            });
 
     public static async Task SetFormatAsync(NpgsqlConnection connection, Guid job, string format) =>
         await connection.ExecuteAsync("UPDATE job.job SET format = @format WHERE id = @job", new { format, job });
@@ -236,15 +259,15 @@ public static class JobStore
     /// the job is no longer being read, as when it was deleted meanwhile.
     /// </summary>
     public static async Task<bool> FinishReadingAsync(
-        NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid job, byte[] digest, int claims, int lines, int skipped, int flagged, bool queue, long? bundle, DateTimeOffset now) =>
+        NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid job, byte[] digest, ReadCounts read, bool queue, long? bundle, DateTimeOffset now) =>
         await connection.ExecuteAsync(
             """
-            UPDATE job.job SET upload_digest = @digest, claims_read = @claims, lines_read = @lines, claims_skipped = @skipped,
-              claims_flagged = @flagged, state = CASE WHEN @queue THEN 'queued' ELSE 'review' END,
+            UPDATE job.job SET upload_digest = @digest, claims_read = @Claims, lines_read = @Lines, claims_skipped = @Skipped,
+              claims_other_insurer = @OtherInsurer, claims_flagged = @Flagged, state = CASE WHEN @queue THEN 'queued' ELSE 'review' END,
               bundle_id = CASE WHEN @queue THEN @bundle END, queued_at = CASE WHEN @queue THEN @now END
-            WHERE id = @job AND state = 'validating'
+            WHERE id = @job AND state = 'validating' AND expires_at > @now
             """,
-            new { job, digest, claims, lines, skipped, flagged, queue, bundle, now },
+            new { job, digest, read.Claims, read.Lines, read.Skipped, read.OtherInsurer, read.Flagged, queue, bundle, now },
             transaction) == 1;
 
     /// <summary>
@@ -254,16 +277,18 @@ public static class JobStore
     public static async Task RejectAsync(NpgsqlConnection connection, Guid job, string rejection)
     {
         await using var transaction = await connection.BeginTransactionAsync();
-        await connection.ExecuteAsync("DELETE FROM job.job_input WHERE job_id = @job", new { job }, transaction);
-        await connection.ExecuteAsync("DELETE FROM job.job_claim WHERE job_id = @job", new { job }, transaction);
-        await connection.ExecuteAsync("DELETE FROM job.job_skipped WHERE job_id = @job", new { job }, transaction);
+        foreach (var table in (string[])["job_input", "job_claim", "job_skipped"])
+        {
+            await connection.ExecuteAsync($"DELETE FROM job.{table} WHERE job_id = @job", new { job }, transaction, commandTimeout: 0);
+        }
+
         await connection.ExecuteAsync("UPDATE job.job SET state = 'rejected', rejection = @rejection WHERE id = @job", new { job, rejection }, transaction);
         await transaction.CommitAsync();
     }
 
     /// <summary>Removes a job that was still being read when its upload stopped (BULK-01).</summary>
     public static async Task AbandonAsync(NpgsqlConnection connection, Guid job) =>
-        await connection.ExecuteAsync("DELETE FROM job.job WHERE id = @job AND state = 'validating'", new { job });
+        await connection.ExecuteAsync("DELETE FROM job.job WHERE id = @job AND state = 'validating'", new { job }, commandTimeout: 0);
 
     public static async Task<JobRow?> FindAsync(NpgsqlConnection connection, Guid id, string owner, DateTimeOffset now) =>
         await connection.QuerySingleOrDefaultAsync<JobRow>(
@@ -289,38 +314,79 @@ public static class JobStore
             "SELECT count(*) FILTER (WHERE state = 'queued')::int, count(*) FILTER (WHERE state = 'running')::int FROM job.job WHERE expires_at > @now",
             new { now });
 
-    /// <summary>Deletes the job and everything kept for it, in one statement (BULK-05).</summary>
-    public static async Task<bool> DeleteAsync(NpgsqlConnection connection, Guid id, string owner) =>
-        await connection.ExecuteAsync("DELETE FROM job.job WHERE id = @id AND owner = @owner", new { id, owner }) == 1;
+    /// <summary>
+    /// Deletes the job for its owner (BULK-05): it ends now, so nothing shows it or writes to it again, and
+    /// <see cref="DeleteExpiredAsync"/> removes what is kept for it. Removing a large job takes longer than a request may.
+    /// </summary>
+    public static async Task<bool> DeleteAsync(NpgsqlConnection connection, Guid id, string owner, DateTimeOffset now) =>
+        await connection.ExecuteAsync("UPDATE job.job SET expires_at = @now WHERE id = @id AND owner = @owner AND expires_at > @now", new { id, owner, now }) == 1;
+
+    /// <summary>What is kept for a job, each table before the one it refers to.</summary>
+    private static readonly string[] Kept =
+        ["job_result", "job_tally", "job_input", "job_claim", "job_skipped", "reconciliation_line", "reconciliation", "remittance_claim", "remittance_file"];
+
+    /// <summary>How many rows of a job one transaction deletes (design value), so that none of them is long.</summary>
+    public const int DeletedTogether = 5_000;
 
     /// <summary>
-    /// Deletes an expired job (ADM-09), or an upload still being read after <paramref name="staleBefore"/>, which an
-    /// instance stopped while reading leaves behind (BULK-01). One at a time and for as long as it takes, so a large job
-    /// never keeps the others from going. False when none is left, or another instance is deleting the last of them.
+    /// Deletes an expired job (ADM-09), one its owner deleted (BULK-05), or an upload still being read after
+    /// <paramref name="staleBefore"/>, which an instance stopped while reading leaves behind (BULK-01): a part at a time, the
+    /// job itself last. False when none is left, or another instance is deleting the last of them.
     /// </summary>
-    public static async Task<bool> DeleteExpiredAsync(NpgsqlConnection connection, DateTimeOffset now, DateTimeOffset staleBefore) =>
-        await connection.ExecuteAsync(
-            """
-            DELETE FROM job.job WHERE id = (
-              SELECT id FROM job.job WHERE expires_at <= @now OR (state = 'validating' AND created_at <= @staleBefore)
-              ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-            """,
-            new { now, staleBefore },
-            commandTimeout: 0) == 1;
+    public static async Task<bool> DeleteExpiredAsync(NpgsqlConnection connection, DateTimeOffset now, DateTimeOffset staleBefore, CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            var job = await connection.QuerySingleOrDefaultAsync<Guid?>(
+                """
+                SELECT id FROM job.job WHERE expires_at <= @now OR (state = 'validating' AND created_at <= @staleBefore)
+                ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED
+                """,
+                new { now, staleBefore },
+                transaction);
+            if (job is null)
+            {
+                return false;
+            }
+
+            var left = DeletedTogether;
+            foreach (var table in Kept)
+            {
+                left -= await connection.ExecuteAsync(
+                    $"DELETE FROM job.{table} WHERE ctid = ANY (ARRAY(SELECT ctid FROM job.{table} WHERE job_id = @job LIMIT @left))", new { job, left }, transaction, commandTimeout: 0);
+                if (left == 0)
+                {
+                    break;
+                }
+            }
+
+            if (left > 0)
+            {
+                await connection.ExecuteAsync("DELETE FROM job.job WHERE id = @job", new { job }, transaction, commandTimeout: 0);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            if (left > 0)
+            {
+                return true;
+            }
+        }
+    }
 
     /// <summary>Deletes every job, with its lines and results: a restored database may hold jobs their owners deleted.</summary>
-    public static async Task<int> DeleteAllAsync(NpgsqlConnection connection) => await connection.ExecuteAsync("DELETE FROM job.job");
+    public static async Task<int> DeleteAllAsync(NpgsqlConnection connection) => await connection.ExecuteAsync("DELETE FROM job.job", commandTimeout: 0);
 
     /// <summary>
-    /// Deletes every job with a Level I code or modifier in a line, as read or as edited, or in an attached 835's service
+    /// Deletes, as <see cref="DeleteAsync"/> does, every job with a Level I code or modifier in a line, as read or as edited, or in an attached 835's service
     /// line, as adjudicated or as submitted (CPT-06): its results may quote CPT content. A remittance line's code is a
     /// HCPCS code only with qualifier HC; a HIPPS code can start with a digit too. The shapes are
     /// <see cref="BreakingB.Engine.CodeShape"/>'s.
     /// </summary>
-    public static async Task<int> DeleteLevelOneAsync(NpgsqlConnection connection) =>
+    public static async Task<int> DeleteLevelOneAsync(NpgsqlConnection connection, DateTimeOffset now) =>
         await connection.ExecuteAsync(
             """
-            DELETE FROM job.job WHERE id IN (
+            UPDATE job.job SET expires_at = @now WHERE expires_at > @now AND id IN (
               SELECT i.job_id FROM job.job_input i, LATERAL (VALUES (i.fields), (i.original_fields)) AS f(line)
               WHERE f.line IS NOT NULL AND (f.line->>'code' ~ '^[0-9].{4}$'
                 OR EXISTS (SELECT FROM jsonb_array_elements_text(f.line->'modifiers') m WHERE m ~ '^[0-9].$'))
@@ -330,7 +396,9 @@ public static class JobStore
                   (coalesce(l->>'originalQualifier', l->>'qualifier'), l->>'originalCode', l->'originalModifiers')) AS s(qualifier, code, modifiers)
               WHERE c.fields IS NOT NULL AND ((s.qualifier = 'HC' AND s.code ~ '^[0-9].{4}$')
                 OR EXISTS (SELECT FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(s.modifiers) = 'array' THEN s.modifiers ELSE '[]' END) m WHERE m ~ '^[0-9].$')))
-            """);
+            """,
+            new { now },
+            commandTimeout: 0);
 
     /// <summary>
     /// A page of claims' lines. The page's first and last claim bound what it reads by the primary key. A file just uploaded is
@@ -371,10 +439,14 @@ public static class JobStore
     }
 
     /// <summary>Claims that could not be used, a page at a time in file order (BULK-02).</summary>
-    public static async Task<IReadOnlyList<SkippedRow>> SkippedAsync(NpgsqlConnection connection, Guid job, int afterClaim, int count) =>
+    /// <param name="otherInsurer">Only those another insurer pays, or only the others; null for both.</param>
+    public static async Task<IReadOnlyList<SkippedRow>> SkippedAsync(NpgsqlConnection connection, Guid job, int afterClaim, int count, bool? otherInsurer = null) =>
         [.. await connection.QueryAsync<SkippedRow>(
-            "SELECT claim AS Claim, position AS Position, reason AS Reason FROM job.job_skipped WHERE job_id = @job AND claim > @afterClaim ORDER BY claim LIMIT @count",
-            new { job, afterClaim, count })];
+            """
+            SELECT claim AS Claim, position AS Position, reason AS Reason, other_insurer AS OtherInsurer FROM job.job_skipped
+            WHERE job_id = @job AND claim > @afterClaim AND (@otherInsurer::boolean IS NULL OR other_insurer = @otherInsurer) ORDER BY claim LIMIT @count
+            """,
+            new { job, afterClaim, count, otherInsurer })];
 
     /// <summary>
     /// Saves review edits to claims' lines and, when asked, queues the job (BULK-01, EXP-09, ING-19): all of it or none.
@@ -523,7 +595,7 @@ public static class JobStore
         await connection.ExecuteAsync(
             """
             UPDATE job.job SET lease_expires = @expires
-            WHERE id = @Job AND lease_number = @Number AND state = 'running' AND lease_expires > @now
+            WHERE id = @Job AND lease_number = @Number AND state = 'running' AND lease_expires > @now AND expires_at > @now
             """,
             new { lease.Job, lease.Number, now, expires = now + length }) == 1;
 
@@ -768,7 +840,7 @@ public static class JobStore
         await connection.ExecuteScalarAsync<bool>(
             """
             SELECT EXISTS (
-              SELECT FROM job.job WHERE id = @Job AND lease_number = @Number AND state = 'running' AND lease_expires > @now FOR UPDATE)
+              SELECT FROM job.job WHERE id = @Job AND lease_number = @Number AND state = 'running' AND lease_expires > @now AND expires_at > @now FOR UPDATE)
             """,
             new { lease.Job, lease.Number, now },
             transaction);

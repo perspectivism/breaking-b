@@ -247,7 +247,7 @@
               ]
             },
             "mipsPercent": {
-              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified.",
+              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified.",
               "type": [
                 "string",
                 "null"
@@ -1318,7 +1318,7 @@
               ]
             },
             "mipsPercent": {
-              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified.",
+              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified.",
               "type": [
                 "string",
                 "null"
@@ -2454,7 +2454,7 @@
               ]
             },
             "mipsPercent": {
-              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified.",
+              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified.",
               "type": [
                 "string",
                 "null"
@@ -6079,7 +6079,7 @@
               ]
             },
             "mipsPercent": {
-              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). Not verified.",
+              "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified.",
               "type": [
                 "string",
                 "null"

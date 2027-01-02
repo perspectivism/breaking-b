@@ -8,6 +8,8 @@ The comparisons run automatically on every pull request and every change to `mai
 
 **Independent:** could the comparison catch a wrong calculation? Where it says _no_, CMS's amount and Breaking B's come from the same published table, so a match shows only that the right amount was loaded and chosen.
 
+**Not in this report:** physician services, anesthesia, clinical laboratory tests, hospital outpatient, ambulatory surgical centers, vaccine administration and contractor fees. Their expected amounts are in files with Current Procedural Terminology (CPT) codes or under a contractor's terms, so they are compared only where those files are held. Each [payment system's page](payment-systems/README.md) says under Validation what was compared; hospital outpatient claims are compared with CMS's own two programs ([results](payment-systems/opps.md#validation)).
+
 The codes are Healthcare Common Procedure Coding System (HCPCS) Level II. What cannot be compared is under [where accuracy cannot be proven](specification/testing.md#where-accuracy-cannot-be-proven).
 
 ## Ambulance services

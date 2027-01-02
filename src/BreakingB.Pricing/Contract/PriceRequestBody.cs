@@ -68,7 +68,7 @@ public sealed record SettingsBody
     [Description("Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it.")]
     public string? QpStatus { get; init; }
 
-    [Description("The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as \"-2.5\", as a decimal string (ADJ-04). Not verified.")]
+    [Description("The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \"-2.5\", as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified.")]
     public string? MipsPercent { get; init; }
 }
 

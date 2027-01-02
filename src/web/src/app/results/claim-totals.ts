@@ -63,7 +63,7 @@ import {
             @if (claim.total; as c) {
               @if (c.split.length > 0 || keeps()) {
                 <div class="shares">
-                  <dl>
+                  <dl [style.--most]="mostChars(c)">
                     @for (name of c.names; track name) {
                       <div>
                         <dt>{{ name }}</dt>
@@ -82,7 +82,11 @@ import {
                     <!-- With the question on the page, the card is as high before an answer as after it (RES-06). -->
                     <div class="slot">
                       @if (keeps()) {
-                        <p class="hint room" aria-hidden="true">{{ longest(c) }}</p>
+                        @for (text of answers; track text) {
+                          <p class="hint room" aria-hidden="true">
+                            <strong class="answer">{{ text }}</strong> {{ c.mayDiffer }}
+                          </p>
+                        }
                       }
                       <p class="hint">
                         @if (toNarrow(c); as text) {
@@ -130,7 +134,15 @@ export class ClaimTotals {
   protected readonly claimPaysNothing = claimPaysNothing;
   protected readonly totalMeans = totalMeans;
 
-  protected readonly onDeductible = 'Depends on whether the patient’s Part B deductible is met.';
+  private readonly onDeductible = 'Fill in “Part B deductible” above to narrow it.';
+  private readonly onAnswer = 'Answer “Which one applies?” below to narrow it.';
+  /** What the card can ask for, whose room is kept whichever it asks. */
+  protected readonly answers = [this.onAnswer, this.onDeductible];
+
+  /** The characters of the longest amount: where it has no room beside its name, every amount is under its own. */
+  protected mostChars(total: ClaimTotal): number {
+    return Math.max(0, ...total.split.map((part) => spanText(part).length));
+  }
 
   protected share(total: ClaimTotal, name: string): Span | undefined {
     return total.split.find((part) => part.name === name);
@@ -143,28 +155,23 @@ export class ClaimTotals {
       .join();
   }
 
-  /** The most the hint can say once the question is answered, which keeps its room. */
-  protected longest(total: ClaimTotal): string {
-    return `${total.mayDiffer} ${this.onDeductible}`.trim();
-  }
-
-  /** What to do about a range, or about who pays not being known yet; empty where no answer changes it. */
+  /** What to do about a range, or about who pays not being known yet: the question first. Empty where nothing entered changes it. */
   protected toNarrow(total: ClaimTotal): string {
     return total.split.length > 0
       ? total.narrows
-        ? 'Answer “Which one applies?” below to narrow it.'
-        : ''
+        ? this.onAnswer
+        : total.deductible
+          ? this.onDeductible
+          : ''
       : total.choice || this.asks()
         ? 'Answer “Which one applies?” below to see what each pays.'
         : '';
   }
 
-  /** Why who pays is a range, or not known yet; empty where there is nothing to say, or an answer comes first. */
+  /** Why the shares do not add up to what Medicare allows, or are not known yet; empty where there is nothing to say. */
   protected hint(total: ClaimTotal): string {
     return total.split.length > 0
-      ? [total.differs, total.deductible && !total.narrows ? this.onDeductible : '']
-          .filter((text) => text !== '')
-          .join(' ')
+      ? total.differs
       : this.toNarrow(total)
         ? ''
         : 'Not certain yet. The reason is below.';

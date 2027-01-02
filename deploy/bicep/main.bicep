@@ -56,6 +56,10 @@ param grantConsent bool = true
 @description('Addresses allowed to the cluster\'s API server; empty allows only the cluster\'s own (ADR 0014).')
 param apiServerAllowedCidrs array = []
 
+@description('The generation of the machines the nodes run on: of the same sizes, newer ones cost a little more, and a subscription can have quota for one and not another.')
+@allowed(['v5', 'v6', 'v7'])
+param nodeGeneration string = 'v6'
+
 @description('Nodes across zones and a zone-redundant database standby (ADR 0019); Standard and Large only.')
 param zoneRedundant bool = false
 
@@ -66,7 +70,7 @@ param auditLogs bool = false
 @description('The disk the database server has now, in GiB, read by deploy.sh; 0 for a new one. It grows by itself, and Azure cannot make it smaller (https://learn.microsoft.com/azure/postgresql/configure-maintain/concepts-limits, retrieved 2026-12-29), so an update never asks for less.')
 param databaseStorageGiB int = 0
 
-@description('When AKS upgrades Kubernetes patches and node images: a day and a time in UTC, such as Sunday-07:00, for four hours.')
+@description('When AKS moves to a newer Kubernetes version and new node images, for four hours, and Azure maintains the database, in the first of them: a day and a time in UTC, such as Sunday-07:00.')
 param updateWindow string = 'Sunday-07:00'
 
 @description('The most memory each app and worker pod may use, in GiB: they hold Medicare\'s data in memory.')
@@ -119,8 +123,8 @@ var tags = { app: 'breaking-b', 'breaking-b-deployment': deploymentId }
 var presets = {
   small: {
     tier: 'Free'
-    systemVmSize: 'Standard_D4as_v5'
-    vmSize: 'Standard_D2as_v5'
+    systemVmSize: 'Standard_D4as_v6'
+    vmSize: 'Standard_D2as_v6'
     userMin: 1
     userMax: 3
     dbSku: 'Standard_B2s'
@@ -130,8 +134,8 @@ var presets = {
   }
   standard: {
     tier: 'Standard'
-    systemVmSize: 'Standard_D4as_v5'
-    vmSize: 'Standard_D4as_v5'
+    systemVmSize: 'Standard_D4as_v6'
+    vmSize: 'Standard_D4as_v6'
     userMin: 2
     userMax: 5
     dbSku: 'Standard_D2ds_v5'
@@ -141,8 +145,8 @@ var presets = {
   }
   large: {
     tier: 'Standard'
-    systemVmSize: 'Standard_D4as_v5'
-    vmSize: 'Standard_D4as_v5'
+    systemVmSize: 'Standard_D4as_v6'
+    vmSize: 'Standard_D4as_v6'
     userMin: 4
     userMax: 9
     dbSku: 'Standard_D4ds_v5'
@@ -168,8 +172,8 @@ module cluster 'modules/cluster.bicep' = {
     location: location
     tags: tags
     tier: preset.tier
-    systemVmSize: preset.systemVmSize
-    userVmSize: preset.vmSize
+    systemVmSize: replace(preset.systemVmSize, '_v6', '_${nodeGeneration}')
+    userVmSize: replace(preset.vmSize, '_v6', '_${nodeGeneration}')
     userMinCount: preset.userMin
     userMaxCount: preset.userMax
     systemNodeCount: systemNodeCount
@@ -213,6 +217,8 @@ module database 'modules/database.bicep' = {
     migrateName: ids.migrate.name
     defender: defender
     auditLogs: auditLogs
+    updateDay: split(updateWindow, '-')[0]
+    updateTime: split(updateWindow, '-')[1]
   }
 }
 

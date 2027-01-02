@@ -10,7 +10,7 @@ Either checks are failing, which usually raises [Ingestion failing](ingestion-fa
 
 [Reaching the cluster](README.md#reaching-the-cluster) covers access for the `kubectl` commands.
 
-1. The **Kubernetes** dashboard: job runs of the `ingest` CronJob. None recently means the schedule is not running.
+1. The **Kubernetes** dashboard: time since each schedule last succeeded. Over two hours for `ingest` means that it is not running or keeps failing; failed job runs are listed beside it.
 2. `kubectl get cronjobs,jobs -n breaking-b`: whether the CronJob is suspended, or its jobs fail to start (image, identity or quota).
 3. **Settings** in administration: the check interval, and whether the dataset should be paused.
 

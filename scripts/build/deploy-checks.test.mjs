@@ -155,8 +155,8 @@ test("Azure settings are found in nested deployments and must be literal", () =>
 test("[DEP-04] every size preset deploy.sh reads must be a literal value", () => {
   const preset = {
     tier: "Free",
-    systemVmSize: "Standard_D4as_v5",
-    vmSize: "Standard_D2as_v5",
+    systemVmSize: "Standard_D4as_v6",
+    vmSize: "Standard_D2as_v6",
     userMin: 1,
     userMax: 3,
     dbSku: "Standard_B2s",

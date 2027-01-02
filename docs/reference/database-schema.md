@@ -46,11 +46,13 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `claim_files` | integer[] |  |  |
 | `qp_status` | text |  |  |
 | `depends_on_qp_status` | boolean |  |  |
+| `claims_other_insurer` | integer | yes | `0` |
 
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (bundle_id) REFERENCES release.bundle(id)`
 - `CHECK (((length(owner) >= 1) AND (length(owner) <= 200)))`
 - `CHECK ((attempts >= 0))`
+- `CHECK ((claims_other_insurer >= 0))`
 - `CHECK ((format = ANY (ARRAY['csv'::text, '837p'::text, '837i'::text])))`
 - `CHECK ((length(upload_digest) = 32))`
 - `CHECK ((length(upload_key) = 32))`
@@ -82,6 +84,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((pickup_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
 - `CHECK ((provider > 0))`
 - `CHECK ((service_zip ~ '^[0-9]{5}([0-9]{4})?$'::text))`
+- `INDEX btree (job_id, patient, provider, claim)`
 
 ### job.job_input
 
@@ -142,6 +145,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `position` | text | yes |  |
 | `reason` | text | yes |  |
 | `control_number` | text |  |  |
+| `other_insurer` | boolean | yes | `false` |
 
 - `PRIMARY KEY (job_id, claim)`
 - `FOREIGN KEY (job_id) REFERENCES job.job(id) ON DELETE CASCADE`
@@ -1065,6 +1069,27 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((length(zip) = 5))`
 - `CHECK ((state ~ '^[A-Z]{2}$'::text))`
 
+### ref.ioce_addon_software
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `add_on` | text | yes |  |
+| `primary_code` | text | yes |  |
+| `lo_version` | numeric | yes |  |
+| `hi_version` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, add_on, primary_code, lo_version)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((hi_version >= lo_version))`
+- `CHECK ((lo_version = trunc(lo_version)))`
+
 ### ref.ioce_code
 
 | Column | Type | Required | Default |
@@ -1089,23 +1114,85 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `deductible_na` | text |  |  |
 | `deductible_coinsurance_na` | text |  |  |
 | `coinsurance_na` | text |  |  |
+| `addon_software` | text |  |  |
+| `advance_care_planning` | text |  |  |
+| `annual_wellness_visit` | text |  |  |
+| `comprehensive_exclusion` | text |  |  |
+| `critical_care_ancillary` | text |  |  |
+| `radiosurgery_planning` | text |  |  |
+| `separate_procedure` | text |  |  |
+| `stv_packaged` | text |  |  |
+| `therapy_conditional` | text |  |  |
 
 - `PRIMARY KEY (release_id, code, lo_version)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((addon_software = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((advance_care_planning = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((annual_wellness_visit = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((bilateral_conditional = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((bilateral_independent = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((bilateral_inherent = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((coinsurance_na = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((comprehensive_exclusion = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((critical_care_ancillary = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((ct_scan = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((deductible_coinsurance_na = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((deductible_na = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((film_xray = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((hi_version >= lo_version))`
 - `CHECK ((lo_version = trunc(lo_version)))`
+- `CHECK ((radiosurgery_planning = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((section_603_exclusion = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((section_603_override = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((separate_procedure = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((stv_packaged = ANY (ARRAY['0'::text, '1'::text])))`
 - `CHECK ((terminated_device = ANY (ARRAY['0'::text, '1'::text])))`
+- `CHECK ((therapy_conditional = ANY (ARRAY['0'::text, '1'::text])))`
+
+### ref.ioce_comprehensive
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `lo_version` | numeric | yes |  |
+| `hi_version` | numeric | yes |  |
+| `rank` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code, lo_version)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((hi_version >= lo_version))`
+- `CHECK ((lo_version = trunc(lo_version)))`
+- `CHECK ((rank > (0)::numeric))`
+
+### ref.ioce_device_offset
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `code` | text | yes |  |
+| `lo_version` | numeric | yes |  |
+| `hi_version` | numeric | yes |  |
+| `offset_amount` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, code, lo_version)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((hi_version >= lo_version))`
+- `CHECK ((lo_version = trunc(lo_version)))`
+- `CHECK ((offset_amount >= (0)::numeric))`
 
 ### ref.ioce_modifier
 

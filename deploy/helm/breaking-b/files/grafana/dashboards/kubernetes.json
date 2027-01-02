@@ -30,7 +30,8 @@
         "refresh": 1,
         "current": {},
         "includeAll": false,
-        "multi": false
+        "multi": false,
+        "hide": 2
       }
     ]
   },
@@ -44,18 +45,6 @@
       "tooltip": "Open the Application dashboard",
       "icon": "dashboard",
       "url": "/d/breakingb-application",
-      "tags": [],
-      "asDropdown": false,
-      "keepTime": true,
-      "includeVars": false,
-      "targetBlank": false
-    },
-    {
-      "type": "link",
-      "title": "✓ Kubernetes",
-      "tooltip": "This dashboard",
-      "icon": "dashboard",
-      "url": "/d/breakingb-kubernetes",
       "tags": [],
       "asDropdown": false,
       "keepTime": true,
@@ -85,6 +74,18 @@
       "keepTime": true,
       "includeVars": false,
       "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "✓ Kubernetes",
+      "tooltip": "This dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-kubernetes",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
     }
   ],
   "panels": [
@@ -101,7 +102,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "# Kubernetes\n\nPods, restarts, processor and memory, rollouts and job runs."
+        "content": "# Kubernetes\n\nPods, restarts, processor and memory, rollouts and job runs. Filled on Kubernetes only. Under Docker Compose this page is empty: use `docker compose ps` and `docker stats`."
       }
     },
     {
@@ -121,6 +122,7 @@
       "id": 2,
       "type": "timeseries",
       "title": "Pods by phase",
+      "description": "Succeeded and Failed count the pods of finished job runs, which Kubernetes keeps for a while.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -133,7 +135,8 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0
         },
         "overrides": []
       },
@@ -164,6 +167,7 @@
       "id": 3,
       "type": "timeseries",
       "title": "Containers waiting, by reason",
+      "description": "ImagePullBackOff: the image cannot be pulled, so the pod never starts. CrashLoopBackOff: Kubernetes waits before it starts a failed container again.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -176,7 +180,9 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "None waiting",
+          "min": 0
         },
         "overrides": []
       },
@@ -207,7 +213,7 @@
       "id": 4,
       "type": "timeseries",
       "title": "Restarts per pod (per hour)",
-      "description": "The Crash loop alert fires above 3 restarts in 15 minutes.",
+      "description": "The Crash loop alert fires above 3 restarts in 30 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -220,7 +226,12 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "No restarts",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 5
+          }
         },
         "overrides": []
       },
@@ -235,6 +246,7 @@
           "sort": "desc"
         }
       },
+      "maxDataPoints": 1500,
       "targets": [
         {
           "refId": "A",
@@ -242,14 +254,72 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"$namespace\"}[1h]))",
+          "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"$namespace\"}[1h])) > 0",
           "legendFormat": "{{pod}}"
         }
-      ],
-      "maxDataPoints": 1500
+      ]
     },
     {
       "id": 5,
+      "type": "table",
+      "title": "Containers last stopped for lack of memory",
+      "description": "What to do: docs/runbooks/crash-loop.md, Out of memory.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "None"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (pod, container) (last_over_time(kube_pod_container_status_last_terminated_reason{namespace=\"$namespace\", reason=\"OOMKilled\"}[$__range]) and max_over_time(timestamp(kube_pod_container_status_last_terminated_reason{namespace=\"$namespace\", reason=\"OOMKilled\"})[$__range:5m]) >= scalar(max_over_time(max(timestamp(kube_pod_status_phase{namespace=\"$namespace\"}))[$__range:5m])) - 600) > 0",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "pod": 0,
+              "container": 1
+            },
+            "renameByName": {
+              "pod": "Pod",
+              "container": "Container"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
       "type": "row",
       "title": "Resources",
       "collapsed": false,
@@ -262,10 +332,9 @@
       "panels": []
     },
     {
-      "id": 6,
+      "id": 7,
       "type": "timeseries",
-      "title": "Processor by pod",
-      "description": "Cores in use.",
+      "title": "Processor cores in use by pod",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -278,7 +347,8 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0
         },
         "overrides": []
       },
@@ -300,16 +370,27 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", container!=\"\"}[$__rate_interval]))",
+          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", container!=\"\"}[$__rate_interval])) * on (pod) group_left () max by (pod) (kube_pod_owner{namespace=\"$namespace\", owner_kind=\"ReplicaSet\"})",
           "legendFormat": "{{pod}}",
+          "interval": "1m"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$namespace\", container!=\"\"}[$__rate_interval])) unless on (pod) max by (pod) (kube_pod_owner{namespace=\"$namespace\", owner_kind=\"ReplicaSet\"}))",
+          "legendFormat": "job runs",
           "interval": "1m"
         }
       ]
     },
     {
-      "id": 7,
+      "id": 8,
       "type": "timeseries",
-      "title": "Memory working set by pod",
+      "title": "Memory in use by pod, against its limit",
+      "description": "Kubernetes stops a container that passes its limit. Raising it: docs/runbooks/crash-loop.md, Out of memory.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -322,7 +403,8 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes"
+          "unit": "bytes",
+          "min": 0
         },
         "overrides": []
       },
@@ -344,13 +426,34 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"$namespace\", container!=\"\"})",
-          "legendFormat": "{{pod}}"
+          "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"$namespace\", container!=\"\"}) * on (pod) group_left () max by (pod) (kube_pod_owner{namespace=\"$namespace\", owner_kind=\"ReplicaSet\"})",
+          "legendFormat": "{{pod}}",
+          "interval": "1m"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(sum by (pod) (container_memory_working_set_bytes{namespace=\"$namespace\", container!=\"\"}) unless on (pod) max by (pod) (kube_pod_owner{namespace=\"$namespace\", owner_kind=\"ReplicaSet\"}))",
+          "legendFormat": "job runs",
+          "interval": "1m"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(kube_pod_container_resource_limits{namespace=\"$namespace\", resource=\"memory\", container=~\"api|worker\"})",
+          "legendFormat": "limit of api and worker",
+          "interval": "1m"
         }
       ]
     },
     {
-      "id": 8,
+      "id": 9,
       "type": "row",
       "title": "Rollouts",
       "collapsed": false,
@@ -363,7 +466,7 @@
       "panels": []
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "timeseries",
       "title": "Available and desired replicas",
       "datasource": {
@@ -372,13 +475,14 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 9,
         "x": 0,
         "y": 30
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "min": 0
         },
         "overrides": []
       },
@@ -415,23 +519,25 @@
       ]
     },
     {
-      "id": 10,
+      "id": 11,
       "type": "timeseries",
-      "title": "Deployments not progressing",
-      "description": "A rollout that stopped on failed probes.",
+      "title": "Replicas not available",
+      "description": "The Copies missing alert fires when the api deployment has fewer than wanted for 15 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
+        "w": 9,
+        "x": 9,
         "y": 30
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "All available",
+          "min": 0
         },
         "overrides": []
       },
@@ -453,24 +559,86 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (deployment) (kube_deployment_status_condition{namespace=\"$namespace\", condition=\"Progressing\", status=\"false\"})",
+          "expr": "max by (deployment) (kube_deployment_status_replicas_unavailable{namespace=\"$namespace\"}) > 0",
           "legendFormat": "{{deployment}}"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (deployment) (kube_deployment_status_replicas_unavailable{namespace=\"$namespace\"})",
-          "legendFormat": "{{deployment}} unavailable"
         }
       ]
     },
     {
-      "id": 11,
+      "id": 12,
+      "type": "stat",
+      "title": "Stopped rollouts",
+      "description": "A new version whose pods did not become ready in time. The old pods keep serving.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Not measured",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "None",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(kube_deployment_status_condition{namespace=\"$namespace\", condition=\"Progressing\", status=\"false\"})",
+          "legendFormat": "stopped"
+        }
+      ]
+    },
+    {
+      "id": 13,
       "type": "row",
-      "title": "Job runs",
+      "title": "Scheduled and other job runs",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -481,23 +649,44 @@
       "panels": []
     },
     {
-      "id": 12,
+      "id": 14,
       "type": "timeseries",
-      "title": "Job runs succeeded and failed",
-      "description": "Ingestion, catalog loads, Admin decisions and migrations.",
+      "title": "Time since each schedule last succeeded",
+      "description": "Ingestion runs every hour: above the line, 2 hours, it is not running or keeps failing.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
+        "w": 12,
         "x": 0,
         "y": 39
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "s",
+          "noValue": "No schedule has succeeded yet",
+          "min": 0,
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            },
+            "axisSoftMax": 7800
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 7200
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -519,17 +708,79 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (job_name) (kube_job_status_succeeded{namespace=\"$namespace\"})",
-          "legendFormat": "{{job_name}} succeeded"
+          "expr": "time() - max by (cronjob) (kube_cronjob_status_last_successful_time{namespace=\"$namespace\"})",
+          "legendFormat": "{{cronjob}}"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Failed job runs still listed",
+      "description": "Kubernetes keeps the last few failed runs, so one can stay here after later runs succeeded. Its log: kubectl logs job/<job>.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 39
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "None"
         },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed pods"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
         {
-          "refId": "B",
+          "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (job_name) (kube_job_status_failed{namespace=\"$namespace\"})",
-          "legendFormat": "{{job_name}} failed"
+          "expr": "max by (job_name) (last_over_time(kube_job_status_failed{namespace=\"$namespace\"}[$__range]) and max_over_time(timestamp(kube_job_status_failed{namespace=\"$namespace\"})[$__range:5m]) >= scalar(max_over_time(max(timestamp(kube_pod_status_phase{namespace=\"$namespace\"}))[$__range:5m])) - 600) > 0",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "job_name": 0,
+              "Value": 1
+            },
+            "renameByName": {
+              "job_name": "Job",
+              "Value": "Failed pods"
+            }
+          }
         }
       ]
     }

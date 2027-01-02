@@ -39,10 +39,10 @@ export const inputShapes = {
     tooLong: 'Enter just the five-character procedure code.',
   },
   mipsPercent: {
-    min: -50,
-    max: 50,
+    min: -9,
+    max: 27,
     decimals: 2,
-    message: 'Enter the MIPS adjustment as a percent from -50 to 50, such as -2.25.',
+    message: 'Enter the MIPS adjustment as a percent from -9 to 27, such as -2.25.',
   },
   modifier: {
     pattern: '^[A-Z0-9]{2}$',

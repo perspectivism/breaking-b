@@ -383,5 +383,5 @@ Source: [Wage index](https://www.cms.gov/medicare/payment/prospective-payment-sy
 
 ## Related
 
-- [Payment systems](specification/pricing-engine.md#payment-systems)
+- [Payment systems](payment-systems/README.md)
 - [Data licensing](data-licensing.md)

@@ -8,6 +8,27 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
       "retrieved": "2026-12-30"
     },
+    "ch1-denied-modifiers": {
+      "title": "Medicare Claims Processing Manual, chapter 1",
+      "section": "60.4.2",
+      "page": 178,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
+      "retrieved": "2027-01-02"
+    },
+    "ch1-filing": {
+      "title": "Medicare Claims Processing Manual, chapter 1",
+      "section": "70",
+      "page": 184,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
+      "retrieved": "2027-01-02"
+    },
+    "ch1-filing-dates": {
+      "title": "Medicare Claims Processing Manual, chapter 1",
+      "section": "70.1",
+      "page": 184,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
+      "retrieved": "2027-01-02"
+    },
     "ch12-allowed": {
       "title": "Medicare Claims Processing Manual, chapter 12",
       "section": "20",
@@ -29,17 +50,17 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
       "retrieved": "2026-12-30"
     },
-    "ch20-new-used-rented": {
-      "title": "Medicare Claims Processing Manual, chapter 20",
-      "section": "30.1.1",
-      "page": 20,
-      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
-      "retrieved": "2026-12-30"
-    },
     "ch20-modifiers": {
       "title": "Medicare Claims Processing Manual, chapter 20",
       "section": "130.9",
       "page": 87,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
+      "retrieved": "2026-12-30"
+    },
+    "ch20-new-used-rented": {
+      "title": "Medicare Claims Processing Manual, chapter 20",
+      "section": "30.1.1",
+      "page": 20,
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c20.pdf",
       "retrieved": "2026-12-30"
     },
@@ -70,6 +91,55 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c23.pdf",
       "retrieved": "2026-12-30"
     },
+    "ch29-appeal-limits": {
+      "title": "Medicare Claims Processing Manual, chapter 29",
+      "section": "220",
+      "page": 14,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c29.pdf",
+      "retrieved": "2027-01-02"
+    },
+    "ch29-appeals": {
+      "title": "Medicare Claims Processing Manual, chapter 29",
+      "section": "220",
+      "page": 13,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c29.pdf",
+      "retrieved": "2027-01-02"
+    },
+    "ch29-reopening": {
+      "title": "Medicare Claims Processing Manual, chapter 29",
+      "section": "200",
+      "page": 10,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c29.pdf",
+      "retrieved": "2027-01-02"
+    },
+    "ch30-notice": {
+      "title": "Medicare Claims Processing Manual, chapter 30",
+      "section": "50",
+      "page": 36,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf",
+      "retrieved": "2027-01-02"
+    },
+    "ch30-notice-effect": {
+      "title": "Medicare Claims Processing Manual, chapter 30",
+      "section": "50.9",
+      "page": 47,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf",
+      "retrieved": "2027-01-02"
+    },
+    "ch30-notice-optional": {
+      "title": "Medicare Claims Processing Manual, chapter 30",
+      "section": "50.2.1",
+      "page": 38,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf",
+      "retrieved": "2027-01-02"
+    },
+    "ch30-notice-scope": {
+      "title": "Medicare Claims Processing Manual, chapter 30",
+      "section": "50.1",
+      "page": 37,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf",
+      "retrieved": "2027-01-02"
+    },
     "cms-fee-schedules": {
       "title": "CMS, Fee schedules: general information",
       "url": "https://www.cms.gov/medicare/payment/fee-schedules",
@@ -97,6 +167,32 @@
     }
   },
   "answers": [
+    {
+      "id": "how-appeals-work",
+      "question": "How do Medicare appeals work?",
+      "sentences": [
+        {
+          "text": "An appeal has five levels, taken in order. The first is a redetermination by the Medicare contractor that decided the claim.",
+          "sources": ["ch29-appeals"]
+        },
+        {
+          "text": "Ask for the redetermination within 120 days of receiving the decision. Medicare presumes it was received 5 days after its date.",
+          "sources": ["ch29-appeals"]
+        },
+        {
+          "text": "Next are a reconsideration, within 180 days of receiving the redetermination, then an administrative law judge, the Appeals Council and a federal court, each within 60 days of receiving the decision before.",
+          "sources": ["ch29-appeal-limits"]
+        },
+        {
+          "text": "The judge and the court also need a minimum amount in dispute, which CMS publishes.",
+          "sources": ["ch29-appeal-limits"]
+        },
+        {
+          "text": "A clerical error, such as a minor mistake or omission on the claim, is corrected by asking the contractor for a reopening, not by an appeal.",
+          "sources": ["ch29-reopening"]
+        }
+      ]
+    },
     {
       "id": "how-cost-sharing-works",
       "question": "How do the Part B deductible and coinsurance work?",
@@ -146,6 +242,20 @@
       ]
     },
     {
+      "id": "how-long-to-file",
+      "question": "How long is there to file a Medicare claim?",
+      "sentences": [
+        {
+          "text": "In general, Medicare must receive the claim within 12 months, one calendar year, of the date of service. CMS allows a few exceptions.",
+          "sources": ["ch1-filing"]
+        },
+        {
+          "text": "On a professional or DMEPOS claim, each line counts from its own “From” date. On a hospital claim that covers several days, the “Through” date counts.",
+          "sources": ["ch1-filing-dates"]
+        }
+      ]
+    },
+    {
       "id": "what-is-allowed-amount",
       "question": "What is the Medicare allowed amount?",
       "sentences": [
@@ -186,6 +296,32 @@
         {
           "text": "Some decide whether Medicare pays at all. Certain pairs of codes are both paid only with a modifier such as LT, RT, XS or XU, and the medical record must support it.",
           "sources": ["ch23-pairs"]
+        }
+      ]
+    },
+    {
+      "id": "when-to-give-an-abn",
+      "question": "When is an Advance Beneficiary Notice needed?",
+      "sentences": [
+        {
+          "text": "Give an Advance Beneficiary Notice of Non-coverage (ABN, Form CMS-R-131) before a service or item that Medicare usually pays for but may not pay for this time, for example because it is not considered medically necessary.",
+          "sources": ["ch30-notice"]
+        },
+        {
+          "text": "It is for patients in Original Medicare, not for Medicare Advantage or Part D drugs.",
+          "sources": ["ch30-notice-scope"]
+        },
+        {
+          "text": "For care Medicare never covers, the notice is optional.",
+          "sources": ["ch30-notice-optional"]
+        },
+        {
+          "text": "A patient who received a proper notice and agreed to pay may have to pay. Without a required notice, the patient does not have to pay, and the provider usually has to refund what it collected.",
+          "sources": ["ch30-notice-effect"]
+        },
+        {
+          "text": "On the claim, GA says that a required notice was given, and GZ that a denial is expected and no notice was given. GY marks care Medicare never covers.",
+          "sources": ["ch1-denied-modifiers"]
         }
       ]
     },

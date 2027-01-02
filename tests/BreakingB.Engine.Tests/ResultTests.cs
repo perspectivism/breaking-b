@@ -137,7 +137,7 @@ public sealed class ResultTests
     [Fact]
     [Trait("Req", "RES-05")]
     public void Every_result_carries_the_note() =>
-        Assert.Equal("Original Medicare Part B estimate. Coverage and actual out-of-pocket costs depend on your circumstances.", PricingResult.Note);
+        Assert.Equal("Original Medicare Part B estimate, not a payment decision. Medicare decides coverage and medical necessity from the claim and the patient's record.", PricingResult.Note);
 
     [Fact]
     [Trait("Req", "EXP-01")]

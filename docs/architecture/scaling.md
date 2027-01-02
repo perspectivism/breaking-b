@@ -64,7 +64,7 @@ Two tests check this, with a tolerance of zero inside one window (SCL-11):
 
 ## Load test results
 
-The [reference workload](../specification/testing.md#load-tests) (SCL-10), run with `scripts/load-test.sh` ([development](../development.md#load-test)). Measured locally, each API and worker process limited to one processor, with PostgreSQL and the load generator, k6, on the same machine and not limited. These are not results for Azure or for any size preset: AKS results come from Phase P (P3).
+The [reference workload](../specification/testing.md#load-tests) (SCL-10), run with `scripts/load-test.sh` ([development](../development.md#load-test)). Measured locally, each API and worker process limited to one processor, with PostgreSQL and the load generator, k6, on the same machine and not limited. The database is a disposable one that does not wait for the disk (`fsync` off); replaying the writes of 30,000 priced lines took about 1 second longer with it on. These are not results for Azure or for any size preset: AKS results come from Phase P (P3).
 
 |  |  |
 | --- | --- |
@@ -94,7 +94,7 @@ No answer differed from what its request expected. Across all 3,000 requests, k6
 | 2       | 44.9    | 1,781          | 41.1, 44.9, 46.9           |
 | 4       | 19.8    | 4,040          | 18.0, 19.8, 25.7           |
 
-A worker prices one file at a time and no two share a file, so more workers shorten a queue of files, never one file.
+A worker prices one file at a time and no two share a file, so more workers shorten a queue of files, never one file. Four workers were more than four times as fast as one in these runs; why has not been looked into, so take the gain as roughly proportional.
 
 **More API processes.** One-line prices a second, asked for without a pause by 16 users for each process, 45 s after a warm-up. Each round ran three times; the median counts:
 
@@ -111,7 +111,7 @@ A worker prices one file at a time and no two share a file, so more workers shor
 
 - **AI features** are bounded by each Foundry deployment's tokens-a-minute quota; preflight checks the quota for the chosen models (SCL-08, SCL-13).
 - **Ingestion** is a single writer per dataset, guarded by a lock; loads of different datasets may run side by side.
-- **Bulk throughput** grows with the workers up to the four measured here. Its bound is the one database every priced line is written to; how far off that is has not been measured.
+- **Bulk throughput** grows with the workers up to the four measured here. Its bound is the one database every priced line is written to, which has not been measured on Azure. An estimate: a priced line writes about 10 kB, so two workers at the rate above would write about 18 MB a second, more than the 15 MB a second Microsoft lists for the Small size's database server ([compute sizes](https://learn.microsoft.com/azure/postgresql/compute-storage/concepts-compute)). On Small, expect the database's disk to be the limit, not the workers.
 - **One bulk file** is priced by one worker, so its time does not fall with more workers.
 - **One region, one database server.** There is no multi-region deployment; zone redundancy is [proposed](../adr/0019-zone-redundancy.md), off by default.
 - **Rate limits** use fixed one-minute windows, so a caller can send up to twice the limit across a window boundary.

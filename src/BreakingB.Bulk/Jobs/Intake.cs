@@ -76,7 +76,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         var hashed = new HashingStream(new LimitedStream(body, limits.MostBytes), hmac, heartbeat, clock);
         try
         {
-            var (claims, lines, skipped, flagged, suggested) = await ReadIntoAsync(job, hashed, options, levelOneServed, limits, cancellationToken);
+            var (read, suggested) = await ReadIntoAsync(job, hashed, options, levelOneServed, limits, cancellationToken);
 
             // The user confirms a CCN suggested from the billing provider's NPI (EDI-02), so such a job waits in review.
             var queue = options.PriceAll && !suggested;
@@ -94,7 +94,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
 
             // A job deleted meanwhile is not recorded under the key either.
             if (!await JobStore.FinishReadingAsync(
-                connection, transaction, job, hmac.GetHashAndReset(), claims, lines, skipped, flagged, queue, snapshots.Current?.Bundle, clock.GetUtcNow()))
+                connection, transaction, job, hmac.GetHashAndReset(), read, queue, snapshots.Current?.Bundle, clock.GetUtcNow()))
             {
                 await transaction.RollbackAsync(CancellationToken.None);
                 return new IntakeResult(job, "deleted");
@@ -223,7 +223,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         }
     }
 
-    private async Task<(int Claims, int Lines, int Skipped, int Flagged, bool Suggested)> ReadIntoAsync(
+    private async Task<(ReadCounts Read, bool Suggested)> ReadIntoAsync(
         Guid job, Stream bytes, UploadOptions options, bool levelOneServed, UploadLimits limits, CancellationToken cancellationToken)
     {
         var (format, all) = await FormatAsync(bytes, cancellationToken);
@@ -242,7 +242,7 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         var linker = new ClaimLinker();
         var skips = new List<SkippedToStore>();
         var firstSkips = new List<SkippedToStore>();
-        int claims = 0, lines = 0, skipped = 0, flagged = 0;
+        int claims = 0, lines = 0, skipped = 0, others = 0, flagged = 0;
         var suggested = false;
         var starts = new List<int>();
         await foreach (var item in items)
@@ -261,8 +261,16 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
                         await InstitutionalAsync();
                     }
 
-                    skipped++;
-                    skips.Add(new SkippedToStore(skip.Claim, skip.Position, skip.Reason, skip.ControlNumber));
+                    if (skip.OtherInsurer)
+                    {
+                        others++;
+                    }
+                    else
+                    {
+                        skipped++;
+                    }
+
+                    skips.Add(new SkippedToStore(skip.Claim, skip.Position, skip.Reason, skip.ControlNumber, skip.OtherInsurer));
                     if (firstSkips.Count < ShownSkips)
                     {
                         firstSkips.Add(skips[^1]);
@@ -294,22 +302,22 @@ public sealed class Intake(NpgsqlDataSource database, PricingService pricing, Sn
         if (format is "837p" or "837i")
         {
             await using var connection = await database.OpenConnectionAsync(cancellationToken);
-            await JobStore.SettleLinksAsync(connection, job, linker.Uncertain, claims - skipped > 1);
+            await JobStore.SettleLinksAsync(connection, job, linker.Uncertain, claims - skipped - others > 1);
             if (starts.Count > 0)
             {
                 await JobStore.SetFilesAsync(connection, job, starts);
             }
         }
 
-        if (claims == skipped)
+        if (claims == skipped + others)
         {
             // A refused job keeps nothing from the file, so the first positions and reasons go in the message (BULK-02).
             throw new UploadRejectedException(claims == 0 ? "The file holds no claims."
                 : $"No claim in the file can be used. {string.Join(" ", firstSkips.Select(s => s.Reason.StartsWith(s.Position, StringComparison.OrdinalIgnoreCase) ? s.Reason : $"At {s.Position}: {s.Reason}"))}"
-                    + (skipped > firstSkips.Count ? $" {skipped - firstSkips.Count:N0} more claims are skipped." : string.Empty));
+                    + (claims > firstSkips.Count ? $" {claims - firstSkips.Count:N0} more claims are skipped." : string.Empty));
         }
 
-        return (claims, lines, skipped, flagged, suggested);
+        return (new ReadCounts(claims, lines, skipped, others, flagged), suggested);
 
         // An 837I outpatient claim (EDI-02): the job's format says so from its first claim, and each line takes the CCN
         // the outpatient Provider Specific File lists for the billing provider's NPI on the line's date, which review

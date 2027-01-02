@@ -216,7 +216,7 @@ data/
   licensed/                local licensed files; blocked from commits
 deploy/
   azd/  bicep/             Azure infrastructure
-  compose/                 local monitoring and database settings
+  compose/                 the script that makes the local database credentials
   flux/  helm/             the chart, and how Flux installs it
   scripts/                 deploy.sh, teardown.sh, db-connect.sh
 scripts/                   development scripts, guards and ai-setup.sh

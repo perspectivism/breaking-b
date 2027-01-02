@@ -185,6 +185,7 @@ public sealed class BulkReaderTests
 
         var skipped = Assert.IsType<SkippedClaim>(item);
         Assert.Contains("not Original Medicare", skipped.Reason, StringComparison.Ordinal);
+        Assert.True(skipped.OtherInsurer);
     }
 
     [Fact]
@@ -572,20 +573,39 @@ public sealed class BulkReaderTests
         Assert.Equal([null, "0.1", "12.5"], lines.Select(l => l.Fields.Units));
     }
 
-    [Fact]
+    // For Medicare the subscriber is always the patient (S1 Table 6), so a claim under a patient level (HL03 23) is another
+    // insurer's, for a dependent: its payer is the one its subscriber's level names. One that names Medicare needs a
+    // correction. The next subscriber's claims are its own again.
+    [Theory]
+    [InlineData("CI", true, "not Original Medicare")]
+    [InlineData("", true, "Medicare has no dependents")]
+    [InlineData("MB", false, "always the same person")]
+    [Trait("Req", "EDI-02")]
     [Trait("Req", "EDI-12")]
-    public async Task A_patient_level_never_lends_its_claims_the_subscribers_address()
+    public async Task A_claim_for_a_dependent_is_never_priced(string payer, bool otherInsurer, string reason)
     {
-        // Medicare sends no patient level (S1 Table 6); should a file hold one, its claims get no patient address at all.
         var body = (IEnumerable<string>)
         [
-            .. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
+            .. Synthetic837.Parties().Select(s => s.StartsWith("SBR*", StringComparison.Ordinal) ? $"SBR*P*18*******{payer}" : s),
+            Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Drug),
             "HL*3*2*23*0", "PAT*01", "NM1*QC*1*TESTPATIENT*GAMMA", "N3*4 SYNTHETIC WAY", $"N4*TESTTOWN*{TestWorld.RuralState}*{TestWorld.RuralStateZip}",
             Synthetic837.Claim("TESTCLAIM2"), .. Synthetic837.Line(1, TestWorld.Drug),
+            "HL*4*1*22*0", "SBR*P*18*******MB", "NM1*IL*1*TESTPATIENT*BETA****MI*TEST0000002", Synthetic837.Claim("TESTCLAIM3"), .. Synthetic837.Line(1, TestWorld.Drug),
         ];
-        var claims = (await ReadAsync(Synthetic837.File(body))).Cast<ReadClaim>().ToList();
-        Assert.Equal((TestWorld.State, TestWorld.Zip), (claims[0].Places!.PatientState, claims[0].Places!.PatientZip));
-        Assert.Equal((null, null), (claims[1].Places!.PatientState, claims[1].Places!.PatientZip));
+        var items = await ReadAsync(Synthetic837.File(body));
+        var skipped = Assert.IsType<SkippedClaim>(items[1]);
+        Assert.Equal(otherInsurer, skipped.OtherInsurer);
+        Assert.Contains(reason, skipped.Reason, StringComparison.Ordinal);
+        Assert.IsType<ReadClaim>(items[2]);
+    }
+
+    [Fact]
+    [Trait("Req", "EDI-12")]
+    public async Task A_code_and_modifiers_in_lower_case_are_read_in_upper_case()
+    {
+        var body = (IEnumerable<string>)[.. Synthetic837.Parties(), Synthetic837.Claim("TESTCLAIM1"), .. Synthetic837.Line(1, TestWorld.Cane.ToLowerInvariant(), modifiers: "nu")];
+        var line = Assert.Single(Assert.IsType<ReadClaim>(Assert.Single(await ReadAsync(Synthetic837.File(body)))).Lines);
+        Assert.Equal((TestWorld.Cane, "NU"), (line.Fields.Code, Assert.Single(line.Fields.Modifiers)));
     }
 
     public static TheoryData<string, string[], string> Unusable_claims => new()

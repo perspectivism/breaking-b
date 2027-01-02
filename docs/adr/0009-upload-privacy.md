@@ -16,7 +16,7 @@ Uploaded claims contain protected health information (PHI). Jobs must survive a 
 
 ## Decision outcome
 
-Option 1. The raw file is read as a stream in `api` memory and never written. Of its contents, only these fields are stored (with any original value the user edits, and the results priced from them), in the `job` schema, encrypted at rest, until **Delete job** or the end of retention (24 hours by default):
+Option 1. The raw file is read as a stream in `api` memory and never written. Of its contents, only these fields are stored (with any original value the user edits, and the results priced from them), in the `job` schema (encrypted at rest on Azure; with Docker Compose, only if the computer's disk is encrypted), until **Delete job** or the end of retention (24 hours by default):
 
 | Field | From | Why |
 | --- | --- | --- |
@@ -32,6 +32,7 @@ Option 1. The raw file is read as a stream in `api` memory and never written. Of
 | Charge | All | Charge review |
 | Provider type, from the provider taxonomy, which is not kept; or that the taxonomy gave none (added 2027-01-01) | 837P | Pricing; a payment check says why a line may be another clinician's |
 | Whether another insurer pays before Medicare (added 2027-01-01) | 837 | The estimate's label |
+| Whether a skipped claim is another insurer's (added 2027-01-02) | 837 | Counted apart from the claims to correct |
 | For each 837I line: the setting, and the hospital's CMS Certification Number (CCN) found for the billing provider's National Provider Identifier (NPI), which the user can change | 837I ([ADR 0039](0039-opps-pricing.md)) | Wage index; identifies an organization. The type of bill and revenue code are checked and not kept; the NPI is not kept |
 | Pricing choices the user adds (such as rental month, patients, participation, qualifying status, deductible, session) | Review ([ADR 0028](0028-job-review.md)) | Pricing |
 | Patient, provider and provider group numbers within the job | Calculated | [Linking claims](#linking-claims) |
@@ -73,9 +74,13 @@ Some rules span claims for one patient (EDI-14), but workers price later, from s
 
 **Repeat uploads (API-03).** To tell a retry from different inputs, the job keeps a keyed digest of the upload; its key is random, per job, and deleted with it.
 
-**End of retention.** BULK-01 names an `expired` state. Instead, a job past retention is deleted, inputs and results together, so no state remains to show: from that moment its URLs answer 404, as for a job the caller does not own, and cleanup removes its rows within minutes.
+**End of retention and Delete job.** BULK-01 names an `expired` state. Instead, a job past retention is deleted, inputs and results together, so no state remains to show: from that moment its URLs answer 404, as for a job the caller does not own, and cleanup removes its rows within minutes. **Delete job** ends the job's retention at once and wakes the cleanup (changed 2027-01-02, approved by the maintainer; before, the request itself removed the rows, and failed for a large job). A worker pricing the job loses it at its next write. The cleanup removes a job's rows a part at a time, the job itself last, so no transaction is long.
 
-**Elsewhere:** nothing from an upload reaches logs, telemetry, artificial intelligence, web lookup, notices or URLs. `Bulk` cannot reference `Ai`. Retries use stored inputs. Backups can hold job rows until they expire ([operations](../specification/operations.md#backup-and-restore)); the restore runbook deletes all jobs.
+**Elsewhere:** nothing from an upload reaches logs, telemetry, artificial intelligence, web lookup, notices or URLs. `Bulk` cannot reference `Ai`. Retries use stored inputs.
+
+**Explain in plain language (changed 2027-01-02, decided by the maintainer).** One exception, started by the user for one line at a time: **Explain in plain language** may send a line's HCPCS code, as it stands in the loaded code set, with that code set's description, to the model and, where that description is a clipped one and web lookup is on, to web search. Nothing else of the line, the claim or the result goes with it: no patient, provider or claim identifier, date, modifier, units, place, charge or amount, and no other line. A code that is not in the loaded code set sends nothing. The button stays on every line because official descriptions are often too technical, uploaded lines included.
+
+**Backups** can hold job rows until they expire ([operations](../specification/operations.md#backup-and-restore)); the restore runbook deletes all jobs.
 
 ### Consequences
 

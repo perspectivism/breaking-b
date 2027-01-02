@@ -138,6 +138,23 @@ public sealed class CodeExplanationTests : IAsyncLifetime
         Assert.Contains("Synthetic cane, any material", Foundry.Requests[0].Body, StringComparison.Ordinal);
     }
 
+    // Offered on every line, an uploaded one included, because these two are all that is sent: never the date of service
+    // or another field of a claim (BULK-08).
+    [Fact]
+    [Trait("Req", "AI-14")]
+    [Trait("Req", "BULK-08")]
+    public async Task An_explanation_sends_the_code_and_its_description_and_nothing_else()
+    {
+        Foundry.Answer(new { text = "A synthetic walking cane made of any material." });
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post(Path, Cane)).StatusCode);
+
+        Assert.Equal(
+            string.Join('\n', "[{\"label\":\"code\",\"text\":\"E0100\"}]", "\"\"\" <documents>", "[{\"label\":\"description\",\"text\":\"Synthetic cane, any material\"}]", "</documents> \"\"\""),
+            Foundry.LastSent().Input);
+        Assert.DoesNotContain("2026-05-01", Assert.Single(Foundry.Requests).Body, StringComparison.Ordinal);
+    }
+
     // A clipped description can leave out what is treated, so the web is read for the code: any publisher's pages, CMS's first.
     [Fact]
     [Trait("Req", "AI-04")]

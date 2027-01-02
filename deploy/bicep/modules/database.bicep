@@ -20,6 +20,9 @@ param migrateName string
 param defender bool
 @description('pgaudit records schema and role changes in the server logs, kept 7 days for download (SEC-15).')
 param auditLogs bool
+@description('The day and UTC time of Azure\'s monthly maintenance, which restarts the server: the cluster\'s own. Left out, Azure picks a night.')
+param updateDay string
+param updateTime string
 
 resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2025-08-01' = {
   name: 'psql-${name}'
@@ -38,6 +41,13 @@ resource server 'Microsoft.DBforPostgreSQL/flexibleServers@2025-08-01' = {
     // Seven days bounds how long removed CPT content and deleted jobs stay in backups (docs/specification/operations.md).
     backup: { backupRetentionDays: 7, geoRedundantBackup: 'Disabled' }
     highAvailability: { mode: zoneRedundant ? 'ZoneRedundant' : 'Disabled' }
+    // One hour (Microsoft Learn: concepts-maintenance, retrieved 2027-01-02). Days count from Sunday, which is 0.
+    maintenanceWindow: {
+      customWindow: 'Enabled'
+      dayOfWeek: indexOf(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], updateDay)
+      startHour: int(split(updateTime, ':')[0])
+      startMinute: int(split(updateTime, ':')[1])
+    }
   }
 }
 

@@ -37,6 +37,7 @@ Metrics by their Prometheus names. Gauges that describe the database come from `
 | `breakingb_ingest_runs_total`, `breakingb_validation_failures_total` | Dataset, outcome or check |
 | `breakingb_validation_findings_total` | Dataset, check, severity: critical or warning ([decision 0060](../adr/0060-change-checks-report.md)) |
 | `breakingb_ref_rows` | Table |
+| `breakingb_database_size_bytes` |  |
 | `breakingb_bundle_published` |  |
 | `breakingb_snapshot_bundle` |  |
 | `breakingb_ai_requests_total`, `breakingb_ai_duration_seconds` | Role, outcome |
@@ -50,18 +51,18 @@ Metrics by their Prometheus names. Gauges that describe the database come from `
 | `breakingb_admin_assignments` |  |
 | `breakingb_certificate_expiry_seconds` |  |
 
-Foundry calls also follow the OpenTelemetry generative AI conventions (`gen_ai_client_*`), which are still marked Development. ASP.NET Core and Npgsql add request and database metrics, and kube-state-metrics and cAdvisor the cluster's: nodes, and the pods, deployments and jobs of the release's own namespace, which the Kubernetes dashboard and the crash-loop alert therefore cover. Each process reports under a service name: `breakingb-api`; `breakingb-jobs` for `worker`'s `jobs run`, which runs while jobs keep coming; and `breakingb-worker` for every other command, which exits when done. On the dashboards, the counters of `api` and `jobs run` count by their increase. Prometheus counts an increase only from a series' first sample, so each of them starts its fixed series at zero and exports them as it starts: AI proposal decisions, embedding mismatches, web searches and the tokens of each model in use in `api`, job lines by outcome in `jobs run`. Each other run counts from zero under its own instance, so its largest value in the window is added; a run that started before the window counts whole. `make lint` checks that every dashboard and alert reads counters this way. Series whose labels no fixed list names (pricing requests and unpriced lines, AI requests, rate-limited requests) lose what they count before their first export: at most one export interval after a new label set first appears in a process, in `api` and `jobs run` alike. Per-second rates, latency percentiles and the AI failing alert cover `api` only.
+Foundry calls also follow the OpenTelemetry generative AI conventions (`gen_ai_client_*`), which are still marked Development. ASP.NET Core and Npgsql add request and database metrics, the .NET runtime each process's memory (`dotnet_process_memory_working_set_bytes`, the only one of its metrics kept), and kube-state-metrics and cAdvisor the cluster's: the pods, deployments and jobs of the release's own namespace, which the Kubernetes dashboard and the crash loop and copies missing alerts therefore cover. Every series carries `host_name`, on Kubernetes the pod's name. Each process reports under a service name: `breakingb-api`; `breakingb-jobs` for `worker`'s `jobs run`, which runs while jobs keep coming; `breakingb-watch` for `ingest watch`, which runs as long as the local stack; and `breakingb-worker` for every other command, which exits when done. On the dashboards, the counters of the first three count by their increase. Prometheus counts an increase only from a series' first sample, so each of them starts its fixed series at zero and exports them as it starts: AI proposal decisions, embedding mismatches, web searches and the tokens of each model in use in `api` and `ingest watch`, job lines by outcome in `jobs run`. Each other run counts from zero under its own instance, so its largest value in the window is added; a run that started before the window counts whole. Failed checks and validation failures take each instance's count at the end of the window less its count at the start, which holds for every process, so the first failure of a check is counted too. `make lint` checks that every dashboard and alert reads counters this way. Series whose labels no fixed list names (pricing requests and unpriced lines, AI requests, rate-limited requests) lose what they count before their first export: at most one export interval after a new label set first appears in a process, in every process that runs on. Requests count without the cluster's health probes (`/health/…`). Request rates, latency percentiles and the AI failing alert cover `api` only.
 
 ## Dashboards
 
 | Dashboard | Shows |
 | --- | --- |
-| Application | Requests, errors, pricing and search latency, unpriced reasons, database time, jobs |
-| Kubernetes | Pods, restarts, processor and memory, rollouts, job runs |
-| Data integrity | Each dataset's version, age and state; runs; validation failures; record counts; the bundle each pod serves |
-| AI | Requests, latency, tokens, searches against limits, estimated cost by model with the date of each price, proposals, evaluation results |
+| Application | Alerts that fired, days to certificate expiry, Admins; requests, errors and latency by route; pricing and search latency; unpriced reasons; database time, connections and size; memory by process; jobs |
+| Data integrity | The data version each copy prices with; each dataset's age, failed checks, held releases and releases part-way through loading; validation failures; record counts |
+| AI | Requests, failures, latency, tokens, use of each daily limit, estimated cost by model with the date of each price, proposals decided, evaluation results |
+| Kubernetes | Pods, restarts, containers stopped for lack of memory, processor, memory against the limit, rollouts, schedules and failed job runs. Empty under Docker Compose. Its queries follow the documentation of kube-state-metrics and cAdvisor and have not been run on a cluster ([open item 113](../open-items.md)) |
 
-Each dashboard opens with its name and links all four, with **✓** on the one shown. A time range may end later than the newest measurement, as "this week" does: tables and totals then show the last value measured in the range, and leave out pods that stopped and holds that ended before it. Rates are averaged over at least four minutes, and over more when the range is long, so no measurement falls between two points of a graph.
+Each dashboard opens with its name and links all four, with **✓** on the one shown. Application and Data integrity say when `api` last reported, since a table keeps its last values when it stops. A time range may end later than the newest measurement, as "this week" does: tables and totals then show the last value measured in the range, and leave out pods that stopped and holds that ended before it. Rates are averaged over at least four minutes, and over more when the range is long, so no measurement falls between two points of a graph.
 
 ## Alerts
 
@@ -75,9 +76,10 @@ Each links a runbook in `docs/runbooks/`.
 | Release held | Held for over an hour | Warning |
 | Publication failed | Any publish transaction fails | Critical |
 | Pods disagree | Two pods serve different bundles for 15 minutes | Critical |
-| Error rate | Over 2 percent server errors for 10 minutes | Critical |
+| Error rate | Over 2 percent server errors for 10 minutes, health probes left out | Critical |
 | Latency | Pricing over twice its [target](non-functional-requirements.md#design-values) for 15 minutes | Warning |
-| Crash loop | Over 3 restarts in 15 minutes in the release's namespace | Critical |
+| Crash loop | Over 3 restarts of a pod in 30 minutes in the release's namespace | Critical |
+| Copies missing | Fewer `api` pods ready than wanted for 15 minutes | Warning |
 | Job backlog | Oldest queued job over 15 minutes | Warning |
 | AI failing | Over half of requests fail for 15 minutes | Warning |
 | AI limit | 80 percent of a daily limit used | Info |

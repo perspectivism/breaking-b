@@ -113,10 +113,11 @@ public sealed class OppsLicensedTests
     /// included, is priced at the made-up hospital as the code editor assigns the discount (open item 93; ADR 0049). The
     /// expected amount is the row's Addendum B Payment Rate times the share of the formula the IOCE specification v27.3
     /// assigns (the tables in 5.3.1 and 5.3.2), with the discount D and the terminated share T both 50 percent (chapter 4, 10.5
-    /// and 20.6.4), rounded to the cent: one line with the bilateral modifier, 1 + D for a T procedure on a conditional or
+    /// and 20.6.4), rounded to the cent, for every code but those the editor
+    /// denies alone: one line with the bilateral modifier, 1 + D for a T procedure on a conditional or
     /// independent bilateral code (formula 4) and 2 for an S or V service on one (formula 8), otherwise 1; discontinued
-    /// before anesthesia or reduced, T (formula 3), and no estimate for a device-intensive procedure, whose offset is not
-    /// loaded; discontinued after anesthesia, 1 (chapter 4, 20.6.4); a T procedure twice on a date, 1 and D (formulas 2
+    /// before anesthesia or reduced, T (formula 3), a device-intensive procedure's rate less its device offset from the same
+    /// files where discontinued before anesthesia; discontinued after anesthesia, 1 (chapter 4, 20.6.4); a T procedure twice on a date, 1 and D (formulas 2
     /// and 5), or 1 and 1 with a repeat procedure modifier on the second (5.3.1); an inherently bilateral code twice with
     /// no repeat procedure modifier, rejected (edit 17); and the bilateral and discontinued modifiers on a conditional or
     /// independent bilateral code, returned (edit 37). It reports counts and row positions only, never codes or modifiers.
@@ -139,7 +140,7 @@ public sealed class OppsLicensedTests
         Assert.False(flags.Filtered);
         string Role(string role) => roles[role].Single();
 
-        var rows = data.Opps.Releases.Single().Data.Codes.Where(r => r.Value.Indicator is "T" or "S" or "V" && r.Value.Rate is not null).ToList();
+        var rows = data.Opps.Releases.Single().Data.Codes.Where(r => r.Value.Indicator is "T" or "S" or "V" && r.Value.Rate is not null && !DeniedAlone(flags, r.Key)).ToList();
         var mismatched = new List<string>();
         var (compared, levelOne, bilateral, inherent, devices) = (0, 0, 0, 0, 0);
         foreach (var (code, row) in rows)
@@ -147,6 +148,7 @@ public sealed class OppsLicensedTests
             var rate = row.Rate!.Value;
             var kind = flags.Code(code, Day) is { } flagged ? flagged.Bilateral : BilateralKind.None;
             var device = flags.Code(code, Day)?.TerminatedDevice == true;
+            var withheld = device ? Math.Min(rate, decimal.Round(flags.DeviceOffset(code, Day)!.Value, 2, MidpointRounding.AwayFromZero)) : 0;
             var both = kind is BilateralKind.Conditional or BilateralKind.Independent;
             (levelOne, bilateral, inherent, devices) = (levelOne + (CodeShape.IsLevelOne(code) ? 1 : 0), bilateral + (both ? 1 : 0), inherent + (kind == BilateralKind.Inherent ? 1 : 0), devices + (device ? 1 : 0));
 
@@ -158,7 +160,7 @@ public sealed class OppsLicensedTests
                     compared++;
                     var allowed = estimates[i].Amounts[AmountKind.Allowed];
                     var ok = expected[i] is decimal share
-                        ? allowed.Value == decimal.Round(rate * share, 2, MidpointRounding.AwayFromZero)
+                        ? allowed.Value == decimal.Round(decimal.Round(rate * share, 8), 2, MidpointRounding.AwayFromZero)
                         : allowed.Reason?.Code == (string)expected[i];
                     if (!ok)
                     {
@@ -172,8 +174,8 @@ public sealed class OppsLicensedTests
                 new() { Id = id, Code = code, DateOfService = Day, Units = 1, Setting = OppsSystem.Setting, Ccn = Hospital, Modifiers = modifiers };
 
             Expect("bilateral", [both ? (row.Indicator == "T" ? 1.5m : 2m) : 1m], Line("1", Role("bilateral")));
-            Expect("discontinued before anesthesia", [device ? ReasonCodes.NotImplementedInRelease : 0.5m], Line("1", Role("terminated-before-anesthesia")));
-            Expect("reduced", [device ? ReasonCodes.NotImplementedInRelease : 0.5m], Line("1", Role("reduced-services")));
+            Expect("discontinued before anesthesia", [0.5m * (rate - withheld) / rate], Line("1", Role("terminated-before-anesthesia")));
+            Expect("reduced", [0.5m], Line("1", Role("reduced-services")));
             Expect("discontinued after anesthesia", [1m], Line("1", Role("terminated-after-anesthesia")));
             if (both)
             {
@@ -225,7 +227,7 @@ public sealed class OppsLicensedTests
         Assert.True(lists.ReadsModifierLists);
 
         // A direct referral for observation (G0379) is packaged without the observation it leads to.
-        var rows = published.Where(r => r.Key != "G0379" && r.Value.Indicator is "J2" or "Q1" or "Q2" or "Q3" or "S" or "T" or "V" && r.Value.Rate is not null).ToList();
+        var rows = published.Where(r => r.Key != "G0379" && !DeniedAlone(lists, r.Key) && r.Value.Indicator is "J2" or "Q1" or "Q2" or "Q3" or "S" or "T" or "V" && r.Value.Rate is not null).ToList();
         var mismatched = new List<string>();
         var (ct, xray, inFull, administration, returned) = (0, 0, 0, 0, 0);
         foreach (var (code, row) in rows)
@@ -315,6 +317,10 @@ public sealed class OppsLicensedTests
 
     // Both final rules' addenda. A year's changes pass the usual limits, so they are widened here as an Admin would
     // approve the release.
+    // Trauma activation and the software add-on codes, which the code editor denies without the service they go with (edits 76
+    // and 106).
+    private static bool DeniedAlone(CodeEditorData editor, string code) => code == "G0390" || editor.Code(code, Day)?.SoftwareAddOn == true;
+
     private static async Task<Snapshot> LoadRulesAsync()
     {
         await using var bench = await Bench.CreateAsync("opps-rule");

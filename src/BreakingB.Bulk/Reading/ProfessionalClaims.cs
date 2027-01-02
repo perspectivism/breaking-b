@@ -90,6 +90,9 @@ public static partial class ProfessionalClaims
         string? payer = null;
         string? turn = null;
 
+        // Whether the claims that follow are for a patient who is not the subscriber, which Medicare's never are (S1 Table 6).
+        var dependent = false;
+
         while (await x12.NextAsync(cancellationToken) is { } segment)
         {
             envelope.Count(segment);
@@ -124,14 +127,13 @@ public static partial class ProfessionalClaims
                         // counted from 1 again.
                         envelope = Envelope();
                         (file, before) = x12.File == file ? (file, before) : (x12.File, claim);
-                        (residenceState, patientZip, billingZip, entity, patient, birthDate, provider, payer, turn) = (null, null, null, null, null, null, null, null, null);
+                        (residenceState, patientZip, billingZip, entity, patient, birthDate, provider, payer, turn, dependent) = (null, null, null, null, null, null, null, null, null, false);
                     }
 
                     break;
                 case "HL":
-                    // A new level: the claims that follow belong to it (EDI-12). The patient's level is never sent to
-                    // Medicare, so the subscriber's address is the patient's (S1 Table 6). Should a file hold a patient
-                    // level anyway, its claims take no patient address at all, never the subscriber's.
+                    // A new level: the claims that follow belong to it (EDI-12). A patient's level (HL03 23) is under its
+                    // subscriber's, whose insurer pays its claims.
                     if (draft is not null)
                     {
                         yield return draft.Finish(limits);
@@ -143,8 +145,13 @@ public static partial class ProfessionalClaims
                     patient = null;
                     birthDate = null;
                     entity = null;
-                    payer = null;
-                    turn = null;
+                    dependent = segment[3] == "23";
+                    if (!dependent)
+                    {
+                        payer = null;
+                        turn = null;
+                    }
+
                     break;
                 case "SBR" when draft is null:
                     // The subscriber's own: one inside a claim is another insurer's (2320).
@@ -197,7 +204,7 @@ public static partial class ProfessionalClaims
                         throw new UploadRejectedException(file > 1 ? $"The files together have more than {limits.MostClaims} claims." : $"The file has more than {limits.MostClaims} claims.") { Together = file > 1 };
                     }
 
-                    draft = new ClaimDraft(claim, file > 1 ? $"file {file}, claim {claim - before}" : $"claim {claim}", segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional, file, payer, turn);
+                    draft = new ClaimDraft(claim, file > 1 ? $"file {file}, claim {claim - before}" : $"claim {claim}", segment, residenceState, patientZip, billingZip, new ClaimParties(patient, birthDate, provider), envelope.Implementation == Institutional, file, payer, turn, dependent);
                     entity = null;
                     break;
                 case "LX":
@@ -248,12 +255,13 @@ public static partial class ProfessionalClaims
         private readonly int file;
         private readonly bool secondary;
         private string? _skip;
+        private bool _otherInsurer;
         private bool _serviceGiven;
         private string? _serviceZip;
         private string? _pickupZip;
         private string? _taxonomy;
 
-        public ClaimDraft(int number, string place, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional, int file, string? payer, string? turn)
+        public ClaimDraft(int number, string place, Segment clm, string? residenceState, string? patientZip, string? billingZip, ClaimParties parties, bool institutional, int file, string? payer, string? turn, bool dependent)
         {
             (this.number, this.place, this.clm, this.residenceState, this.patientZip, this.billingZip, this.parties, this.institutional, this.file) =
                 (number, place, clm, residenceState, patientZip, billingZip, parties, institutional, file);
@@ -263,7 +271,16 @@ public static partial class ProfessionalClaims
             // CLP06). A claim that gives none is read as Medicare's.
             if (!string.IsNullOrEmpty(payer) && !OriginalMedicare.Contains(payer))
             {
+                _otherInsurer = true;
                 Skip("The claim is for another insurer, not Original Medicare (claim filing indicator, SBR09), so Breaking B has no prices for it. A Medicare Advantage plan pays by its own contract.");
+            }
+            else if (dependent)
+            {
+                // For Medicare the subscriber is always the patient, so a file of its claims has no patient level (S1 Table 6).
+                _otherInsurer = string.IsNullOrEmpty(payer);
+                Skip(_otherInsurer
+                    ? "The claim is for a dependent of the person insured (patient level, 2000C). Medicare has no dependents, so it is for another insurer and Breaking B has no prices for it."
+                    : "The claim says Medicare pays it, yet names a patient who is not the person insured (patient level, 2000C). For Medicare they are always the same person. Give the patient at the subscriber level (2000B).");
             }
 
             secondary = turn is "S" or "T";
@@ -379,8 +396,8 @@ public static partial class ProfessionalClaims
                 return;
             }
 
-            var code = sv1.Part(1, 2);
-            var modifiers = Enumerable.Range(3, 4).Select(p => sv1.Part(1, p)).ToList();
+            var code = sv1.Part(1, 2).ToUpperInvariant();
+            var modifiers = Enumerable.Range(3, 4).Select(p => sv1.Part(1, p).ToUpperInvariant()).ToList();
             while (modifiers.Count > 0 && modifiers[^1].Length == 0)
             {
                 modifiers.RemoveAt(modifiers.Count - 1);
@@ -493,8 +510,8 @@ public static partial class ProfessionalClaims
                 return;
             }
 
-            var code = sv2.Part(2, 2);
-            var modifiers = Enumerable.Range(3, 4).Select(p => sv2.Part(2, p)).ToList();
+            var code = sv2.Part(2, 2).ToUpperInvariant();
+            var modifiers = Enumerable.Range(3, 4).Select(p => sv2.Part(2, p).ToUpperInvariant()).ToList();
             while (modifiers.Count > 0 && modifiers[^1].Length == 0)
             {
                 modifiers.RemoveAt(modifiers.Count - 1);
@@ -636,7 +653,7 @@ public static partial class ProfessionalClaims
             var controlNumber = clm[1].Length == 0 ? null : clm[1][..Math.Min(clm[1].Length, 38)];
             if (_skip is { } why)
             {
-                return new SkippedClaim(number, Position, why) { Institutional = institutional, ControlNumber = controlNumber, File = file };
+                return new SkippedClaim(number, Position, why) { Institutional = institutional, ControlNumber = controlNumber, File = file, OtherInsurer = _otherInsurer };
             }
 
             // The service facility address is sent where the service was performed somewhere other than the billing

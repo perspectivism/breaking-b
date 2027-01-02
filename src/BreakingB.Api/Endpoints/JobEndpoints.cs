@@ -482,10 +482,16 @@ public static class JobEndpoints
         }
     }
 
-    private static async Task<Results<NoContent, NotFound>> DeleteAsync(Guid id, HttpContext context, NpgsqlDataSource database)
+    private static async Task<Results<NoContent, NotFound>> DeleteAsync(Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock, JobCleanup cleanup)
     {
         await using var connection = await database.OpenConnectionAsync(context.RequestAborted);
-        return await JobStore.DeleteAsync(connection, id, Caller.From(context.User).Id) ? TypedResults.NoContent() : TypedResults.NotFound();
+        if (!await JobStore.DeleteAsync(connection, id, Caller.From(context.User).Id, clock.GetUtcNow()))
+        {
+            return TypedResults.NotFound();
+        }
+
+        cleanup.Wake();
+        return TypedResults.NoContent();
     }
 
     /// <summary>A page of what was read with one more than the page holds, which says whether another page follows.</summary>
@@ -519,7 +525,8 @@ public static class JobEndpoints
     private static async Task<IResult> SkippedAsync(
         Guid id, HttpContext context, NpgsqlDataSource database, TimeProvider clock,
         [FromQuery][Description("The last claim number of the page before.")] int? after,
-        [FromQuery][Description("Claims per page, 1 to 100; 100 when left out.")] int? count)
+        [FromQuery][Description("Claims per page, 1 to 100; 100 when left out.")] int? count,
+        [FromQuery][Description("true for only the claims another insurer pays, false for only those that need a correction; both when left out.")] bool? otherInsurer)
     {
         if (count is < 1 or > MostClaimsPerPage)
         {
@@ -538,7 +545,7 @@ public static class JobEndpoints
         }
 
         var size = count ?? MostClaimsPerPage;
-        var (rows, more) = Page(await JobStore.SkippedAsync(connection, id, Math.Max(after ?? 0, 0), size + 1), size);
+        var (rows, more) = Page(await JobStore.SkippedAsync(connection, id, Math.Max(after ?? 0, 0), size + 1, otherInsurer), size);
         return TypedResults.Ok(new JobSkippedBody(rows, more ? rows[^1].Claim : null));
     }
 
@@ -745,7 +752,7 @@ public sealed record JobBody(
         job.Attempts,
         job.Rejection,
         job.Failure,
-        new JobProgress(job.ClaimsRead, job.LinesRead, job.ClaimsSkipped, job.ClaimsFlagged, job.LinesDone),
+        new JobProgress(job.ClaimsRead, job.LinesRead, job.ClaimsSkipped, job.ClaimsOtherInsurer, job.ClaimsFlagged, job.LinesDone),
         job.Remittances);
 
     private static DateTimeOffset Utc(DateTime at) => new(DateTime.SpecifyKind(at, DateTimeKind.Utc));
@@ -756,6 +763,7 @@ public sealed record JobProgress(
     int ClaimsRead,
     int LinesRead,
     [property: Description("Claims that could not be used; each is listed with its position and reason.")] int ClaimsSkipped,
+    [property: Description("Claims another insurer pays, which were not priced and need no correction; not among claimsSkipped.")] int ClaimsOtherInsurer,
     [property: Description("Claims with a line that needs review.")] int ClaimsFlagged,
     [property: Description("Lines priced so far.")] int LinesPriced);
 

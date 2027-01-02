@@ -6523,6 +6523,8 @@ export interface paths {
           after?: number | string;
           /** @description Claims per page, 1 to 100; 100 when left out. */
           count?: number | string;
+          /** @description true for only the claims another insurer pays, false for only those that need a correction; both when left out. */
+          otherInsurer?: boolean;
         };
         header?: never;
         path: {
@@ -9107,6 +9109,11 @@ export interface components {
        * @description Claims with a line that needs review.
        */
       claimsFlagged: number | string;
+      /**
+       * Format: int32
+       * @description Claims another insurer pays, which were not priced and need no correction; not among claimsSkipped.
+       */
+      claimsOtherInsurer: number | string;
       /** Format: int32 */
       claimsRead: number | string;
       /**
@@ -9150,6 +9157,11 @@ export interface components {
     };
     JobSummary: {
       chargeReviews: components['schemas']['ChargeReviewCount'][];
+      /**
+       * Format: int32
+       * @description Claims another insurer pays, which were not priced and need no correction; not among claimsSkipped.
+       */
+      claimsOtherInsurer: number | string;
       /** Format: int32 */
       claimsRead: number | string;
       /** Format: int32 */
@@ -9873,7 +9885,7 @@ export interface components {
       line?: null | string;
       /** @description Up to 500 characters, about the estimate in request. Send question or questionId, not both. */
       question?: null | string;
-      /** @description A predefined general question, answered in Breaking B's own words with CMS links and no AI, so it needs no estimate: how-fee-schedules-work, what-is-allowed-amount, how-cost-sharing-works, what-modifiers-do or why-estimates-differ. */
+      /** @description A predefined general question, answered in Breaking B's own words with CMS links and no AI, so it needs no estimate: how-appeals-work, how-cost-sharing-works, how-fee-schedules-work, how-long-to-file, what-is-allowed-amount, what-modifiers-do, when-to-give-an-abn or why-estimates-differ. */
       questionId?: null | string;
       request?: null | components['schemas']['PriceRequestBody'];
     };
@@ -10283,7 +10295,7 @@ export interface components {
       deductible?: {
         [key: string]: components['schemas']['DeductibleBody'];
       };
-      /** @description The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, such as "-2.5", as a decimal string (ADJ-04). Not verified. */
+      /** @description The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as "-2.5", as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified. */
       mipsPercent?: null | string;
       /** @description participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider's claim that is not assigned (ADJ-02). */
       participation?: null | string;
@@ -10393,6 +10405,7 @@ export interface components {
     SkippedRow: {
       /** Format: int32 */
       claim: number | string;
+      otherInsurer: boolean;
       position: string;
       reason: string;
     };
@@ -10691,7 +10704,7 @@ export interface components {
     WhatIfBody: {
       changes: components['schemas']['WhatIfChanges'];
       line: string;
-      /** @description Every line changed, line first: several when another date of service was priced for the claim. */
+      /** @description Every line changed, line first: several when the question changes more than one, or another date of service was priced for the claim. */
       lines?: string[];
       /** @description Why it could not be priced. */
       problem: null | string;

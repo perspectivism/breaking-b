@@ -88,6 +88,11 @@ public sealed class IoceLoadTests : IAsyncDisposable
         Assert.Equal((false, false, true, false), Lists("G0101"));
         Assert.Equal((false, false, false, true), Lists("C9794"));
         Assert.True(editor.ReadsModifierLists);
+
+        // What packaging needs (ENG-09): a comprehensive procedure's rank, the device part of a rate in dollars, and the
+        // procedures a software add-on code goes with.
+        Assert.True(editor.ReadsPackagingLists);
+        Assert.Equal((7m, 9289.27m, "G0186"), (editor.Rank("C9758", day)!.Value, editor.DeviceOffset("C9758", day)!.Value, Assert.Single(editor.SoftwarePrimaries("C9776", day))));
         Assert.True(editor.Modifier(DigitFirst, day)!.NonDiscount);
         Assert.Null(editor.Modifier("RT", day));
         Assert.DoesNotContain("ioce", snapshot.AwaitingLicense);
@@ -102,19 +107,21 @@ public sealed class IoceLoadTests : IAsyncDisposable
         Assert.NotNull(removed.Code("G0186", day));
     }
 
-    // Files loaded by an earlier version of Breaking B lack the lists the imaging and off-campus modifiers need: pricing
-    // knows, and the next check reads the same files again, once.
-    [Fact]
+    // Files loaded by an earlier version of Breaking B lack the lists the imaging and off-campus modifiers need, or those
+    // packaging needs: pricing knows, and the next check reads the same files again, once.
+    [Theory]
     [Trait("Req", "ING-08")]
     [Trait("Req", "MOD-03")]
-    public async Task Files_read_before_the_modifier_lists_are_read_again_at_the_next_check()
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Files_read_before_the_newest_lists_are_read_again_at_the_next_check(int version)
     {
         _bench = await Bench.CreateAsync("ioce");
         const string path = "/files/zip/i-oce-quarterly-data-files-v273-r0.zip";
         _bench.Cms.Page(IoceSourceTests.Page, IoceSourceTests.Links(("October 2026", "V273.R0")));
         _bench.Cms.Page(IoceSourceTests.License("V273.R0"), $"<h1>{Terms}</h1><form action=\"{path}\"><button>Accept</button></form>");
         _bench.Cms.File(path, IoceSourceTests.Release(
-            IoceSourceTests.Codes(["C8901", "100", "105", "0", "0", "0", "0", "1", "1"]), IoceSourceTests.Modifiers(["RT", "100", "105", "0"])));
+            IoceSourceTests.Codes(["C8901", "100", "105", "0", "0", "0", "0", "1", "1", "0", "0", "0", "0", "0", "0", "0", "0", "1"]), IoceSourceTests.Modifiers(["RT", "100", "105", "0"])));
         await _bench.CheckAsync();
         await _bench.ExecuteAsync("INSERT INTO release.license_text (sha256, source_url, body, license) VALUES (@sha, 'https://www.cms.gov/x', @Terms, 'ama') ON CONFLICT DO NOTHING", new { sha = PageText.Sha256(Terms), Terms });
         await AcceptAsync("ama", Terms);
@@ -124,15 +131,18 @@ public sealed class IoceLoadTests : IAsyncDisposable
         Assert.True((await SnapshotAsync()).CodeEditor.On(day)!.Data.ReadsModifierLists);
 
         await _bench.ExecuteAsync(
-            """
-            UPDATE release.release SET definition_version = 1;
-            UPDATE ref.ioce_code SET ct_scan = NULL, film_xray = NULL, section_603_exclusion = NULL, section_603_override = NULL, deductible_na = NULL, deductible_coinsurance_na = NULL, coinsurance_na = NULL;
+            $"""
+            UPDATE release.release SET definition_version = {version};
+            UPDATE ref.ioce_code SET addon_software = NULL, advance_care_planning = NULL, annual_wellness_visit = NULL, comprehensive_exclusion = NULL, critical_care_ancillary = NULL, radiosurgery_planning = NULL, separate_procedure = NULL, stv_packaged = NULL, therapy_conditional = NULL;
+            UPDATE ref.ioce_code SET ct_scan = NULL, film_xray = NULL, section_603_exclusion = NULL, section_603_override = NULL, deductible_na = NULL, deductible_coinsurance_na = NULL, coinsurance_na = NULL WHERE {version} = 1;
             """);
-        Assert.False((await SnapshotAsync()).CodeEditor.On(day)!.Data.ReadsModifierLists);
+        var before = (await SnapshotAsync()).CodeEditor.On(day)!.Data;
+        Assert.Equal((version > 1, false), (before.ReadsModifierLists, before.ReadsPackagingLists));
 
         await _bench.CheckAsync();
         var editor = (await SnapshotAsync()).CodeEditor.On(day)!.Data;
         Assert.Equal((true, true), (editor.ReadsModifierLists, editor.Code("C8901", day)!.CtScan));
+        Assert.Equal((true, true), (editor.ReadsPackagingLists, editor.Code("C8901", day)!.OutsideComprehensive));
         Assert.Contains("Breaking B now reads more of it", string.Join('\n', await _bench.ListAsync<string>("SELECT cause FROM release.release_event")), StringComparison.Ordinal);
 
         var releases = await _bench.QueryAsync<long>("SELECT count(*) FROM release.release");

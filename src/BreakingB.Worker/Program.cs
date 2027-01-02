@@ -52,8 +52,16 @@ using var terminated = System.Runtime.InteropServices.PosixSignalRegistration.Cr
 
 // Telemetry for this run (OBS-01, ADR 0030): sent when the process ends, since it may end before any interval.
 var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
-// `jobs run` lives while jobs keep coming, so it is its own service, read like api; every other command is short-lived.
-var resource = Telemetry.Resource(args is ["jobs", "run"] ? "jobs" : "worker", version);
+// `jobs run` lives while jobs keep coming and `ingest watch` as long as the local stack, so each is its own service, read
+// like api; every other command is short-lived.
+var resource = Telemetry.Resource(
+    args switch
+    {
+        ["jobs", "run"] => "jobs",
+        ["ingest", "watch"] => "watch",
+        _ => "worker",
+    },
+    version);
 using var metrics = OpenTelemetry.Sdk.CreateMeterProviderBuilder()
     .SetResourceBuilder(resource)
     .Metrics(Environment.GetEnvironmentVariable)
@@ -199,7 +207,11 @@ try
             // carry out requests about data within seconds, as KEDA would start a Job for them.
             var packs = new Downloader(client, MappingPack.Hosts, TimeProvider.System);
             var due = DateTimeOffset.MinValue;
-            var preparing = PrepareMeaningAsync(database, stop.Token);
+            // The counters AI costs are estimated from start at zero, as in api: this process runs on.
+            var foundry = BreakingB.Ai.Foundry.From(key => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal)));
+            BreakingB.Ai.AiTelemetry.StartAtZero(foundry.Connected ? foundry.Models : null);
+            metrics.ForceFlush(5000);
+            var preparing = PrepareMeaningAsync(database, foundry, stop.Token);
             try
             {
                 while (!stop.IsCancellationRequested)
@@ -470,9 +482,8 @@ static async Task<int> EvaluateAsync(NpgsqlDataSource database, bool lookups, Ca
 
 // The local stack prepares search by meaning beside the checks, so a long download holds up neither (ADR 0079): within
 // seconds of AI being turned on, and again whenever a run is due.
-static async Task PrepareMeaningAsync(NpgsqlDataSource database, CancellationToken stop)
+static async Task PrepareMeaningAsync(NpgsqlDataSource database, BreakingB.Ai.Foundry foundry, CancellationToken stop)
 {
-    var foundry = BreakingB.Ai.Foundry.From(key => Environment.GetEnvironmentVariable(key.Replace(":", "__", StringComparison.Ordinal)));
     try
     {
         while (true)

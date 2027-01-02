@@ -1,7 +1,7 @@
 {
   "uid": "breakingb-data-integrity",
   "title": "Breaking B: Data integrity",
-  "description": "Each dataset's age, state, runs and validation failures; record counts; the bundle each pod serves (OBS-03).",
+  "description": "How current each dataset is, its checks, holds and validation failures, and the data each copy of the app prices with (OBS-03).",
   "tags": ["breakingb"],
   "timezone": "utc",
   "editable": false,
@@ -34,18 +34,6 @@
     },
     {
       "type": "link",
-      "title": "Kubernetes",
-      "tooltip": "Open the Kubernetes dashboard",
-      "icon": "dashboard",
-      "url": "/d/breakingb-kubernetes",
-      "tags": [],
-      "asDropdown": false,
-      "keepTime": true,
-      "includeVars": false,
-      "targetBlank": false
-    },
-    {
-      "type": "link",
       "title": "✓ Data integrity",
       "tooltip": "This dashboard",
       "icon": "dashboard",
@@ -67,6 +55,18 @@
       "keepTime": true,
       "includeVars": false,
       "targetBlank": false
+    },
+    {
+      "type": "link",
+      "title": "Kubernetes",
+      "tooltip": "Open the Kubernetes dashboard",
+      "icon": "dashboard",
+      "url": "/d/breakingb-kubernetes",
+      "tags": [],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
     }
   ],
   "panels": [
@@ -83,13 +83,13 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "# Data integrity\n\nHow current each dataset is, its checks and holds, and the data each pod prices with."
+        "content": "# Data integrity\n\nHow current each dataset is, its checks and holds, and the data each copy of the app prices with. For the dates of the data in use, open **Status** in Breaking B; to act on a held release, **Administration > Releases**."
       }
     },
     {
       "id": 1,
       "type": "row",
-      "title": "Datasets",
+      "title": "At a glance",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -101,339 +101,27 @@
     },
     {
       "id": 2,
-      "type": "table",
-      "title": "Time since last successful check",
-      "description": "Datasets Breaking B may retrieve. The Data stale alert fires after 3 days.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (dataset) (last_over_time(breakingb_dataset_age_seconds[$__range]) and max_over_time(timestamp(breakingb_dataset_age_seconds)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": 3,
-      "type": "table",
-      "title": "Failed checks since the last success",
-      "description": "The Ingestion failing alert fires at 3.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (dataset) (last_over_time(breakingb_ingest_failed_runs[$__range]) and max_over_time(timestamp(breakingb_ingest_failed_runs)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300) > 0",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": 4,
-      "type": "table",
-      "title": "Releases by state",
-      "description": "Release detection: a new release appears as discovered.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 12
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (dataset, state) (last_over_time(breakingb_release_state[$__range]) and max_over_time(timestamp(breakingb_release_state)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": 5,
-      "type": "table",
-      "title": "Held releases by reason and stage",
-      "description": "Reason layout is a schema change; validation is a failed check; error at stage staged is a failed publication.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 12
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (dataset, reason, stage) (last_over_time(breakingb_release_held[$__range]) and max_over_time(timestamp(breakingb_release_held)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": 6,
-      "type": "row",
-      "title": "Runs",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 20
-      },
-      "panels": []
-    },
-    {
-      "id": 7,
-      "type": "table",
-      "title": "Dataset checks by outcome (selected range)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 21
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (dataset, outcome) (increase(breakingb_ingest_runs_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_ingest_runs_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range]))",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": 8,
-      "type": "table",
-      "title": "Validation failures by check (selected range)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 21
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (dataset, check) (increase(breakingb_validation_failures_total{service_name=~\"breakingb-api|breakingb-jobs\"}[$__range]) or max_over_time(breakingb_validation_failures_total{service_name!~\"breakingb-api|breakingb-jobs\"}[$__range]))",
-          "legendFormat": "__auto",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": 9,
-      "type": "row",
-      "title": "Published data",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 29
-      },
-      "panels": []
-    },
-    {
-      "id": 10,
       "type": "stat",
-      "title": "Newest published bundle",
+      "title": "Newest measurement",
+      "description": "When Breaking B last reported. The tables below hold the last values it sent, however long ago that was.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 6,
+        "h": 6,
+        "w": 8,
         "x": 0,
-        "y": 30
+        "y": 4
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "none"
+          "unit": "dateTimeFromNow",
+          "noValue": "None in this range",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
         },
         "overrides": []
       },
@@ -453,31 +141,122 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(breakingb_bundle_published)",
-          "legendFormat": "bundle"
+          "expr": "max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:1m]) * 1000",
+          "instant": true,
+          "range": false,
+          "legendFormat": "newest"
         }
       ]
     },
     {
-      "id": 11,
-      "type": "table",
-      "title": "Bundle each pod serves",
-      "description": "The Pods disagree alert fires when pods serve different bundles for 15 minutes.",
+      "id": 3,
+      "type": "stat",
+      "title": "Copies with older data",
+      "description": "1 or more for a short time after new data is published is normal. The Pods disagree alert fires when copies differ for 15 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 6,
-        "y": 30
+        "h": 6,
+        "w": 8,
+        "x": 8,
+        "y": 4
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "none"
+          "unit": "none",
+          "noValue": "Nothing published yet",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "None",
+                  "index": 0
+                }
+              }
+            }
+          ]
         },
         "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(count(max by (service_instance_id) (breakingb_snapshot_bundle) < scalar(max(breakingb_bundle_published))) or vector(0)) and on () max(breakingb_bundle_published)",
+          "legendFormat": "behind"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Data version of each copy",
+      "description": "The data each copy of the app prices with. On Kubernetes a copy's name is its pod's. Every publication of data has a higher version.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 16,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "None"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Data version"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true
@@ -489,11 +268,11 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (service_instance_id) (last_over_time(breakingb_snapshot_bundle[$__range]) and max_over_time(timestamp(breakingb_snapshot_bundle)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
-          "legendFormat": "__auto",
+          "expr": "max by (host_name) (last_over_time(breakingb_snapshot_bundle[$__range]) and max_over_time(timestamp(breakingb_snapshot_bundle)[$__range:5m]) >= scalar(max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:5m])) - 600)",
           "instant": true,
           "range": false,
-          "format": "table"
+          "format": "table",
+          "legendFormat": "__auto"
         }
       ],
       "transformations": [
@@ -502,16 +281,140 @@
           "options": {
             "excludeByName": {
               "Time": true
+            },
+            "indexByName": {
+              "host_name": 0,
+              "Value": 1
+            },
+            "renameByName": {
+              "host_name": "Copy",
+              "Value": "Data version"
             }
           }
         }
       ]
     },
     {
-      "id": 12,
+      "id": 5,
+      "type": "row",
+      "title": "Datasets",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 10
+      },
+      "panels": []
+    },
+    {
+      "id": 6,
       "type": "table",
-      "title": "Rows per reference table",
-      "description": "PostgreSQL's estimates.",
+      "title": "Time since the last successful check",
+      "description": "Datasets Breaking B may retrieve, the longest first. The Data stale alert fires 2 days past the schedule: after 3 days with the daily check.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 11
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Nothing checked yet"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last checked"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "custom.width",
+                "value": 160
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 259200
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Last checked",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (dataset) (last_over_time(breakingb_dataset_age_seconds[$__range]) and max_over_time(timestamp(breakingb_dataset_age_seconds)[$__range:5m]) >= scalar(max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:5m])) - 600)",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "dataset": 0,
+              "Value": 1
+            },
+            "renameByName": {
+              "dataset": "Dataset",
+              "Value": "Last checked"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Failed checks since the last success",
+      "description": "The Ingestion failing alert fires at 3.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -520,13 +423,241 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 30
+        "y": 11
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "noValue": "None"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed checks"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 3
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Failed checks",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (dataset) (last_over_time(breakingb_ingest_failed_runs[$__range]) and max_over_time(timestamp(breakingb_ingest_failed_runs)[$__range:5m]) >= scalar(max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:5m])) - 600) > 0",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "dataset": 0,
+              "Value": 1
+            },
+            "renameByName": {
+              "dataset": "Dataset",
+              "Value": "Failed checks"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Held releases",
+      "description": "Reason layout: CMS changed the file. Validation: a check failed. Error at stage staged: publishing failed. Held for is the time of the longest-held release of the dataset; the Release held alert fires after an hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 19
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "None held"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Releases"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Held for"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Held for",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (dataset, reason, stage) (last_over_time(breakingb_release_held[$__range]) and max_over_time(timestamp(breakingb_release_held)[$__range:5m]) >= scalar(max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:5m])) - 600)",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (dataset, reason, stage) (last_over_time(breakingb_release_held[$__range]) and max_over_time(timestamp(breakingb_release_held)[$__range:5m]) >= scalar(max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:5m])) - 600) * 0 + on (dataset) group_left () max by (dataset) (last_over_time(breakingb_release_held_age_seconds[$__range]) and max_over_time(timestamp(breakingb_release_held_age_seconds)[$__range:5m]) >= scalar(max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:5m])) - 600)",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "dataset": 0,
+              "reason": 1,
+              "stage": 2,
+              "Value #A": 3,
+              "Value #B": 4
+            },
+            "renameByName": {
+              "dataset": "Dataset",
+              "reason": "Reason",
+              "stage": "Stage",
+              "Value #A": "Releases",
+              "Value #B": "Held for"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Releases part-way through loading",
+      "description": "Downloaded, read, checked or ready to publish. Releases CMS lists and Breaking B has not loaded are on the Releases page.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 19
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "None"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Releases"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true
@@ -538,11 +669,11 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (table) (last_over_time(breakingb_ref_rows[$__range]) and max_over_time(timestamp(breakingb_ref_rows)[$__range:1m]) >= scalar(max_over_time(max(timestamp(breakingb_ref_rows))[$__range:1m])) - 300)",
-          "legendFormat": "__auto",
+          "expr": "max by (dataset, state) (last_over_time(breakingb_release_state{state=~\"downloaded|parsed|staged|validated\"}[$__range]) and max_over_time(timestamp(breakingb_release_state{state=~\"downloaded|parsed|staged|validated\"})[$__range:5m]) >= scalar(max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:5m])) - 600) > 0",
           "instant": true,
           "range": false,
-          "format": "table"
+          "format": "table",
+          "legendFormat": "__auto"
         }
       ],
       "transformations": [
@@ -551,8 +682,287 @@
           "options": {
             "excludeByName": {
               "Time": true
+            },
+            "indexByName": {
+              "dataset": 0,
+              "state": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "dataset": "Dataset",
+              "state": "State",
+              "Value": "Releases"
             }
           }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Checks in the selected range",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      },
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Failed dataset checks (selected range)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 28
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "None"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed checks"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Failed checks",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (dataset) (max_over_time(breakingb_ingest_runs_total{outcome=\"failed\"}[$__range]) - (last_over_time(breakingb_ingest_runs_total{outcome=\"failed\"}[5m] offset $__range) or max_over_time(breakingb_ingest_runs_total{outcome=\"failed\"}[$__range]) * 0)) > 0",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "dataset": 0,
+              "Value": 1
+            },
+            "renameByName": {
+              "dataset": "Dataset",
+              "Value": "Failed checks"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Validation failures (selected range)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 28
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "None"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failures"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Failures",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (dataset, check) (max_over_time(breakingb_validation_failures_total[$__range]) - (last_over_time(breakingb_validation_failures_total[5m] offset $__range) or max_over_time(breakingb_validation_failures_total[$__range]) * 0)) > 0",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "legendFormat": "__auto"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "dataset": 0,
+              "check": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "dataset": "Dataset",
+              "check": "Check",
+              "Value": "Failures"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "row",
+      "title": "For engineers",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 36
+      },
+      "panels": [
+        {
+          "id": 14,
+          "type": "table",
+          "title": "Rows in each reference table",
+          "description": "PostgreSQL's estimates, the fewest first.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 12,
+            "w": 24,
+            "x": 0,
+            "y": 37
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Rows (estimated)"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "locale"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 200
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "sortBy": [
+              {
+                "displayName": "Rows (estimated)",
+                "desc": false
+              }
+            ]
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "max by (table) (last_over_time(breakingb_ref_rows[$__range]) and max_over_time(timestamp(breakingb_ref_rows)[$__range:5m]) >= scalar(max_over_time(max(timestamp(breakingb_ingest_check_every_seconds))[$__range:5m])) - 600)",
+              "instant": true,
+              "range": false,
+              "format": "table",
+              "legendFormat": "__auto"
+            }
+          ],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "indexByName": {
+                  "table": 0,
+                  "Value": 1
+                },
+                "renameByName": {
+                  "table": "Table",
+                  "Value": "Rows (estimated)"
+                }
+              }
+            }
+          ]
         }
       ]
     }

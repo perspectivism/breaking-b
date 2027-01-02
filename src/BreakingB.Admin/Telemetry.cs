@@ -49,6 +49,10 @@ public static class Telemetry
     private static readonly string[] HttpLabels = ["error.type", "http.request.method", "http.response.status_code", "http.route"];
     private static readonly string[] DatabaseLabels = ["db.client.connection.state", "error.type"];
 
+    // The .NET runtime's meter, of which only the process's memory is kept.
+    private const string Runtime = "System.Runtime";
+    private const string Memory = "dotnet.process.memory.working_set";
+
     /// <summary>The OTLP endpoint for metrics, or null when none is set, from the standard variables.</summary>
     public static Uri? MetricsEndpoint(Func<string, string?> setting) => Endpoint(setting, "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT");
 
@@ -64,15 +68,20 @@ public static class Telemetry
     /// <summary>The process: its unit, version and a fresh instance ID, so each run of a job is its own series.</summary>
     public static ResourceBuilder Resource(string unit, string? version) => ResourceBuilder.CreateEmpty().Service(unit, version);
 
-    /// <summary>Adds the unit, its version and a fresh instance ID to a resource.</summary>
+    /// <summary>
+    /// Adds the unit, its version, a fresh instance ID and the host's name to a resource. On Kubernetes the host's name is the
+    /// pod's, which an instance ID alone does not tell.
+    /// </summary>
     public static ResourceBuilder Service(this ResourceBuilder resource, string unit, string? version) =>
-        resource.AddService("breakingb-" + unit, "breakingb", version, autoGenerateServiceInstanceId: true);
+        resource.AddService("breakingb-" + unit, "breakingb", version, autoGenerateServiceInstanceId: true)
+            .AddAttributes([new KeyValuePair<string, object>("host.name", Environment.MachineName)]);
 
-    /// <summary>Metrics: Breaking B's, Npgsql's and the framework's, with only the labels named here.</summary>
+    /// <summary>Metrics: Breaking B's, Npgsql's, the framework's and the process's memory, with only the labels named here.</summary>
     /// <param name="frameworkMeters">The framework's meters to add, such as ASP.NET Core's.</param>
     public static MeterProviderBuilder Metrics(this MeterProviderBuilder builder, Func<string, string?> setting, params string[] frameworkMeters)
     {
-        builder.AddMeter(Own, Npgsql).AddMeter(frameworkMeters).AddMeter("System.Net.Http")
+        builder.AddMeter(Own, Npgsql).AddMeter(frameworkMeters).AddMeter("System.Net.Http", Runtime)
+            .AddView(i => i.Meter.Name == Runtime && i.Name != Memory ? MetricStreamConfiguration.Drop : null)
             .AddView(i => i.Name.StartsWith("http.", StringComparison.Ordinal) ? new MetricStreamConfiguration { TagKeys = HttpLabels } : null)
             .AddView(i => i.Name.StartsWith("db.client.", StringComparison.Ordinal) ? new MetricStreamConfiguration { TagKeys = DatabaseLabels } : null);
         if (MetricsEndpoint(setting) is { } endpoint)

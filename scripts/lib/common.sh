@@ -785,11 +785,10 @@ bb_model_settle() {
   done
 }
 
-# bb_models_settled: stop when a model has to be chosen and nobody could be
-# asked, with the whole command to run next. BB_ARGS holds this run's options.
+# bb_again: the command that runs this script again with the options in BB_AGAIN
+# in place of its own. BB_ARGS holds this run's options.
 BB_ARGS=()
-bb_models_settled() {
-  ((${#BB_AGAIN[@]})) || return 0
+bb_again() {
   local command=$0 args=() skip=0 arg
   # Piped into bash, the script has no path of its own.
   [[ $command == */* ]] || command=deploy.sh
@@ -802,8 +801,16 @@ bb_models_settled() {
       args+=("$arg")
     fi
   done
+  printf '%s' "$command"
+  printf ' %q' ${args[@]+"${args[@]}"} "${BB_AGAIN[@]}"
+}
+
+# bb_models_settled: stop when a model has to be chosen and nobody could be
+# asked, with the whole command to run next.
+bb_models_settled() {
+  ((${#BB_AGAIN[@]})) || return 0
   bb_die "Nothing was changed. Run this again with a model you choose from the list above, for example:
-  $command$(printf ' %q' "${args[@]}" "${BB_AGAIN[@]}")"
+  $(bb_again)"
 }
 
 # bb_version_at_least HAVE WANT: true when dotted version HAVE >= WANT.

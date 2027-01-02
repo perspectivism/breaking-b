@@ -275,13 +275,23 @@ public sealed class DrugAndZipTests : IAsyncLifetime
     [InlineData("Codes copyright 2026 Synthetic Association. The terms.", false)]
     [InlineData("Codes copyright © 1995 - 2026 Synthetic Association. The new terms.", false)]
     [InlineData("Codes copyright © 1995 - 2025 Another Association. The terms.", false)]
-    public async Task A_new_copyright_year_alone_keeps_the_acceptance(string shown, bool kept)
+    public Task A_new_copyright_year_alone_keeps_the_acceptance(string shown, bool kept) =>
+        KeepsAsync("Codes copyright © 1995 - 2025 Synthetic Association. The terms.", shown, kept);
+
+    // "(c)" also labels a clause, so only the word or the sign starts a copyright notice.
+    [Theory]
+    [Trait("Req", "CPT-10")]
+    [InlineData("Codes copyright (c) 2025 Synthetic Association. The terms.", "Codes copyright (c) 2026 Synthetic Association. The terms.", true)]
+    [InlineData("The terms: (a) use, (b) notice, (c) 2025 pages at most.", "The terms: (a) use, (b) notice, (c) 2026 pages at most.", false)]
+    public Task A_year_after_a_clause_label_is_a_term(string accepted, string shown, bool kept) => KeepsAsync(accepted, shown, kept);
+
+    private async Task KeepsAsync(string accepted, string shown, bool kept)
     {
         Drugs("/files/zip/october.zip", $"J0001,d,1 MG,10.5,20\n{Files.LevelOneShape},d,1 MG,9.5,20\n");
         Cms.Links(FakeCms.DrugPage, (October, LicenseLink));
-        License("Codes copyright © 1995 - 2025 Synthetic Association. The terms.");
+        License(accepted);
         await _bench.CheckAsync();
-        await AcceptAsync("Codes copyright © 1995 - 2025 Synthetic Association. The terms.");
+        await AcceptAsync(accepted);
 
         License(shown);
         await _bench.CheckAsync();

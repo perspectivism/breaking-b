@@ -212,6 +212,11 @@ input.code {
   display: block;
 }
 
+// CMS's file names have no spaces, and a phone has no room for a long one on one line.
+.source {
+  overflow-wrap: anywhere;
+}
+
 .coding-edits ul {
   margin: 0;
   padding-inline-start: var(--space-3);

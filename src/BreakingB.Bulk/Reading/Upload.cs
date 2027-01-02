@@ -170,6 +170,9 @@ public sealed record SkippedClaim(int Claim, string Position, string Reason) : R
     /// <summary>Whether it comes from a group of 837I claims, whatever its type of bill (EDI-02).</summary>
     public bool Institutional { get; init; }
 
+    /// <summary>Whether another insurer pays it, so that nothing in it needs a correction.</summary>
+    public bool OtherInsurer { get; init; }
+
     /// <summary>An 837 claim's control number, cut to 38 characters as a priced claim's is; null for a CSV claim.</summary>
     public string? ControlNumber { get; init; }
 

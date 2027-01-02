@@ -111,6 +111,7 @@ public static class ReasonCodes
     public const string ChargeZero = "charge_zero";
     public const string ClaimAdjustmentsNotAllocated = "claim_adjustments_not_allocated";
     public const string ClaimAnsweredAgain = "claim_answered_again";
+    public const string ClaimDeniedAgain = "claim_denied_again";
     public const string ClaimDeniedWhole = "claim_denied_whole";
     public const string ClaimNumbersShortened = "claim_numbers_shortened";
     public const string ClaimRepeated = "claim_repeated";

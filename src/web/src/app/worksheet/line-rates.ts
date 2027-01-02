@@ -10,6 +10,7 @@ import {
   systemName,
   whyNoAmount,
 } from '../results/view';
+import { payeeOf } from '../results/step-links';
 import { type LineDraft, type Worksheet, matches, problems, request, wholeDate } from './model';
 import { inputShapes } from '../core/input-shapes';
 import { WorksheetStore } from './worksheet-store';
@@ -33,6 +34,8 @@ export interface Rates {
   readonly lacks: readonly string[];
   /** Why Medicare denies a part of the line, such as the clinician's, while it pays the other (PS-04). */
   readonly denials?: readonly string[];
+  /** The parts Medicare pays nothing more for, such as "Hospital outpatient department: not paid separately" (PS-04). */
+  readonly unpaid?: readonly string[];
 }
 
 /** What a line shows of Medicare's rate before the claim is priced (WS-08). */
@@ -140,12 +143,10 @@ export function ratesOf(line: Line): LineRate {
   }
   const denied = all.flatMap(({ estimate }) => {
     const text = denialOf(estimate);
-    return text === null ? [] : [{ payee: estimate.payee, text }];
+    return text === null ? [] : [{ payee: payeeOf(estimate), text }];
   });
   const whose = ({ payee, text }: (typeof denied)[number]) =>
-    payee
-      ? `Medicare pays the ${payee === 'facility' ? 'hospital' : payee} nothing for this line. ${text}`
-      : text;
+    payee ? `Medicare pays the ${payee} nothing for this line. ${text}` : text;
   if (denied.length === all.length) {
     const reasons = [...new Set(denied.map((d) => d.text))];
     return {
@@ -155,37 +156,39 @@ export function ratesOf(line: Line): LineRate {
     };
   }
   // The rate of a part that is denied is not what Medicare pays for it: the part that is paid keeps its own.
-  const found = all.filter(({ estimate }) => denialOf(estimate) === null);
-  // A rate Medicare pays nothing of for another reason, such as a rental that has ended, is no rate for this line either.
-  const unpaid = found.map(({ estimate }) => {
+  const kept = all.filter(({ estimate }) => denialOf(estimate) === null);
+  // Nor is a rate Medicare pays nothing of for another reason: a rental that has ended, or a service packaged into another.
+  const paysNothing = ({ estimate }: (typeof all)[number]) => {
     const { allowed, medicarePayment } = estimate.amounts as Partial<
       Line['estimates'][number]['amounts']
     >;
     return allowed?.status === 'unavailable' && Number(medicarePayment?.value ?? 1) === 0;
-  });
-  if (found.length === line.estimates.length && unpaid.every(Boolean)) {
+  };
+  const found = kept.filter((o) => !paysNothing(o));
+  const unpaid = kept.filter(paysNothing);
+  const unsaid = amounts.filter((a) => !a.amount?.value).map((a) => whyNoAmount(line, a.estimate));
+  if (found.length === 0 && denied.length === 0 && !unsaid.some((why) => why.mark === 'caution')) {
     return {
       kind: 'none',
-      text: found[0].estimate.amounts['allowed'].reason?.text ?? '',
-      why: whyNoAmount(line, found[0].estimate),
+      text: unpaid[0].estimate.amounts['allowed'].reason?.text ?? '',
+      why: whyNoAmount(line, unpaid[0].estimate),
     };
   }
   const isNational = (e: Line['estimates'][number]) => e.facts.geographicBasis === 'national';
-  const national = found.every((o) => isNational(o.estimate));
+  const national = found.length > 0 && found.every((o) => isNational(o.estimate));
   // One fee schedule can pay a hospital and the clinician a part each (PS-04).
   const key = (e: Line['estimates'][number]) => `${e.paymentSystem}|${e.payee ?? ''}`;
   const systems = [...new Set(found.map((o) => key(o.estimate)))];
   const rates = systems.flatMap((paid): Rate[] => {
     const own = found.filter((o) => key(o.estimate) === paid);
-    const { paymentSystem: system, payee } = own[0].estimate;
+    const system = own[0].estimate.paymentSystem;
+    const payee = payeeOf(own[0].estimate);
     const shared = all.some((o) => o.estimate.paymentSystem === system && key(o.estimate) !== paid);
     const values = [...new Set(own.map((o) => o.value))];
     const name = (...parts: string[]) =>
       [
-        systems.length > 1 ? systemName(system) : '',
-        (shared || denied.length > 0) && payee
-          ? `paid to the ${payee === 'facility' ? 'hospital' : payee}`
-          : '',
+        systems.length > 1 || unpaid.length > 0 ? systemName(system) : '',
+        (shared || denied.length > 0) && payee ? `paid to the ${payee}` : '',
         ...parts,
         !national && own.every((o) => isNational(o.estimate)) ? 'national rate' : '',
       ]
@@ -241,12 +244,21 @@ export function ratesOf(line: Line): LineRate {
     lacks.add('Paid only with a first and last date');
   }
   const denials = [...new Set(denied.map(whose))];
+  const nothing = [
+    ...new Set(
+      unpaid.map(({ estimate }) => {
+        const { text } = whyNoAmount(line, estimate);
+        return `${systemName(estimate.paymentSystem)}: ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+      }),
+    ),
+  ];
   return {
     kind: 'rates',
     national,
     rates,
     lacks: [...lacks],
     ...(denials.length > 0 ? { denials } : {}),
+    ...(nothing.length > 0 ? { unpaid: nothing } : {}),
   };
 }
 

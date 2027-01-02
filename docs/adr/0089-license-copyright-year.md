@@ -20,7 +20,7 @@ On 2027-01-01 CMS changed the years of the text's copyright notice from "1995 - 
 
 Option 2, decided by the maintainer.
 
-- **The same terms.** Two texts state the same terms when they are equal once the years that directly follow "copyright", "©" or "(c)" are taken out. Any other difference, a date elsewhere in the text included, is a new text.
+- **The same terms.** Two texts state the same terms when they are equal once the years that directly follow "copyright" or "©" are taken out, with or without a "(c)" between. A "(c)" alone can label a clause, so a year after it is a term. Any other difference, a date elsewhere in the text included, is a new text.
 - **Both texts are kept.** The comparison reads the accepted text and the one CMS shows from the database. If either is missing, they count as different.
 - **One rule.** The function `release.same_terms` decides it for serving, downloads, the license pages and contractors' terms.
 - **The record.** The acceptance keeps the checksum of the text that was read and accepted. When a text with only a new year is first read, the audit log records both checksums.

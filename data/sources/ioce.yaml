@@ -1,7 +1,8 @@
 dataset: ioce
-version: 2
-# Version 2 reads the lists of codes the imaging and off-campus modifiers apply to; releases read before lack them.
-readAgainBelow: 2
+version: 3
+# Version 2 reads the lists of codes the imaging and off-campus modifiers apply to, and version 3 those that packaging
+# needs; releases read before lack them.
+readAgainBelow: 3
 title: Integrated Outpatient Code Editor data files
 landingPages:
   - https://www.cms.gov/medicare/coding-billing/outpatient-code-editor-oce/quarterly-release-files
@@ -44,7 +45,10 @@ files:
       version_id: { column: VERSION_ID, type: text }
   # Bilateral kinds from the physician fee schedule, and the device-intensive procedures whose termination takes the
   # device offset first (IOCE specification, section 5.3.1); the CT scans and X-rays whose payment older equipment lowers
-  # (5.19); and what a nonexcepted off-campus department is paid for in full or through another APC (under 5.24.1).
+  # (5.19); what a nonexcepted off-campus department is paid for in full or through another APC (under 5.24.1); and the
+  # lists that decide packaging: what a comprehensive APC leaves out (5.6.3), what critical care packages and a service
+  # with status indicator S, T or V packages (5.4, 5.6), separate procedures among the inpatient ones, therapy paid under
+  # the physician fee schedule, advance care planning and software add-on codes.
   - table: ioce_code
     member: 'Data_HCPCS\.txt'
     format: csv
@@ -107,6 +111,80 @@ files:
         }
       coinsurance_na:
         { column: COINS_NA, type: choice, values: { "0": "0", "1": "1" } }
+      addon_software:
+        { column: ADDON_SAAS, type: choice, values: { "0": "0", "1": "1" } }
+      advance_care_planning:
+        {
+          column: ADVANCED_CARE_PLANNING,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      annual_wellness_visit:
+        {
+          column: ANNUAL_WELLNESS_VISIT,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      comprehensive_exclusion:
+        { column: CAPC_EXCLUSION, type: choice, values: { "0": "0", "1": "1" } }
+      critical_care_ancillary:
+        {
+          column: CRITICAL_CARE_ANCILLARY,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      radiosurgery_planning:
+        {
+          column: CAPC_SRS_PLAN_AND_PREP,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      separate_procedure:
+        {
+          column: SEPARATE_PROCEDURE,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+      stv_packaged:
+        { column: STV_PACKAGED, type: choice, values: { "0": "0", "1": "1" } }
+      therapy_conditional:
+        {
+          column: THERAPY_CONDITIONALLY_PAID,
+          type: choice,
+          values: { "0": "0", "1": "1" },
+        }
+    ignoreLike: ["[A-Z0-9_]+"]
+  # Software add-on codes and the procedures they go with (edit 106).
+  - table: ioce_addon_software
+    member: 'Map_Addon_Saas\.txt'
+    format: csv
+    dates: { linkQuarterOnward: true }
+    fields:
+      add_on: { column: ADDON, type: code }
+      primary_code: { column: ADDON_PRIMARY, type: code }
+      lo_version: { column: LO_VERSION, type: number }
+      hi_version: { column: HI_VERSION, type: number }
+  # Each comprehensive procedure's rank, which addendum J gives too but not for a code new since the final rule.
+  - table: ioce_comprehensive
+    member: 'Data_CAPC\.txt'
+    format: csv
+    dates: { linkQuarterOnward: true }
+    fields:
+      code: { column: HCPCS, type: code }
+      lo_version: { column: LO_VERSION, type: number }
+      hi_version: { column: HI_VERSION, type: number }
+      rank: { column: RANK, type: number }
+    ignoreLike: ["[A-Z0-9_]+"]
+  # The device part of a device-intensive procedure's rate, in cents (section 5.3.1).
+  - table: ioce_device_offset
+    member: 'Offset_HCPCS\.txt'
+    format: csv
+    dates: { linkQuarterOnward: true }
+    fields:
+      code: { column: HCPCS, type: code }
+      lo_version: { column: LO_VERSION, type: number }
+      hi_version: { column: HI_VERSION, type: number }
+      offset_amount: { column: AMOUNT, type: number }
     ignoreLike: ["[A-Z0-9_]+"]
   # The modifiers that exclude a line from the multiple procedure discount (IOCE specification, section 5.3.1).
   - table: ioce_modifier

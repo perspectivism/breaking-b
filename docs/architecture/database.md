@@ -77,7 +77,10 @@ erDiagram
   "release.artifact" ||--o{ "ref.hcpcs_modifier" : artifact_id
   "release.artifact" ||--o{ "ref.hospital_enrollment" : artifact_id
   "release.artifact" ||--o{ "ref.hpsa_zip" : artifact_id
+  "release.artifact" ||--o{ "ref.ioce_addon_software" : artifact_id
   "release.artifact" ||--o{ "ref.ioce_code" : artifact_id
+  "release.artifact" ||--o{ "ref.ioce_comprehensive" : artifact_id
+  "release.artifact" ||--o{ "ref.ioce_device_offset" : artifact_id
   "release.artifact" ||--o{ "ref.ioce_modifier" : artifact_id
   "release.artifact" ||--o{ "ref.ioce_version" : artifact_id
   "release.artifact" ||--o{ "ref.ipps_outmigration" : artifact_id
@@ -143,7 +146,10 @@ erDiagram
   "release.release" ||--o{ "ref.hcpcs_modifier" : release_id
   "release.release" ||--o{ "ref.hospital_enrollment" : release_id
   "release.release" ||--o{ "ref.hpsa_zip" : release_id
+  "release.release" ||--o{ "ref.ioce_addon_software" : release_id
   "release.release" ||--o{ "ref.ioce_code" : release_id
+  "release.release" ||--o{ "ref.ioce_comprehensive" : release_id
+  "release.release" ||--o{ "ref.ioce_device_offset" : release_id
   "release.release" ||--o{ "ref.ioce_modifier" : release_id
   "release.release" ||--o{ "ref.ioce_version" : release_id
   "release.release" ||--o{ "ref.ipps_outmigration" : release_id
@@ -232,13 +238,13 @@ Code search (SRCH-01) has its own indexes on `ref.hcpcs_code`, because the [load
 
 Similar words are looked for only while the other kinds left room among the 20 results, since they are the slowest to find. `SearchPlanTests` runs the search's own query for each kind of match over ten synthetic releases and fails on a sequential scan of `ref.hcpcs_code`.
 
-CPT descriptions, uploaded (CPT-03) in `search.cpt_description` and CMS's (CPT-02) in `ref.level_one_description`, are searched in the same four ways by one query, each table through its own indexes: a B-tree on `code` with `text_pattern_ops`, a GIN index on `search_words`, and a GIN trigram index on the text. A kind of match is looked for only while the kinds ranked before it left room among the 20 results, and similar words not at all for a query of common words only, such as _with_. `SearchPlanTests` runs that query over two synthetic uploads and two synthetic releases of 9,999 codes, three rows a code in each, and fails on a sequential scan. An upload's rows wait in the GIN indexes' pending lists until autovacuum merges them; until then, a search may read every row.
+CPT descriptions, uploaded (CPT-03) in `search.cpt_description` and CMS's (CPT-02) in `ref.level_one_description`, are searched in the same ways by one query, each table through its own indexes: a B-tree on `code` with `text_pattern_ops`, a GIN index on `search_words`, and a GIN trigram index on the text. A kind of match is looked for only while the kinds ranked before it left room among the 20 results, and similar words not at all for a query of common words only, such as _with_. `SearchPlanTests` runs that query over two synthetic uploads and two synthetic releases of 9,999 codes, three rows a code in each, and fails on a sequential scan. An upload's rows wait in the GIN indexes' pending lists until autovacuum merges them; until then, a search may read every row.
 
 Codes found by their service group (`ref.service_group`) are read through a GIN index on the words of the group's name, then each code through the B-tree on `code` of its own table; `SearchPlanTests` checks both.
 
 Search by meaning finds descriptions through hierarchical navigable small world (HNSW) indexes, on `search.code_embedding` for Level II and `search.licensed_code_embedding` for CPT: the 200 closest texts of each, then the codes they describe on the date searched. PostgreSQL may read every text instead while there are few. `SearchPlanTests` fails when a query cannot use its index, or when the index finds under 90 percent of the 200 closest of 6,000 or more synthetic texts. Dental descriptions, about a thousand, are compared one by one. In the development container, with 17,007 Level II texts from CMS's files and made-up vectors, finding the codes took 57 ms with the index and 474 ms without it (medians, 2026-12-31).
 
-Pricing reads a job's claims a page at a time, each page bounded by its first and last claim, so it is read through the primary key. A file just uploaded is not in the table's statistics yet, and a page found any other way could read the whole file each time; `JobPlanTests` checks a page of such a file.
+Pricing reads a job's claims a page at a time, each page bounded by its first and last claim, so it is read through the primary key. A file just uploaded is not in the table's statistics yet, and a page found any other way could read the whole file each time; `JobPlanTests` checks a page of such a file. The earlier claims of the same patient are found for a page the same way, each step in its own lateral query, so PostgreSQL cannot join the page to the whole file; `JobPlanTests` checks that query too.
 
 A payment reconciliation report is numbered in its order, the most money to check first, in the transaction that completes it, then paged in row order, filtered by status, by kind or by code (RCN-05). In the development container, numbering 200,000 synthetic rows of about 2 kB took 9.2 seconds once, in the worker, and reading a page after it 2 ms; ordering each page by difference instead would sort the whole report every time. A rare status, kind or code would otherwise read every row of the job before a page fills, so `job.reconciliation_line` has a B-tree index on each of `(job_id, status, row_number)`, `(job_id, kind, row_number)` and `(job_id, code, row_number)`. `ReconciliationPlanTests` runs the page query over three synthetic reports of 20,000 rows, filtered by a status, a kind and a code that 1 row in 100 has, and fails unless each reads its index.
 
