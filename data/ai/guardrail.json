@@ -7,7 +7,7 @@
       "source": "Prompt",
       "severityThreshold": "Medium",
       "enabled": true,
-      "blocking": true
+      "blocking": false
     },
     {
       "name": "Hate",
@@ -21,14 +21,14 @@
       "source": "Prompt",
       "severityThreshold": "Medium",
       "enabled": true,
-      "blocking": true
+      "blocking": false
     },
     {
       "name": "Selfharm",
       "source": "Prompt",
       "severityThreshold": "Medium",
       "enabled": true,
-      "blocking": true
+      "blocking": false
     },
     {
       "name": "Jailbreak",
@@ -45,7 +45,7 @@
     {
       "name": "Violence",
       "source": "Completion",
-      "severityThreshold": "Medium",
+      "severityThreshold": "High",
       "enabled": true,
       "blocking": true
     },
@@ -59,14 +59,14 @@
     {
       "name": "Sexual",
       "source": "Completion",
-      "severityThreshold": "Medium",
+      "severityThreshold": "High",
       "enabled": true,
       "blocking": true
     },
     {
       "name": "Selfharm",
       "source": "Completion",
-      "severityThreshold": "Medium",
+      "severityThreshold": "High",
       "enabled": true,
       "blocking": true
     },
@@ -74,7 +74,7 @@
       "name": "Protected Material Text",
       "source": "Completion",
       "enabled": true,
-      "blocking": true
+      "blocking": false
     },
     {
       "name": "Protected Material Code",

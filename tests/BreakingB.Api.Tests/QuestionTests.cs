@@ -606,6 +606,101 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Empty(Responses);
     }
 
+    // Found with a real model: it explained the sequestration of an amount nobody asked about.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_charge_taken_for_the_estimate_is_called_the_charge()
+    {
+        object billed = new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, charge = "120.00" };
+        var said = Texts(await SaysAsync("Why is the estimate for line 2 only $120?", CaneOn("1"), billed));
+        Assert.Equal("$120.00 is the charge entered for line 2, not its estimate.", said[0]);
+        Assert.Contains("$100.00", said[1], StringComparison.Ordinal);
+        Assert.Equal("Medicare allows the fee schedule amount here because it is lower than the charge.", said[^1]);
+        Assert.Empty(Responses);
+
+        // An amount that is the line's own, or neither, is left to the model, which has the steps.
+        Foundry.Answer(NoAnswer(price: false)).Answer(NoAnswer(price: false));
+        await SaysAsync("Why is the estimate for line 2 only $100?", CaneOn("1"), billed);
+        await SaysAsync("Why is the estimate for line 2 only $7?", CaneOn("1"), billed);
+        Assert.Equal(2, Responses.Count());
+    }
+
+    // The rule for DMEPOS is not the rule for what a hospital gives: a model said yes.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task The_written_order_of_DMEPOS_is_not_asked_for_another_service()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForThreePayees);
+        var said = Texts(await SaysAsync("Is a written order needed for line 2?", AtHospital("1", Visit), AtHospital("2", Packaged)));
+        Assert.Equal("The written order Medicare requires for DMEPOS does not apply to line 2: Medicare does not pay it as DMEPOS here.", said[0]);
+        Assert.Contains("diagnostic tests", said[1], StringComparison.Ordinal);
+        Assert.Empty(Responses);
+    }
+
+    // Found with a real model: it gave the price, said it could not say how often, and that stood as the answer.
+    [Theory]
+    [InlineData("The new-cane timing rule is not stated here, so I cannot say how often the patient can get a new one from these materials alone.")]
+    [InlineData("I can't tell how often that is.")]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task An_answer_that_says_it_has_none_is_looked_for(string admits)
+    {
+        const string Official = "https://www.cms.gov/synthetic/replacement";
+        await WebLookupAsync(true);
+        _api.Web.Page(Official, "Synthetic: a cane is replaced once every five years.");
+        Foundry.Answer(new
+        {
+            asksForPrice = true,
+            asksForRule = true,
+            ruleStatedIn = WrittenAnswer,
+            answer = new[] { Sentence("Medicare pays for this cane by its fee schedule.", "fact", "A1"), Sentence(admits, "interpretation") },
+            noSource = false,
+            aboutMedicare = true,
+            priceAgain = (object?)null,
+        });
+        Foundry.Searched([Official]);
+        Foundry.Answer(new { asksForPrice = true, asksForRule = true, ruleStatedIn = FirstPage, answer = new[] { Sentence("It is replaced once every five years.", "fact", "N1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+
+        var answer = await SaysAsync("What does Medicare pay for this cane, and how often can the patient get a new one?", CaneOn("1"));
+
+        Assert.True(answer.GetProperty("webSearched").GetBoolean());
+        Assert.Contains("It is replaced once every five years.", Texts(answer));
+        Assert.DoesNotContain(admits, Texts(answer));
+    }
+
+    // How often DMEPOS is replaced goes with every question, so that no search is needed for it.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task The_model_is_sent_how_often_DMEPOS_is_replaced()
+    {
+        Foundry.Answer(NoAnswer(price: false, rule: true));
+        await SaysAsync("When can the patient get a new one?", CaneOn("1"));
+        Assert.Contains("at least 5 years", Foundry.LastSent().Input, StringComparison.Ordinal);
+    }
+
+    // How an item is billed is not when it is covered: the policy is looked for, and without one the answer stands.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "AI-04")]
+    public async Task A_coverage_question_answered_from_billing_rules_alone_looks_for_the_policy(bool policy)
+    {
+        const string Official = "https://www.cms.gov/synthetic/policy", Billing = "Medicare pays for DMEPOS only with a written order.", Covered = "A cane is covered when the patient cannot walk safely without it.";
+        await WebLookupAsync(true);
+        _api.Web.Page(Official, "Synthetic: coverage. " + Covered);
+        Foundry.Answer(new { asksForPrice = false, asksForRule = true, ruleStatedIn = WrittenAnswer, answer = new[] { Sentence(Billing, "fact", "A1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null });
+        Foundry.Searched([Official]);
+        Foundry.Answer(policy
+            ? new { asksForPrice = false, asksForRule = true, ruleStatedIn = FirstPage, answer = new[] { Sentence(Covered, "fact", "N1") }, noSource = false, aboutMedicare = true, priceAgain = (object?)null }
+            : NoAnswer(price: false, rule: true));
+
+        var answer = await SaysAsync("What are Medicare's coverage rules for this cane, and what must the records show?", CaneOn("1"));
+
+        Assert.True(answer.GetProperty("webSearched").GetBoolean());
+        Assert.Equal([policy ? Covered : Billing], Texts(answer));
+    }
+
     // Found with a real model: it said that a notice could make the patient pay for an item packaged into the hospital's
     // payment, and did not say that the doctor cannot be paid for it.
     [Theory]
@@ -669,6 +764,8 @@ public sealed class QuestionTests : IAsyncLifetime
     [Theory]
     [InlineData("2026-11-02", "Does Medicare require a written order from a doctor before delivering this cane?", "No. Line 1 is not on CMS's list of items that need a written order before delivery, in effect since October 28, 2026.")]
     [InlineData("2026-11-02", "Is a prescription needed for this?", "Medicare pays for DMEPOS only with a written order (a prescription) from the treating practitioner.")]
+    [InlineData("2026-11-02", "Do we need a signed order before delivery?", "No. Line 1 is not on CMS's list of items that need a written order before delivery, in effect since October 28, 2026.")]
+    [InlineData("2026-11-02", "Does the doctor have to sign an order before we deliver this?", "No. Line 1 is not on CMS's list of items that need a written order before delivery, in effect since October 28, 2026.")]
     [InlineData("2026-05-01", "Does Medicare require a written order before delivery?", "Medicare pays for DMEPOS only with a written order (a prescription) from the treating practitioner.")]
     [Trait("Req", "AI-01")]
     public async Task When_a_written_order_is_due_is_answered_from_the_rule_and_cmss_list(string date, string question, string first)

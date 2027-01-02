@@ -35,6 +35,7 @@ public sealed record Unavailable(string Reason, string Message)
     public static readonly Unavailable DailyLimit = new("daily_limit", "Today's web lookup limit is reached. It resets at 00:00 UTC.");
     public static readonly Unavailable DailySearches = new("daily_searches", "Today's billable search threshold is reached. It resets at 00:00 UTC.");
     public static readonly Unavailable BatchLimit = new("batch_limit", "Skipped: batch limit reached.");
+    public static readonly Unavailable Filtered = new("filtered", "Foundry's content filter stopped this, so there is no answer. Medical wording can set it off: try other words.");
     public static readonly Unavailable Blocked = new("blocked", "Foundry's safety checks took this for an attempt to change the AI's instructions, so it was not answered.");
 
     /// <summary>Those that can stop a call to the model, for one read back by its reason.</summary>
@@ -85,8 +86,8 @@ public sealed record AiRequest(string Feature, string Role, string PromptVersion
 /// <summary>The model's reply, with the model that gave it and its ledger entry (AI-08).</summary>
 public sealed record AiReply(string Text, string? Model, Guid Usage)
 {
-    /// <summary>Whether Foundry's guardrails reported a prompt or document attack, even without blocking it (AI-08).</summary>
-    public bool Flagged { get; init; }
+    /// <summary>Why Foundry's guardrail rules the reply out: an attack it reported, even without blocking it, or a filter that blocked (AI-08).</summary>
+    public Unavailable? Stopped { get; init; }
 }
 
 /// <summary>Texts to embed (AI-02). Search text is the only free text; everything else is loaded data.</summary>
@@ -181,14 +182,14 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
             ClientResult<ResponseResult> result = await foundry.Responses().CreateResponseAsync(Options(request, deployment, settings.MaxOutputTokens), cancellationToken);
             var value = result.Value;
             var text = value.GetOutputText() ?? "";
-            var flagged = Flagged(result.GetRawResponse().Content);
+            var stopped = Stopped(result.GetRawResponse().Content);
             var model = Named(request.Role, value.Model);
-            return (new AiReply(text, model, usage) { Flagged = flagged },
-                new Used(model, value.Usage?.InputTokenCount, value.Usage?.OutputTokenCount, null) { Problem = flagged ? null : Unfinished(value) ?? (text.Length == 0 ? Unavailable.Failed : null) });
+            return (new AiReply(text, model, usage) { Stopped = stopped },
+                new Used(model, value.Usage?.InputTokenCount, value.Usage?.OutputTokenCount, null) { Problem = stopped is not null ? null : Unfinished(value) ?? (text.Length == 0 ? Unavailable.Failed : null) });
         }, cancellationToken);
 
         // A detected attack is refused even when the guardrail only annotates it: the reply is never used.
-        return reply is { Flagged: true } ? Unavailable.Blocked : new AiOutcome(reply, problem) { Detail = detail };
+        return reply is { Stopped: { } stopped } ? stopped : new AiOutcome(reply, problem) { Detail = detail };
     }
 
     /// <summary>
@@ -204,6 +205,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     /// </summary>
     private static Unavailable? Unfinished(ResponseResult value) =>
         value.IncompleteStatusDetails?.Reason == ResponseIncompleteStatusReason.MaxOutputTokens ? Unavailable.CutOff
+        : value.IncompleteStatusDetails?.Reason == ResponseIncompleteStatusReason.ContentFilter ? Unavailable.Filtered
         : value.Status is null or ResponseStatus.Completed ? null
         : Unavailable.Failed;
 
@@ -543,7 +545,7 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
         // A token was obtained, so 401 and 403 are about the account's role, not its sign-in (Microsoft Learn, "Configure
         // keyless authentication with Microsoft Entra ID", Troubleshooting).
         Unavailable Refusal(ClientResultException e) =>
-            BlockedInput(e) ? Unavailable.Blocked
+            BlockedInput(e) ? StoppedInput(e)
             : e.Status is 400 or 403 && call.Destination == Destinations.WebSearch ? Unavailable.SearchRefused
             : e.Status switch { 401 or 403 => Unavailable.NoAccess, 404 => Unavailable.NoDeployment, _ => Unavailable.Failed };
 
@@ -646,31 +648,74 @@ public sealed class Gate(NpgsqlDataSource database, Foundry foundry, TimeProvide
     }
 
     /// <summary>
-    /// Whether a reply's guardrail annotations report a user prompt attack (<c>jailbreak</c>) or a document attack
-    /// (<c>indirect_attack</c>), or a block. They are in the Foundry extension <c>content_filters</c>, which the SDK does
-    /// not type (Microsoft Learn, "Use the Azure OpenAI Responses API", Handle guardrails and content filtering).
+    /// Why the guardrail's annotations rule a reply out, or null: a user prompt attack (<c>jailbreak</c>) or a document attack
+    /// (<c>indirect_attack</c>), also one only annotated, or another filter that blocked. They are in the Foundry extension
+    /// <c>content_filters</c>, which the SDK does not type (Microsoft Learn, "Use the Azure OpenAI Responses API", Handle
+    /// guardrails and content filtering). What a filter only annotates, such as anatomy in a question, stops nothing.
     /// </summary>
-    private static readonly string[] Attacks = ["indirect_attack", "jailbreak"];
-
-    internal static bool Flagged(BinaryData raw)
+    internal static Unavailable? Stopped(BinaryData raw)
     {
         try
         {
             using var document = JsonDocument.Parse(raw);
-            if (!document.RootElement.TryGetProperty("content_filters", out var filters) || filters.ValueKind != JsonValueKind.Array)
+            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("content_filters", out var filters) || filters.ValueKind != JsonValueKind.Array)
             {
-                return false;
+                return null;
             }
 
-            return filters.EnumerateArray().Any(f =>
-                (f.TryGetProperty("blocked", out var blocked) && blocked.ValueKind == JsonValueKind.True)
-                || (f.TryGetProperty("content_filter_results", out var results) && results.ValueKind == JsonValueKind.Object
-                    && Attacks.Any(k => results.TryGetProperty(k, out var r) && r.ValueKind == JsonValueKind.Object
-                        && r.TryGetProperty("detected", out var detected) && detected.ValueKind == JsonValueKind.True)));
+            var (attack, filtered) = Filters(filters);
+            return attack ? Unavailable.Blocked
+                : filtered ? Unavailable.Filtered
+                : filters.EnumerateArray().Any(f => f.ValueKind == JsonValueKind.Object && f.TryGetProperty("blocked", out var blocked) && blocked.ValueKind == JsonValueKind.True) ? Unavailable.Filtered
+                : null;
         }
         catch (JsonException)
         {
-            return false;
+            return null;
+        }
+    }
+
+    private static readonly string[] Attacks = ["indirect_attack", "jailbreak"];
+
+    // Whether any result in the filters' JSON, at any depth, is a detected attack, and whether any other filter blocked.
+    private static (bool Attack, bool Filtered) Filters(JsonElement json)
+    {
+        var (attack, filtered) = (false, false);
+        if (json.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in json.EnumerateArray())
+            {
+                var inner = Filters(item);
+                (attack, filtered) = (attack || inner.Attack, filtered || inner.Filtered);
+            }
+        }
+        else if (json.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in json.EnumerateObject().Where(p => p.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array))
+            {
+                var inner = Filters(property.Value);
+                var of = Attacks.Contains(property.Name);
+                (attack, filtered) = (attack || inner.Attack || (of && (Is(property.Value, "detected") || Is(property.Value, "filtered"))), filtered || inner.Filtered || (!of && Is(property.Value, "filtered")));
+            }
+        }
+
+        return (attack, filtered);
+
+        static bool Is(JsonElement of, string name) =>
+            of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+    }
+
+    // Which filter refused an input: an attack, unless Foundry's error names only other filters.
+    private static Unavailable StoppedInput(ClientResultException e)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(e.GetRawResponse()!.Content);
+            return Filters(document.RootElement) is (false, true) ? Unavailable.Filtered : Unavailable.Blocked;
+        }
+        catch (JsonException)
+        {
+            return Unavailable.Blocked;
         }
     }
 

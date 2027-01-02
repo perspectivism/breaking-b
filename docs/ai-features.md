@@ -82,7 +82,25 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 
 ## Prompt Shields
 
-`scripts/ai-setup.sh` and `deploy.sh` create a Foundry guardrail named `breaking-b` and give it to every model deployment they make. It blocks attacks typed in a prompt and attacks hidden in a document, which Foundry leaves off by default, and keeps Foundry's other default filters ([`data/ai/guardrail.json`](../data/ai/guardrail.json)). `ai-setup.sh` reads the guardrail back from Azure and deploys no model unless document attacks are blocked. Running either script again restores the guardrail. A deployment of your own, given with `--<role>-deployment`, is not changed; the script says when it lacks the protection and how to turn it on.
+`scripts/ai-setup.sh` and `deploy.sh` create a Foundry guardrail named `breaking-b` and give it to every model deployment they make. It blocks attacks typed in a prompt and attacks hidden in a document, which Foundry leaves off by default, and keeps Foundry's other default filters ([`data/ai/guardrail.json`](../data/ai/guardrail.json)). `ai-setup.sh` reads the guardrail back from Azure and deploys no model unless document attacks are blocked. Running either script again puts the guardrail back as the file has it. A deployment of your own, given with `--<role>-deployment`, is not changed; the script says when it lacks the protection and how to turn it on.
+
+### Change what is blocked
+
+Medical questions name anatomy, injuries and self-harm, so the filters for those get in the way as little as Azure allows:
+
+| Filter | Questions and the pages sent with them (`Prompt`) | The AI's answers (`Completion`) |
+| --- | --- | --- |
+| `Selfharm`, `Sexual`, `Violence` | Never blocked | Blocked at high severity only |
+| `Hate` | Blocked at medium and high severity, Foundry's default | The same |
+| `Jailbreak`, `Indirect Attack` | Always blocked |  |
+| `Protected Material Text`, `Protected Material Code` |  | Never blocked |
+
+To tighten a filter, edit its entry in `data/ai/guardrail.json` and run `scripts/ai-setup.sh` again; for Azure, run `deploy/scripts/deploy.sh` from the same copy of the repository, since a release's own `deploy.sh` has that release's file.
+
+- `"blocking": true` refuses what the filter finds; `false` lets it through.
+- `"severityThreshold"` is the lowest severity that is blocked. The names run opposite to the strictness: `"High"` blocks the least, `"Medium"` is Foundry's default, and `"Low"` blocks the most.
+
+Keep `"blocking": true` for the four content filters on answers: Azure lets [only customers it has approved](https://learn.microsoft.com/azure/foundry-classic/openai/how-to/content-filters) turn it off (read 2027-01-02). Keep both attack filters blocking too: `ai-setup.sh` deploys no model without the one for documents. When a filter blocks something, Breaking B says that Foundry's content filter stopped it, or that it was taken for an attack.
 
 ## Plain-language explanations
 

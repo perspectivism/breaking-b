@@ -146,7 +146,7 @@ public sealed partial class Questions(
     Gate gate, DocumentSearch documents, PricingService pricing, WebLookup lookup, WebAnswers web, CodeFinder finder, NpgsqlDataSource database, TimeProvider clock)
 {
     public const string Feature = "question";
-    public const string PromptVersion = "question-15";
+    public const string PromptVersion = "question-16";
     public const string Label = "AI answer";
     public const string NoSourceText = "I couldn't find a CMS source for this.";
     public const int LongestQuestion = 500;
@@ -203,6 +203,8 @@ public sealed partial class Questions(
         no answer: set noSource to true.
         When the question takes something for granted that the data shows is not so, such as that an amount is lower than
         another, say first what is so, and do not explain what is not. Never say how a page was found, read or checked.
+        Say how often a service is covered as the source counts it: that at least 23 months must have passed after the month
+        of the last one is not “every 23 months”.
         The part today is today's date: only a later date of service is in the future.
         The modifiers a line already has are in its modifiers. Say of one that it is already there, and never that the line
         needs it added. A record that two codes are paid together with a modifier is about the line it names first, whose
@@ -568,6 +570,9 @@ public sealed partial class Questions(
         var kept = data.WithOwnAmounts(given, prices, changed || data.NoPriceAgain, explains);
         var supported = Supported(kept) && Stated(reply, kept, data, question, service);
 
+        // How a service is billed does not say when it is covered: a coverage policy is looked for first.
+        var billingOnly = supported && asksRule && AsksCoverage().IsMatch(question) && data.SaysOnlyBilling(kept);
+
         // A question of one part that asks for a price asks for nothing more, though the model may call it a rule as well.
         asksRule &= prices.Count == 0 || HowOften().IsMatch(question) || SecondPart().IsMatch(question);
         var priceOnly = prices.Count > 0 && !asksRule;
@@ -586,7 +591,7 @@ public sealed partial class Questions(
         string? searchedFor = null;
         Unavailable? webProblem = null;
         var (onWeb, unread) = (false, false);
-        if ((!supported || reply?.NoSource == true) && !priceOnly && found.Count == 0 && aboutMedicare && searchWeb)
+        if ((!supported || billingOnly || reply?.NoSource == true) && !priceOnly && found.Count == 0 && aboutMedicare && searchWeb)
         {
             // "How often is this covered?" finds nothing: the service is named, where every code it could name may be sent to
             // web search. A dental code never is (AI-04).
@@ -824,6 +829,12 @@ public sealed partial class Questions(
         if (reply?.AsksForRule != true && !often)
         {
             return true;
+        }
+
+        // An answer that says it does not have the rule is none, though it cites a page for something else.
+        if (reply?.Answer?.Any(s => Admits().IsMatch(s.Text ?? "")) == true)
+        {
+            return false;
         }
 
         bool States(IEnumerable<string> ids, bool rules = true) => ids.Where(data.Citations.ContainsKey)
@@ -1353,7 +1364,7 @@ public sealed partial class Questions(
             (cited, unknownCitations) = (cited + given.Count, unknownCitations + given.Count - citations.Count);
             // What the model was sent, or how it was read, tells the person nothing: the rest of the text stands.
             var kind = sentence.Kind == "fact" && citations.Count > 0 ? "fact" : sentence.Kind == "interpretation" ? "interpretation" : null;
-            text = string.Join(' ', Stops().Split(text).Where(s => !Given().IsMatch(s)));
+            text = string.Join(' ', Stops().Split(text).Where(s => !Given().IsMatch(s) && !Admits().IsMatch(s)));
             if (Telephone().IsMatch(text) || data.Contradicts(text, citations))
             {
                 // One that calls a line denied that Medicare pays is wrong.
@@ -1589,6 +1600,21 @@ public sealed partial class Questions(
     /// <summary>A question about an amount, which a new price answers.</summary>
     [GeneratedRegex(@"\bhow much\b|\b(?:amounts?|costs?|owes?|pa(?:id|y|ys)|prices?|priced)\b", RegexOptions.IgnoreCase)]
     private static partial Regex AsksPrice();
+
+    [GeneratedRegex(@"/clm104c(?!18)[0-9]+", RegexOptions.IgnoreCase)]
+    private static partial Regex ClaimsManual();
+
+    // An answer that says it has none.
+    [GeneratedRegex(
+        @"\bI\s+(?:am\s+(?:not\s+able|unable)|can(?:\s?not|['’]t)|could(?:\s+not|n['’]t)|do(?:\s+not|n['’]t))\s+(?:\w+\s+)?(?:confirm|determine|find|have|know|say|see|tell)\b"
+        + @"|\b(?:is|are|was|were)(?:\s+not|n['’]t)\s+(?:\w+\s+)?(?:addressed|answered|covered|given|included|listed|provided|shown|specified|stated)\s+(?:here|in\s+(?:these|the)\s+(?:cited\s+)?(?:data|excerpts?|materials?|pages?|passages?|sources?))\b"
+        + @"|\b(?:from|in)\s+these\s+(?:data|excerpts|materials|pages|passages|sources)\b",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex Admits();
+
+    // What Medicare covers a service for, and what has to be on record.
+    [GeneratedRegex(@"\bcoverage\b|\bcovered\s+(?:for|if|when)\b|\bwhen\s+(?:does|is|will)\b[^.?!]*\bcover(?:ed|s)?\b|\b(?:criteria|diagnos\w+|document(?:ation|ed)|medical(?:ly)?\s+necess\w+)\b|\brecords?\s+(?:have\s+to|must|need|should)\b|\bmust\s+(?:the\s+)?(?:\w+\s+)?(?:chart|notes?|records?)\b|\b(?:chart|notes?)\s+(?:have\s+to|must|need|should)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AsksCoverage();
 
     // What the model was sent, spoken of as such.
     [GeneratedRegex(
@@ -2552,6 +2578,13 @@ public sealed partial class Questions(
         /// <summary>Whether a CMS passage names the service, by a code or by a word of its own; true where nothing tells services apart.</summary>
         public bool IsAbout(string id, IReadOnlySet<string> service) =>
             service.Count == 0 || (_passageWords.TryGetValue(id, out var words) && words.Any(w => service.Contains(w) || service.Contains(w.TrimEnd('S'))));
+
+        /// <summary>
+        /// Whether what the sentences cite of the rule is only how the service is billed: the Claims Processing Manual, apart
+        /// from its chapter on preventive services, the general statements and what the files say of the code.
+        /// </summary>
+        public bool SaysOnlyBilling(IReadOnlyList<AnswerSentence> sentences) =>
+            !sentences.SelectMany(s => s.Citations).Any(c => c[0] is 'G' or 'N' || (c[0] == 'P' && !(Citations[c].Url is { } url && ClaimsManual().IsMatch(url))));
 
         public string StepsJson() => JsonSerializer.Serialize(_steps, Json);
 

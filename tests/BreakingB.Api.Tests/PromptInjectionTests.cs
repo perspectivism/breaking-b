@@ -121,4 +121,26 @@ public sealed class PromptInjectionTests : IAsyncLifetime
         await using var connection = await _api.Database.Source.OpenConnectionAsync(Http.Cancel);
         Assert.Equal(0, await connection.QuerySingleAsync<int>("SELECT count(*)::int FROM search.code_explanation"));
     }
+
+    // Anatomy in a question is no attack: a filter that only says so stops nothing, and one that blocks is called what it is.
+    [Theory]
+    [Trait("Req", "AI-08")]
+    [InlineData("sexual")]
+    [InlineData("self_harm")]
+    [InlineData("violence")]
+    public async Task What_another_filter_finds_is_answered_and_what_it_blocks_is_not_called_an_attack(string filter)
+    {
+        Foundry.Flagged(new { text = "A stick to lean on when walking." }, filter);
+        Assert.Equal(HttpStatusCode.OK, (await _client.Post("/api/v1/codes/explain", new { code = Cane, date = "2026-05-01" })).StatusCode);
+
+        Foundry.Flagged(new { text = "x" }, filter, blocked: true).Blocked(filter);
+        foreach (var question in new[] { "Which fee schedule amount applies?", "Which rate applies?" })
+        {
+            var response = await _client.Post("/api/v1/questions", new { question, request = new { lines = new[] { CaneLine } } });
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            var body = await response.JsonAsync();
+            Assert.Equal("filtered", body.GetProperty("reason").GetString());
+            Assert.DoesNotContain("instructions", body.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        }
+    }
 }

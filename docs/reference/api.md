@@ -2491,7 +2491,7 @@ Response `200`:
   "searchedFor": null,
   "priceAgain": null,
   "model": "gpt-6-luna-2026-01-01",
-  "promptVersion": "question-15"
+  "promptVersion": "question-16"
 }
 ```
 

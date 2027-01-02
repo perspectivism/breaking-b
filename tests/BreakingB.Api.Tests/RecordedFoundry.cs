@@ -55,19 +55,26 @@ public sealed class RecordedFoundry : HttpMessageHandler
     /// <summary>Of the codes found next, these are for the service.</summary>
     public RecordedFoundry Picks(params string[] codes)
     {
-        _picks.Enqueue(new { codes });
+        _picks.Enqueue(new { codes, written = false });
+        return this;
+    }
+
+    /// <summary>The same, where the model writes the codes themselves in place of their IDs.</summary>
+    public RecordedFoundry PicksByCode(params string[] codes)
+    {
+        _picks.Enqueue(new { codes, written = true });
         return this;
     }
 
     private object? Found(string body) =>
         body.Contains("\"code_question\"", StringComparison.Ordinal) ? _wants.TryDequeue(out var wants) ? wants : new { asksForCode = false, service = (string?)null, searches = Array.Empty<string>(), onlyCode = false }
         : body.Contains("\"code_searches\"", StringComparison.Ordinal) ? _names.TryDequeue(out var names) ? names : new { searches = Array.Empty<string>() }
-        : body.Contains("\"code_choice\"", StringComparison.Ordinal) ? _picks.TryDequeue(out var picks) ? Ids((dynamic)picks, body) : new { codes = Array.Empty<string>() }
+        : body.Contains("\"code_choice\"", StringComparison.Ordinal) ? _picks.TryDequeue(out var picks) ? Ids((dynamic)picks, body) : new { ids = Array.Empty<string>() }
         : null;
 
     // A test names the codes; the model names the IDs they were sent with.
     private static object Ids(dynamic picks, string body) =>
-        new { codes = ((string[])picks.codes).Select(c => System.Text.RegularExpressions.Regex.Match(System.Text.RegularExpressions.Regex.Replace(body, @"\\+u0022", "\""), $"id\\W+(C[0-9]+)\\W+code\\W+{c}\\b").Groups[1].Value).ToArray() };
+        picks.written ? new { ids = (string[])picks.codes } : (object)new { ids = ((string[])picks.codes).Select(c => System.Text.RegularExpressions.Regex.Match(System.Text.RegularExpressions.Regex.Replace(body, @"\\+u0022", "\""), $"id\\W+(C[0-9]+)\\W+code\\W+{c}\\b").Groups[1].Value).ToArray() };
 
     /// <summary>Answers the next request with a recorded body.</summary>
     public RecordedFoundry Reply(string file, HttpStatusCode status = HttpStatusCode.OK)
@@ -122,15 +129,16 @@ public sealed class RecordedFoundry : HttpMessageHandler
     /// <paramref name="attack"/> is <c>jailbreak</c> or <c>indirect_attack</c>, in the <c>content_filters</c> shape
     /// Microsoft Learn documents for the Responses API.
     /// </summary>
-    public RecordedFoundry Flagged(object reply, string attack)
+    /// <param name="blocked">Whether the filter blocked; otherwise it only says what it found.</param>
+    public RecordedFoundry Flagged(object reply, string attack, bool blocked = false)
     {
         var body = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Recorded", "response-text.json")))!;
         body["output"]![0]!["content"]![0]!["text"] = System.Text.Json.JsonSerializer.Serialize(reply, ApiFactory.Json);
         body["content_filters"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
         {
             ["source_type"] = "prompt",
-            ["blocked"] = false,
-            ["content_filter_results"] = new System.Text.Json.Nodes.JsonObject { [attack] = new System.Text.Json.Nodes.JsonObject { ["filtered"] = false, ["detected"] = true } },
+            ["blocked"] = blocked,
+            ["content_filter_results"] = new System.Text.Json.Nodes.JsonObject { [attack] = new System.Text.Json.Nodes.JsonObject { ["filtered"] = blocked, ["detected"] = true } },
         });
         var json = body.ToJsonString();
         _replies.Enqueue(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
@@ -164,10 +172,25 @@ public sealed class RecordedFoundry : HttpMessageHandler
     }
 
     /// <summary>Refuses the next request as Foundry does when its guardrails block the input: HTTP 400 with the code <c>content_filter</c>.</summary>
-    public RecordedFoundry Blocked()
+    /// <param name="filter">The filter the error names as the one that stopped it, such as <c>sexual</c>; none when it names none.</param>
+    public RecordedFoundry Blocked(string? filter = null)
     {
-        const string Json = """{"error":{"code":"content_filter","message":"The response was filtered due to the prompt triggering content management policy."}}""";
-        _replies.Enqueue(() => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(Json, Encoding.UTF8, "application/json") });
+        var error = new System.Text.Json.Nodes.JsonObject { ["code"] = "content_filter", ["message"] = "The response was filtered due to the prompt triggering content management policy." };
+        if (filter is not null)
+        {
+            error["content_filters"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+            {
+                ["blocked"] = true,
+                ["content_filter_results"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["jailbreak"] = new System.Text.Json.Nodes.JsonObject { ["detected"] = false, ["filtered"] = false },
+                    [filter] = new System.Text.Json.Nodes.JsonObject { ["filtered"] = true, ["severity"] = "high" },
+                },
+            });
+        }
+
+        var json = new System.Text.Json.Nodes.JsonObject { ["error"] = error }.ToJsonString();
+        _replies.Enqueue(() => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
         return this;
     }
 

@@ -1,6 +1,12 @@
 {
   "$comment": "Breaking B's own written answers to the general questions of Ask about this price (AI-01), in its own words. No model writes them. Each sentence names the sources that state it; a sentence without one is about Breaking B itself. Change a sentence only after reading its source again, and record when it was read. The amounts in the allowed amount example are CMS's own. The statements answer no general question by themselves: they go with every question a model answers, and Breaking B uses them in its own answers about one line. The codes of ordersBeforeDelivery are those of CMS's list from its effective date: when CMS publishes a new one, replace the codes, the date and the retrieval date together.",
   "sources": {
+    "cfr-410-32": {
+      "title": "Code of Federal Regulations, title 42",
+      "section": "410.32(a)",
+      "url": "https://www.ecfr.gov/current/title-42/section-410.32",
+      "retrieved": "2027-01-02"
+    },
     "cfr-410-38": {
       "title": "Code of Federal Regulations, title 42",
       "section": "410.38(d)",
@@ -11,6 +17,12 @@
       "title": "Code of Federal Regulations, title 42",
       "section": "410.42(a)",
       "url": "https://www.ecfr.gov/current/title-42/section-410.42",
+      "retrieved": "2027-01-02"
+    },
+    "cfr-414-210": {
+      "title": "Code of Federal Regulations, title 42",
+      "section": "414.210(f)",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.210",
       "retrieved": "2027-01-02"
     },
     "cfr-416-164": {
@@ -437,6 +449,19 @@
         {
           "text": "For power mobility devices and the other items on CMS's Required Face-to-Face Encounter and Written Order Prior to Delivery List, the supplier must have the written order before delivery.",
           "sources": ["cfr-410-38", "cms-order-list"]
+        }
+      ]
+    },
+    {
+      "question": "How often does Medicare replace DMEPOS, such as a cane, walker, wheelchair or brace, and when can the patient get a new one?",
+      "sentences": [
+        {
+          "text": "Medicare pays for a new item in place of durable medical equipment, a prosthetic or an orthotic once the patient has used it for its whole reasonable useful lifetime, or earlier when it is lost, stolen or damaged beyond repair.",
+          "sources": ["cfr-414-210"]
+        },
+        {
+          "text": "The reasonable useful lifetime is at least 5 years, unless CMS's instructions set another one for the item. It counts from the day the item was delivered.",
+          "sources": ["cfr-414-210"]
         }
       ]
     }

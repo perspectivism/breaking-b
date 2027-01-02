@@ -8,8 +8,9 @@ namespace BreakingB.Ai;
 /// <summary>
 /// Answers about a line that its own result and one rule settle (AI-01, ADR 0092): that a question takes an amount for
 /// another than it is, who can be billed for an item packaged into a facility's payment, and when a DMEPOS item needs its
-/// written order. Asked the same, a model agreed that Medicare allows less where it does not, said that a notice could make
-/// the patient pay for a packaged item, and left out when the order is due. No model writes these and nothing is sent.
+/// written order. Asked the same, a model agreed that Medicare allows less where it does not, explained a charge as if it
+/// were the estimate, said that a notice could make the patient pay for a packaged item, and asked for the written order of
+/// DMEPOS for a hospital's drug. No model writes these and nothing is sent.
 /// </summary>
 internal static partial class LineRules
 {
@@ -19,6 +20,7 @@ internal static partial class LineRules
     private static readonly string[] CenterPackaging = ["cfr-416-164"];
     private static readonly string[] CenterInFull = ["ch14-full-payment"];
     private static readonly string[] Orders = ["cfr-410-38"];
+    private static readonly string[] TestOrders = ["cfr-410-32"];
     private static readonly string[] OrdersFirst = ["cfr-410-38", "cms-order-list"];
     private static readonly string[] OrderList = ["cms-order-list"];
 
@@ -29,7 +31,7 @@ internal static partial class LineRules
     {
         var lines = result.Lines.Where(l => named.Count == 0 || named.Contains(l.Id, StringComparer.Ordinal)).ToList();
         return lines.Count == 0 ? null
-            : (supposes ? null : NotLess(question, lines) ?? NotZero(question, lines, named) ?? Packaged(question, result, lines, named)) ?? WrittenOrder(question, lines);
+            : (supposes ? null : NotLess(question, lines) ?? NotCharge(question, lines, named) ?? NotZero(question, lines, named) ?? Packaged(question, result, lines, named)) ?? WrittenOrder(question, lines);
     }
 
     // "Why does Medicare allow less than the fee schedule amount?", where it allows all of it.
@@ -56,17 +58,51 @@ internal static partial class LineRules
         return Written(says, question);
     }
 
-    // "Why does line 2 show $0?", where no amount of it is zero.
-    private static AnswerResponse? NotZero(string question, List<LineBodyResult> lines, IReadOnlyList<string> named)
+    // "Why is the estimate for line 2 only $60?", where $60 is the charge entered and the estimate is another amount.
+    private static AnswerResponse? NotCharge(string question, List<LineBodyResult> lines, IReadOnlyList<string> named)
     {
-        if (named.Count == 0 || !Why().IsMatch(question) || !Zero().IsMatch(question)
-            || lines.Exists(l => l.Estimates.Count == 0 || l.Estimates.Any(e => !Values(e).Any() || Values(e).Any(v => Number(v) == 0))))
+        if (named.Count == 0 || !Why().IsMatch(question) || !OfEstimate().IsMatch(question) || SaysCharge().IsMatch(question)
+            || lines is not [{ Input.Charge: { Length: > 0 } charge, Estimates.Count: > 0 } line]
+            || Amount().Matches(question) is not [var said] || Number(said.Groups[1].Value) != Number(charge)
+            || line.Estimates.Any(e => !Values(e).Any() || Values(e).Any(v => Number(v) == Number(charge))))
         {
             return null;
         }
 
-        return Written([.. lines.SelectMany(l => ClaimAmounts.OfLine(l).Select((p, n) => new WrittenSentence($"{(n == 0 ? $"Line {l.Id} is not $0.00. " : "")}{(p.Payee is { } payee ? $"To the {payee}: " : "")}{p.Text}", [])))], question);
+        var lower = line.Estimates.All(e => e.Amounts.GetValueOrDefault("allowed")?.Value is { } allowed && allowed == e.Amounts.GetValueOrDefault("feeSchedule")?.Value && Number(allowed) < Number(charge));
+        List<WrittenSentence> says = [new($"{Dollars(charge)} is the charge entered for line {line.Id}, not its estimate.", []), .. Comes(line)];
+        if (lower)
+        {
+            says.Add(new("Medicare allows the fee schedule amount here because it is lower than the charge.", []));
+        }
+
+        return Written(says, question);
     }
+
+    private static IEnumerable<WrittenSentence> Comes(LineBodyResult line) =>
+        ClaimAmounts.OfLine(line).Select(p => new WrittenSentence($"{(p.Payee is { } payee ? $"To the {payee}: " : "")}{p.Text}", []));
+
+    // "Why does line 2 show $0?", where no amount of it is zero, or only what Medicare pays before the deductible is met.
+    private static AnswerResponse? NotZero(string question, List<LineBodyResult> lines, IReadOnlyList<string> named)
+    {
+        if (named.Count == 0 || !Why().IsMatch(question) || !Zero().IsMatch(question)
+            || lines.Exists(l => l.Estimates.Count == 0 || l.Estimates.Any(e => !Values(e).Any() || Settled(e).Any(v => Number(v) == 0))))
+        {
+            return null;
+        }
+
+        List<WrittenSentence> says = [.. lines.SelectMany(l => Comes(l).Select((s, n) => n == 0 ? s with { Text = $"Line {l.Id} is not $0.00. {s.Text}" } : s))];
+        if (lines.Exists(l => l.Estimates.Any(e => Values(e).Any(v => Number(v) == 0))))
+        {
+            says.Add(new("Medicare's payment is $0.00 only while none of the yearly deductible is paid: the patient then pays the whole allowed amount.", []));
+        }
+
+        return Written(says, question);
+    }
+
+    // The amounts, without what Medicare pays before the yearly deductible is met.
+    private static IEnumerable<string> Settled(EstimateBody estimate) =>
+        estimate.Amounts.SelectMany(a => (a.Value.Scenarios ?? []).Where(s => a.Key != "medicarePayment" || s.Deductible != "notMet").Select(s => (string?)s.Value).Append(a.Value.Value)).OfType<string>();
 
     private static IEnumerable<string> Values(EstimateBody estimate) =>
         estimate.Amounts.Values.SelectMany(a => (a.Scenarios ?? []).Select(s => (string?)s.Value).Append(a.Value)).OfType<string>();
@@ -132,8 +168,22 @@ internal static partial class LineRules
     // before the claim.
     private static AnswerResponse? WrittenOrder(string question, List<LineBodyResult> lines)
     {
-        if (!Order().IsMatch(question) || !Needed().IsMatch(question) || OfTheOrderItself().IsMatch(question)
-            || lines.Exists(l => l.Estimates.Count == 0 || l.Estimates.Any(e => e.PaymentSystem != "dmepos")))
+        if (!Order().IsMatch(question) || !Needed().IsMatch(question) || OfTheOrderItself().IsMatch(question) || lines.Exists(l => l.Estimates.Count == 0))
+        {
+            return null;
+        }
+
+        if (lines.TrueForAll(l => l.Estimates.All(e => e.PaymentSystem != "dmepos")))
+        {
+            // Asked of a hospital's item, a model answered with the rule for DMEPOS.
+            return !SaysWritten().IsMatch(question) ? null : Written(
+            [
+                new($"The written order Medicare requires for DMEPOS does not apply to {ClaimAmounts.Lines([.. lines.Select(l => l.Id)])}: Medicare does not pay {(lines.Count == 1 ? "it" : "them")} as DMEPOS here.", Orders),
+                new("Other services can need an order of their own. Most diagnostic tests, for example, must be ordered by the practitioner treating the patient.", TestOrders),
+            ], null);
+        }
+
+        if (lines.Exists(l => l.Estimates.Any(e => e.PaymentSystem != "dmepos")))
         {
             return null;
         }
@@ -175,6 +225,18 @@ internal static partial class LineRules
     private static decimal Number(string value) => decimal.Parse(value, NumberStyles.Number, CultureInfo.InvariantCulture);
 
     private static string Dollars(string value) => ClaimAmounts.Dollars(Number(value));
+
+    [GeneratedRegex(@"\$\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)")]
+    private static partial Regex Amount();
+
+    [GeneratedRegex(@"\b(?:allow(?:ed|s)?|amount|cost|estimated?|paid|pay(?:ment|s)?|price[ds]?|rate|reimburse\w*)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex OfEstimate();
+
+    [GeneratedRegex(@"\bcharg(?:e[ds]?|ing)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SaysCharge();
+
+    [GeneratedRegex(@"\b(?:DMEPOS|prescriptions?|WOPD|written)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SaysWritten();
 
     [GeneratedRegex(@"\b(?:below|less|lower|under)\b[^.?!]*\bfee\s+schedule\b", RegexOptions.IgnoreCase)]
     private static partial Regex Less();
@@ -225,6 +287,6 @@ internal static partial class LineRules
     private static partial Regex Delivery();
 
     // What an order says, who signs it and how long it lasts are other rules; so are prior authorization and replacement.
-    [GeneratedRegex(@"\b(?:authoriz\w+|contain\w*|dates?|dated|diagnos\w+|electronic\w*|elements?|expir\w*|how\s+(?:long|many|often)|includ\w+|modifiers?|new\s+(?:order|prescription)|renew\w*|replac\w+|say|sign\w*|telehealth|verbal|who|whose)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:authoriz\w+|contain\w*|dates?|dated|diagnos\w+|electronic\w*|elements?|expir\w*|how\s+(?:long|many|often)|includ\w+|modifiers?|new\s+(?:order|prescription)|renew\w*|replac\w+|say|sign\w*(?!\s+(?:(?:an?|the)\s+)?(?:written\s+)?(?:order|prescription)\b[^.?!]*\b(?:deliver|ship))|telehealth|verbal|who|whose)\b", RegexOptions.IgnoreCase)]
     private static partial Regex OfTheOrderItself();
 }

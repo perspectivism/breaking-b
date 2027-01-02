@@ -15,7 +15,7 @@ namespace BreakingB.Ai;
 /// </summary>
 public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, SemanticSearch search, TimeProvider clock)
 {
-    public const string PromptVersion = "code-finder-2";
+    public const string PromptVersion = "code-finder-3";
 
     /// <summary>The most wordings searched for besides the person's own, and the most codes the model picks from.</summary>
     public const int MostNames = 4;
@@ -57,11 +57,13 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
     private const string PickInstructions =
         """
         The first part holds what a person typed, the second the service or item they want the billing code for, and the
-        third the codes a search found, with their descriptions. Return the IDs of the codes that are for that service or
-        item, the best first, at most eight. Include its add-on codes. Leave out codes for another body part, another service
+        third the codes a search found, each with an ID such as C1. Return the IDs of the codes that are for that service or
+        item, the best first, at most eight. Many descriptions are clipped and abbreviated: read them with what you know of
+        the code itself. Include its add-on codes. Leave out codes for another body part, another service
         or another item. When the person did not say which body region, side or size, include the codes for each one the list
         has, not only for one. When several codes have the same description, use what you know of them to take the ones for
-        what was asked and leave out the rest, such as those for another size of joint. Return none when none is for it.
+        what was asked and leave out the rest, such as those for another size of joint. Take a code for the service in general when none is for the exact case, such as
+        how the injury came about or how old the patient is. Return none only when no code is for that service.
         """;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -97,8 +99,8 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["codes"],
-          "properties": { "codes": { "type": "array", "items": { "type": "string" } } }
+          "required": ["ids"],
+          "properties": { "ids": { "type": "array", "items": { "type": "string" } } }
         }
         """));
 
@@ -205,9 +207,16 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
             return new Found([], [], names, problem);
         }
 
-        // Only IDs that were sent count.
-        var byId = found.Select((item, i) => (Id: $"C{i + 1}", Item: item)).ToDictionary(x => x.Id, x => x.Item, StringComparer.Ordinal);
-        var chosen = (Read<Picked>(picked.Reply!.Text)?.Codes ?? []).Where(byId.ContainsKey).Distinct(StringComparer.Ordinal).Select(id => byId[id]).Take(MostPicked).ToList();
+        // Only what was sent counts, by its ID or, as a model may write in its place, by the code.
+        var sent = found.SelectMany((item, i) => new[] { (Key: $"C{i + 1}", Item: item), (Key: item.Code, Item: item) }).ToDictionary(x => x.Key, x => x.Item, StringComparer.OrdinalIgnoreCase);
+        var chosen = (Read<Picked>(picked.Reply!.Text)?.Ids ?? []).Select(id => sent.GetValueOrDefault(id.Trim())).OfType<SearchItem>().DistinctBy(i => i.Code).Take(MostPicked).ToList();
+        if (chosen.Count == 0)
+        {
+            // What the words themselves name is no guess: asked the same thing three times, a model picked the codes once
+            // and none of them twice.
+            chosen = [.. results[0].Items.Where(i => i.Matched is "exact" or "group").Take(MostPicked)];
+        }
+
         return new Found(chosen, chosen.Count > 0 ? [] : [.. found.Take(WebFindings.MostCandidates)], names, null) { Model = picked.Reply.Model };
     }
 
@@ -258,5 +267,5 @@ public sealed partial class CodeFinder(NpgsqlDataSource database, Gate gate, Sem
 
     private sealed record Named(IReadOnlyList<string>? Searches);
 
-    private sealed record Picked(IReadOnlyList<string>? Codes);
+    private sealed record Picked(IReadOnlyList<string>? Ids);
 }

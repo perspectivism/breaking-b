@@ -631,6 +631,35 @@ public sealed class WebLookupTests : IAsyncLifetime
         Assert.Contains("zimmer frame that folds", Foundry.Finder[0], StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public async Task A_code_picked_by_itself_and_not_its_ID_counts_where_it_was_sent()
+    {
+        await TestCatalog.CodesAsync(_api.Database.Source);
+        Foundry.Names("walker, folding").PicksByCode("E0135", "E9999");
+
+        var found = await (await _client.Post(Path, new { approved = true, items = new[] { Item("4", CodeField, "zimmer frame that folds") } })).JsonAsync();
+
+        Assert.Equal("E0135", Assert.Single(Field(found, "4", "code").GetProperty("codes").EnumerateArray()).GetString());
+        Assert.Equal(0, Responses);
+    }
+
+    // Found with a real model: asked for the same words three times, it picked none of the codes twice.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public async Task What_the_words_themselves_name_is_found_though_the_model_picks_nothing()
+    {
+        await TestCatalog.CodesAsync(_api.Database.Source);
+        await TestCatalog.ServiceGroupsAsync(_api.Database.Source);
+
+        var found = await (await _client.Post(Path, new { approved = true, items = new[] { Item("4", CodeField, "office visit") } })).JsonAsync();
+
+        var field = Field(found, "4", "code");
+        Assert.Equal("found", field.GetProperty("status").GetString());
+        Assert.Equal(["G2082", "G2212"], field.GetProperty("codes").EnumerateArray().Select(c => c.GetString()).Order(StringComparer.Ordinal));
+        Assert.Equal(0, Responses);
+    }
+
     // A page says it in other words than the person's, and one that only has their letters inside a word is not about it.
     [Fact]
     [Trait("Req", "AI-04")]

@@ -803,7 +803,7 @@ ACCOUNT_ID=$(jq -r .id <<<"$ACCOUNT_JSON")
 if ((${#WANTED[@]})); then
   BB_WAITING="Turning on Prompt Shields" az rest --method put --url "$(foundry_url "$ACCOUNT_ID/raiPolicies/$GUARDRAIL")" \
     --headers Content-Type=application/json --body "$(jq -c '{properties: .}' "$(bb_root)/data/ai/guardrail.json")" -o none ||
-    bb_die "Azure did not accept the guardrail that turns on Prompt Shields; see the message above. No model was deployed. Run this script again to go on."
+    bb_die "Azure did not accept the guardrail that turns on Prompt Shields; see the message above. No model was deployed. If you changed data/ai/guardrail.json, compare it with docs/ai-features.md, Change what is blocked. Then run this script again."
   record "guardrail=$SUBSCRIPTION/$GROUP/$RESOURCE/$GUARDRAIL"
   # What Azure holds now, not what was sent.
   GUARDRAIL_JSON=$(bb_az_read rest --method get --url "$(foundry_url "$ACCOUNT_ID/raiPolicies/$GUARDRAIL")") || GUARDRAIL_JSON=""

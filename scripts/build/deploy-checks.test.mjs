@@ -37,6 +37,17 @@ test("the guardrail of every model deployment blocks attacks typed in a prompt a
       ),
       name,
     );
+
+  // Azure lets everyone stop blocking on what is sent, and only customers it has approved on what comes back.
+  for (const name of ["Hate", "Selfharm", "Sexual", "Violence"])
+    for (const source of ["Prompt", "Completion"]) {
+      const filter = contentFilters.find((f) => f.name === name && f.source === source);
+      assert.ok(filter.enabled, name);
+      assert.ok(
+        filter.blocking || source === "Prompt",
+        `${name}: Azure refuses an answer filter that does not block`,
+      );
+    }
 });
 
 const pod = (pool) => ({
