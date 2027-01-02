@@ -483,6 +483,12 @@
       "nextSteps": ["enterInput"]
     },
     {
+      "code": "drug_340b_paid_at_cost",
+      "text": "Medicare pays this drug at hospitals' average cost, so modifier JG does not lower the rate.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "drug_340b_rate_unknown",
       "text": "Breaking B cannot work out the 340B rate of {code}: {why}.",
       "summary": "The 340B rate of the drug cannot be worked out from what CMS publishes.",
@@ -1204,7 +1210,7 @@
     },
     {
       "code": "psf_wage_index",
-      "text": "CMS's OPPS impact file for {year} does not list hospital {ccn}, so its wage index and rural status were worked out from its Provider Specific File record and the inpatient wage index tables, as CMS's OPPS Pricer works them out.",
+      "text": "CMS's OPPS impact file for {year} does not list hospital {ccn}, so its wage index and rural status were worked out from its Provider Specific File record and CMS's wage index tables, as CMS's OPPS Pricer works them out.",
       "summary": "The hospital's wage index was worked out from its Provider Specific File record, as CMS's OPPS Pricer does.",
       "appliesTo": ["label"],
       "nextSteps": []

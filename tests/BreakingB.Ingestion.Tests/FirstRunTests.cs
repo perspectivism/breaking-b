@@ -26,11 +26,11 @@ public sealed class FirstRunTests
         // rule addenda, the hospital impact file and the inpatient wage index tables have a year on each of two rule pages.
         // The taxonomy crosswalk is not even listed until an Admin confirms the NUCC notice (ADR 0047).
         var expected = datasets.Where(d => d is not ("anesthesia-base-units" or "provider-taxonomy" or "seasonal-vaccines")).SelectMany(d =>
-            d is "asc-code-pairs" or "asc-rule" or "clinical-lab" or "contractor-fees-first-coast" or "covid-vaccine-administration" or "ioce" or "ncci-add-on" or "opps" or "opps-apc" ? [$"{d} held license"]
+            d is "asc-code-pairs" or "asc-rule" or "clinical-lab" or "contractor-fees-first-coast" or "covid-vaccine-administration" or "ioce" or "ncci-add-on" or "opps" or "opps-apc" or "opps-drug-costs" ? [$"{d} held license"]
             : d.StartsWith("ncci-", StringComparison.Ordinal) || d == "opps-rule" ? [$"{d} held license", $"{d} held license"]
             // Last year's transmittal is listed and not loaded.
             : d == "lab-travel-rate" ? [$"{d} discovered", $"{d} published"]
-            : d is "asc-wage-index" or "ipps-wage-index" or "opps-hospitals" ? [$"{d} published", $"{d} published"]
+            : d is "asc-wage-index" or "ipps-wage-index" or "opps-hospitals" or "opps-wage-index" ? [$"{d} published", $"{d} published"]
             : new[] { $"{d} published" });
         Link(FakeCms.AmbulancePage, "CY 2027 File (ZIP)", "ambulance.zip", Files.Release(Files.AmbulanceMember, Files.Ambulance()));
         Link(FakeCms.DrugPage, "October 2026 Medicare Part B Payment Limit Files", "drugs.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20\n")));
@@ -100,7 +100,16 @@ public sealed class FirstRunTests
             bench.Cms.File($"/files/zip/{year}-impacts.zip", Files.Zip(
                 ($"{year} {kind} OPPS Hospital Impact File.csv", OppsSourceTests.Impact(year == "2027" ? "Cost of Living Adjustment," : "", $"990001,Synthetic Medical Center,99,1,0,{(year == "2027" ? "1," : "")}1.0,1,RURAL,ESC,1%,0.2,$1.00,$1.00,$1.00,1,NONE,3,N,1")),
                 ("padding", new byte[100_000])));
-            bench.Cms.Links($"{OppsRules}/{rule}", ($"{year} {kind} OPPS Addenda", $"/license/ama?file={addenda}"), ($"{year} {kind} OPPS Facility Specific Impacts", $"/files/zip/{year}-impacts.zip"));
+            bench.Cms.Links($"{OppsRules}/{rule}", ($"{year} {kind} OPPS Addenda", $"/license/ama?file={addenda}"), ($"{year} {kind} OPPS Facility Specific Impacts", $"/files/zip/{year}-impacts.zip"),
+                // The drug cost statistics are read from 2027, and wait for the license too.
+                ($"{year} {kind} OPPS Cost Statistics Files", $"/license/ama?file=/files/zip/{year}-costs.zip"));
+            bench.Cms.Page($"https://www.cms.gov/license/ama?file=/files/zip/{year}-costs.zip", "<h1>The terms.</h1>");
+
+            // The year's wage index lists, on its policy files page (ADR 0090).
+            Link($"https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/{(year == "2026" ? "2026-1" : year)}", $"{year} FR OPPS Supplemental Wage Index and Transitional Wage Index File", $"{year}-wage-lists.zip", Files.Zip(
+                ("508-Version-Supplemental Wage Index.csv", System.Text.Encoding.UTF8.GetBytes($"Provider,Supplemental Wage Index Flag,Supplemental Wage Index (CY {int.Parse(year, System.Globalization.CultureInfo.InvariantCulture) - 1} wage used in CY {year} wage index calculation),\n990001,1,1.0,\n")),
+                ("508-Version-Transitional Exception WI.csv", System.Text.Encoding.UTF8.GetBytes($"Provider,Supplemental Wage Index Flag,Supplemental Wage Index (CY {int.Parse(year, System.Globalization.CultureInfo.InvariantCulture) - 1} wage used in CY {year} wage index calculation),Special Payment Indicator,Special Wage Index,\n990002,1,1.0,1,0.9,\n")),
+                ("padding", new byte[100_000])));
         }
 
         Link(OpsfPage, "PSF Parquet (July 2026)", "psf-parquet-july-2026.zip", Files.Zip(

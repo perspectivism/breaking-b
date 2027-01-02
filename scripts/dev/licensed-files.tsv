@@ -1,6 +1,6 @@
 # The licensed tier's files (TST-04): path under data/licensed/, address, SHA-256. scripts/dev/fetch-licensed.sh
 # downloads them and refuses any whose hash differs. Each address was read from its CMS or First Coast page and its
-# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17, the vaccine and ASC code pair files on 2026-12-18, RVU27A, PFREV27A and Transmittal R11772OTN on 2026-12-19). When a publisher replaces a file, review the new one, then change its line here,
+# file matched this hash on 2026-12-16 (chapter 4 and the code editor files on 2026-12-17, the vaccine and ASC code pair files on 2026-12-18, RVU27A, PFREV27A and Transmittal R11772OTN on 2026-12-19, the wage index lists, cost statistics and January 2027 drug prices on 2027-01-02). When a publisher replaces a file, review the new one, then change its line here,
 # the test that reads it, and the licensed artifacts table in docs/specification/dataset-inventory.md together.
 2010anesbase.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2010anesbase.zip	19bd4115f854e04b3bbc9f2fa59ea70f623e78762e93bd4996896d8536e5817b
 2011anesbasefin.zip	https://www.cms.gov/medicare/medicare-fee-for-service-payment/feeschedulegeninfo/downloads/2011anesbasefin.zip	4d94a38083e2e40096ca9e04c20628dc688cd1a0da13c3afc96e0c59b0b6aeb9
@@ -12,6 +12,7 @@
 2026-2027-seasonal-vaccine-price-file.zip	https://www.cms.gov/files/zip/2026-2027-seasonal-vaccine-price-file.zip	11a3dad6fe626a644d4b0f8d8fe33265afa3d1b52aa141a09df25beacb35fcb6
 2026-asc-wage-index.zip	https://www.cms.gov/files/zip/fy-2026-pre-reclass-wage-index-use-calculating-payments-effective-services-furnished-beginning.zip-0	9ac99fd19aa6deaaf8d51ee3d0069c03b04ee3a4bf035b5b85ba9a12e5da7564
 2026-covid-vaccine-administration.zip	https://www.cms.gov/files/zip/2026-geographically-adjusted-payment-rates-covid-19-vaccine-administration-home-additional-payment.zip	90557059f7d873dc6774f0b9ad189461b9b54cfa68c5bdff1afda0bc2e2aaac0
+2026-fr-opps-supplemental-wage-index-transitional-wage-index-file.zip	https://www.cms.gov/files/zip/2026-fr-opps-supplemental-wage-index-transitional-wage-index-file.zip	70f38049b13a9985c8dbac999622e0cecf84ac0e0a49ee50239b9dfbd26df1e1
 2026-nfrm-opps-addenda.zip	https://www.cms.gov/files/zip/2026-nfrm-opps-addenda.zip	602a0d556468ce036f1d2f0bce8872ec8610c526504893ba0fa0fb414212cff0
 2026-nfrm-opps-facility-specific-impacts.zip	https://www.cms.gov/files/zip/2026-nfrm-opps-facility-specific-impacts.zip	cb66b1678423c06f97bc3995fa5fcf2182f7771bb77e4a3820f7c7ac68f65377
 2026-vaccine-administration.zip	https://www.cms.gov/files/zip/2026-geographically-adjusted-payment-rates-influenza-pneumococcal-hepatitis-b-home-additional.zip	c159986b85bc540898fd0e5fbe16b08e7982c6db375c49eb4c5f9050a5f341aa
@@ -19,12 +20,15 @@
 2027-covid-vaccine-administration.zip	https://www.cms.gov/files/zip/2027-geographically-adjusted-payment-rates-covid-19-vaccine-administration-home-additional-payment.zip	7fd276986c29caaeb03b66686e7a92873fed6800b068e367dc0b260a39b4f992
 2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip	https://www.cms.gov/files/zip/2027-fr-addendum-aa-bb-dd1-dd2-ee-ff-updated-11-10-2026.zip	6d9ff6a5078b1f8c1ebaf62668fa15764926ab28445d2081a89193a09343f51c
 2027-fr-opps-addenda-updated-11-10-2026.zip	https://www.cms.gov/files/zip/2027-fr-opps-addenda-updated-11-10-2026.zip	1cec7b3867cc48e464b0303b153915f625509597ce1aa029d89f329e2740ebee
+2027-fr-opps-cost-statistics-files.zip	https://www.cms.gov/files/zip/2027-fr-opps-cost-statistics-files.zip	24fec899ee7f75b8704bebd9d8f08bd3c1faacbd2e40125f16c200fc7d159d2a
 2027-fr-opps-facility-specific-impacts.zip	https://www.cms.gov/files/zip/2027-fr-opps-facility-specific-impacts.zip	0e398c0f7599573090cec1a737312aa6a72acd77a9612281da0529c26458f95c
+2027-fr-opps-supplemental-wage-index-transitional-wage-index-file.zip	https://www.cms.gov/files/zip/2027-fr-opps-supplemental-wage-index-transitional-wage-index-file.zip	9743cd667afc25e21fbee7d37891b108f44519d6813cecec656979636b0100b7
 2027-vaccine-administration.zip	https://www.cms.gov/files/zip/2027-geographically-adjusted-payment-rates-influenza-pneumococcal-hepatitis-b-home-additional.zip	a701c1a3a69ce49b2d4dadd67153032c51a4455a9e680be3b9c78edb05b460a6
 26clabq1.zip	https://www.cms.gov/files/zip/26clabq1.zip	c2bd6922117d5db506cd8405423d2afce48781d93e81bcbcc93c4a4f12a76e29
 26clabq2.zip	https://www.cms.gov/files/zip/26clabq2.zip	b5a448c35c0756178156fb7182731800e0f4c261d083f0f816375e142883671e
 26clabq3.zip	https://www.cms.gov/files/zip/26clabq3.zip	3abf41e0c97068c8551055591db21d806fe20aa409eec9278e8e24891d463f1f
 26clabq4.zip	https://www.cms.gov/files/zip/26clabq4.zip	d6d0de8539519cc52dd51faaff53e6fbc008d38a03c528b0e351658e31b688f3
+january-2027-medicare-part-b-payment-limit-files-12-22-2026-final-file.zip	https://www.cms.gov/files/zip/january-2027-medicare-part-b-payment-limit-files-12-22-2026-final-file.zip	ddd06162c2743e070c597d93133355d3664163390b560867dc33457a29eadc7f
 October-2026-OPPS-Addendum-B.zip	https://www.cms.gov/files/zip/October-2026-OPPS-Addendum-B.zip	2fc507a1fa6715eb2c702049a18912a33017003606550f61345ae1b48b00bf5b
 October-2026-OPPS-Addendum.zip	https://www.cms.gov/files/zip/October-2026-OPPS-Addendum.zip	8a914187a80b8fffec2e4e07f742b9fec4366fa6661df0a7518adeae863d46ca
 add-code-edits-medicare-effective-10012026.zip	https://www.cms.gov/files/zip/add-code-edits-medicare-effective-10012026.zip	5db57504bfb8c1c4d45b901506ba4ac6a9c8990523cfec42ae253e095c041465

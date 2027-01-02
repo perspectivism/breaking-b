@@ -245,6 +245,13 @@ public sealed class LoadTarget
             new("code", ColumnKind.Code, Key: true),
             new("composite", ColumnKind.Text),
         ]),
+        // A code of the claims year can have no successor, and one without claims has no mean.
+        new("opps_drug_cost",
+        [
+            new("claims_code", ColumnKind.Code, Key: true),
+            new("code", ColumnKind.Code, Optional: true),
+            new("mean_unit_cost", ColumnKind.Amount, Optional: true),
+        ]),
         new("opps_hospital",
         [
             new("ccn", ColumnKind.Text, Key: true),
@@ -254,6 +261,11 @@ public sealed class LoadTarget
             new("wage_index", ColumnKind.Number),
             new("cmhc", ColumnKind.Text),
             new("cost_of_living", ColumnKind.Number, Optional: true),
+        ]),
+        new("opps_prior_wage_index",
+        [
+            new("ccn", ColumnKind.Text, Key: true),
+            new("wage_index", ColumnKind.Number),
         ]),
         new("opps_provider",
         [
@@ -280,6 +292,12 @@ public sealed class LoadTarget
             new("rank", ColumnKind.Number),
         ]),
         new("opps_remedy_offset", [new("ccn", ColumnKind.Text, Key: true)]),
+        // A handful of hospitals, fewer each year.
+        new("opps_special_wage_index",
+        [
+            new("ccn", ColumnKind.Text, Key: true),
+            new("wage_index", ColumnKind.Number),
+        ], isShortList: true),
         new("pfs_gpci",
         [
             new("contractor", ColumnKind.Text, Key: true),

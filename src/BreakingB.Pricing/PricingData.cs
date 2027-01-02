@@ -105,9 +105,11 @@ public static class PricingData
             Opps = With(opps, finalRule),
             OppsApc = With(oppsApc, finalRuleApc),
             OppsFinalRule = finalRule.Select(r => r.Release).ToFrozenSet(),
+            OppsDrugCosts = await releases.EachAsync("opps-drug-costs", ReadOppsDrugCostsAsync),
             OppsHospitals = await releases.EachAsync("opps-hospitals", ReadOppsHospitalsAsync),
             OppsProviders = await releases.EachAsync("opsf", ReadOppsProvidersAsync),
             OppsRule = await releases.EachAsync("opps-rule", ReadOppsRuleAsync),
+            OppsWageIndex = await releases.EachAsync("opps-wage-index", ReadOppsWageIndexAsync),
             PartBDeductible = deductible,
             PaymentModifiers = modifiers.Lists,
             PaymentModifiersChanged = modifiers.Changed,
@@ -738,6 +740,28 @@ public static class PricingData
         public string Member { get; init; } = string.Empty;
 
         public int Number { get; init; }
+    }
+
+    private static async Task<OppsWageIndexRelease> ReadOppsWageIndexAsync(NpgsqlConnection connection, Guid release)
+    {
+        return new(await ReadAsync("opps_prior_wage_index"), await ReadAsync("opps_special_wage_index"));
+
+        async Task<FrozenDictionary<string, OppsListedWageIndex>> ReadAsync(string table)
+        {
+            var files = new SourceFiles(table);
+            var rows = await connection.QueryAsync<(string Ccn, decimal WageIndex, Guid Artifact, string Member, int Number)>(
+                $"SELECT ccn, wage_index, artifact_id, source_member, source_row FROM ref.{table} WHERE release_id = @release", new { release });
+            return rows.ToFrozenDictionary(r => r.Ccn.Trim(), r => new OppsListedWageIndex(r.WageIndex, files.Row(r.Artifact, r.Member, r.Number)));
+        }
+    }
+
+    // Two codes of the claims year can have become one.
+    private static async Task<FrozenDictionary<string, IReadOnlyList<OppsDrugCost>>> ReadOppsDrugCostsAsync(NpgsqlConnection connection, Guid release)
+    {
+        var files = new SourceFiles("opps_drug_cost");
+        var rows = await connection.QueryAsync<(string Code, decimal Cost, Guid Artifact, string Member, int Number)>(
+            "SELECT code, mean_unit_cost, artifact_id, source_member, source_row FROM ref.opps_drug_cost WHERE release_id = @release AND code IS NOT NULL AND mean_unit_cost IS NOT NULL ORDER BY source_row", new { release });
+        return rows.GroupBy(r => r.Code).ToFrozenDictionary(g => g.Key, g => (IReadOnlyList<OppsDrugCost>)[.. g.Select(r => new OppsDrugCost(r.Cost, files.Row(r.Artifact, r.Member, r.Number)))]);
     }
 
     private static async Task<IppsWageIndexRelease> ReadIppsWageIndexAsync(NpgsqlConnection connection, Guid release)

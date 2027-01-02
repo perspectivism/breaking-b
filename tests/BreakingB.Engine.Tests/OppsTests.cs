@@ -507,6 +507,49 @@ public sealed class OppsTests
         Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: Capped), data: uncapped).Show()[0]);
     }
 
+    // ADR 0090: a record from before the year of service does not have the year's special or prior-year wage index, and CMS's
+    // list for the year does. The special one is used as it is: 1000 x 0.6 x 0.95 + 400 = 970. The prior year's 0.9123 caps
+    // the area's 0.8512 at 0.8667, as above: 920.02.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    [Trait("Rule", "opps.wage-index")]
+    public void CMS_list_of_wage_indexes_stands_in_until_the_hospitals_record_for_the_year_is_out()
+    {
+        var older = On("2025-07-01");
+        var listed = Of(OppsProvidersOf(Capped) with { Effective = older }, prior: 0.9123m);
+        var capped = Estimate(Done(Procedure, ccn: Capped), data: listed);
+        Assert.Equal("920.02", capped.Show()[0]);
+        Assert.Contains(capped.Trace.SelectMany(s => s.Inputs), i => i is { Name: "Prior year's wage index", Source: RowSource { Dataset: "opps-wage-index" } });
+
+        // The hospital's own flag for the year may not be set yet, or may be last year's.
+        Assert.Equal("920.02", Estimate(Done(Procedure, ccn: Capped), data: Of(OppsProvidersOf(Capped) with { Effective = older, SupplementalFlag = null, SupplementalWageIndex = null }, prior: 0.9123m)).Show()[0]);
+
+        var special = Estimate(Done(Procedure, ccn: Capped), data: Of(OppsProvidersOf(Capped) with { Effective = older }, prior: 0.9123m, special: 0.95m));
+        Assert.Equal("970.00", special.Show()[0]);
+        Assert.Contains(special.Trace.SelectMany(s => s.Inputs), i => i is { Name: "Special wage index", Source: RowSource { Dataset: "opps-wage-index" } });
+        Assert.Equal("970.00", Estimate(Done(Procedure, ccn: Stale), data: Of(OppsProvidersOf(Stale), prior: 0.9123m, special: 0.95m)).Show()[0]);
+
+        // A hospital the year's list leaves out has no cap: 1000 x 0.6 x 0.8512 + 400 = 910.72. Without the list, whether it
+        // has one is not known.
+        Assert.Equal("910.72", Estimate(Done(Procedure, ccn: Capped), data: Of(OppsProvidersOf(Capped) with { Effective = older })).Show()[0]);
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: Capped), data: listed with { OppsWageIndex = Dataset<OppsWageIndexRelease>("opps-wage-index") }).Show()[0]);
+
+        // Last year's special wage index is not this year's, and a record for the year decides over the list.
+        Assert.Equal(ReasonCodes.NotImplementedInRelease, Estimate(Done(Procedure, ccn: Stale), data: Of(OppsProvidersOf(Stale), prior: 0.9123m)).Show()[0]);
+        Assert.Equal("920.02", Estimate(Done(Procedure, ccn: Capped), data: Of(OppsProvidersOf(Capped), prior: 0.5m, special: 0.99m)).Show()[0]);
+
+        static OppsProvider OppsProvidersOf(string ccn) => Unlisted.OppsProviders.Releases[0].Data[ccn];
+
+        static Snapshot Of(OppsProvider provider, decimal? prior = null, decimal? special = null) => Unlisted with
+        {
+            OppsProviders = Dataset("opsf", Release(new Dictionary<string, OppsProvider> { [provider.Ccn] = provider }.ToFrozenDictionary())),
+            OppsWageIndex = Dataset("opps-wage-index", Release(new OppsWageIndexRelease(List(provider.Ccn, prior, "opps_prior_wage_index"), List(provider.Ccn, special, "opps_special_wage_index")))),
+        };
+
+        static FrozenDictionary<string, OppsListedWageIndex> List(string ccn, decimal? index, string table) =>
+            (index is { } value ? new Dictionary<string, OppsListedWageIndex> { [ccn] = new(value, Row(table, 2)) } : []).ToFrozenDictionary();
+    }
+
     // Provider type 16 in rural area 01: 7.1 percent more, 1071.00, then 1071 x 0.6 x 0.7393 + 428.40 = 903.47.
     [Fact]
     [Trait("Req", "PS-06")]

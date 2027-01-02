@@ -89,10 +89,13 @@ erDiagram
   "release.artifact" ||--o{ "ref.opps_apc" : artifact_id
   "release.artifact" ||--o{ "ref.opps_complexity" : artifact_id
   "release.artifact" ||--o{ "ref.opps_composite" : artifact_id
+  "release.artifact" ||--o{ "ref.opps_drug_cost" : artifact_id
   "release.artifact" ||--o{ "ref.opps_hospital" : artifact_id
+  "release.artifact" ||--o{ "ref.opps_prior_wage_index" : artifact_id
   "release.artifact" ||--o{ "ref.opps_provider" : artifact_id
   "release.artifact" ||--o{ "ref.opps_rank" : artifact_id
   "release.artifact" ||--o{ "ref.opps_remedy_offset" : artifact_id
+  "release.artifact" ||--o{ "ref.opps_special_wage_index" : artifact_id
   "release.artifact" ||--o{ "ref.pfs_gpci" : artifact_id
   "release.artifact" ||--o{ "ref.provider_taxonomy" : artifact_id
   "release.artifact" ||--o{ "ref.rate_ambulance" : artifact_id
@@ -158,10 +161,13 @@ erDiagram
   "release.release" ||--o{ "ref.opps_apc" : release_id
   "release.release" ||--o{ "ref.opps_complexity" : release_id
   "release.release" ||--o{ "ref.opps_composite" : release_id
+  "release.release" ||--o{ "ref.opps_drug_cost" : release_id
   "release.release" ||--o{ "ref.opps_hospital" : release_id
+  "release.release" ||--o{ "ref.opps_prior_wage_index" : release_id
   "release.release" ||--o{ "ref.opps_provider" : release_id
   "release.release" ||--o{ "ref.opps_rank" : release_id
   "release.release" ||--o{ "ref.opps_remedy_offset" : release_id
+  "release.release" ||--o{ "ref.opps_special_wage_index" : release_id
   "release.release" ||--o{ "ref.pfs_gpci" : release_id
   "release.release" ||--o{ "ref.provider_taxonomy" : release_id
   "release.release" ||--o{ "ref.rate_ambulance" : release_id

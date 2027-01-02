@@ -128,6 +128,17 @@ public sealed record OppsProvider(string Ccn, string? Npi, DateOnly Effective, D
     public decimal? SupplementalWageIndex { get; init; }
 }
 
+/// <summary>A wage index CMS lists for one hospital.</summary>
+public sealed record OppsListedWageIndex(decimal WageIndex, FileRow Row);
+
+/// <summary>A year's wage index lists for the OPPS, by CCN (ADR 0090).</summary>
+/// <param name="Prior">The wage index each hospital had the year before. A hospital not listed has no cap on a decrease.</param>
+/// <param name="Special">The special wage index of the hospitals the transitional exception covers, used as it is.</param>
+public sealed record OppsWageIndexRelease(FrozenDictionary<string, OppsListedWageIndex> Prior, FrozenDictionary<string, OppsListedWageIndex> Special);
+
+/// <summary>Hospitals' average (arithmetic mean) cost of a unit of a drug, from the claims an OPPS final rule's rates were set with.</summary>
+public sealed record OppsDrugCost(decimal MeanUnitCost, FileRow Row);
+
 /// <summary>A row of an inpatient final rule's wage index table (table 3): a CBSA, or a state's rural areas, in one state.</summary>
 /// <param name="Cbsa">Five digits, or the state's two-digit code for its rural areas.</param>
 /// <param name="WageIndex">The wage index, with the rural floor; null when the table leaves it blank.</param>

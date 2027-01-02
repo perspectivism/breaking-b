@@ -1,0 +1,50 @@
+dataset: opps-wage-index
+version: 1
+title: Hospital prior-year and special wage indexes
+# The file CMS posts with each year's OPPS policy files: the wage index each hospital had the year before, which the cap
+# on a decrease works from, and the special wage index of the hospitals the transitional exception covers. CMS's Medicare
+# contractors enter both in the Provider Specific File; until a hospital's record for the year is out, this file stands in
+# (PS-06, ADR 0090). A new year's page is added as a landing page (ING-17).
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/2026-1
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/2027
+links:
+  text: '(?<year>20(2[6-9]|[3-9]\d)) (NFRM|FR) OPPS Supplemental Wage Index and Transitional Wage Index File( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+download: { minimumBytes: 20000, maximumBytes: 10000000 }
+dependsOn: []
+terms:
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2027-01-02
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: true
+  levelOne: absent
+# The Section 508 copies, checked against 2026 and 2027. The 2027 exceptions are in the first list too; 2026's are not. Each
+# file's names end in a column without one, and 2026's have empty rows at the end.
+files:
+  - table: opps_prior_wage_index
+    member: '([^/]*[- ])?Supplemental Wage Index[ .0-9]*\.csv'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      ccn: { column: Provider, type: text }
+      wage_index:
+        {
+          column: Supplemental Wage Index,
+          pattern: 'Supplemental Wage Index \(CY \d{4} wage used in CY \d{4} wage index calculation\)',
+          type: number,
+        }
+    ignore: [Supplemental Wage Index Flag]
+  - table: opps_special_wage_index
+    member: '([^/]*[- ])?Transitional Exception WI[ .0-9]*\.csv'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      ccn: { column: Provider, type: text }
+      wage_index: { column: Special Wage Index, type: number }
+    ignore: [Special Payment Indicator, Supplemental Wage Index Flag]
+    ignoreLike:
+      - 'Supplemental Wage Index \(CY \d{4} wage used in CY \d{4} wage index calculation\)'

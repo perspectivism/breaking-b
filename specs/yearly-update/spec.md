@@ -33,7 +33,7 @@ CMS publishes over several weeks, so expect to run this more than once:
 | Before October | The inpatient (IPPS) final rule, for the wage index | Fiscal year 2027's was used for calendar year 2027 |
 | November | The physician fee schedule final rule, and the hospital outpatient (OPPS) and ambulatory surgical center (ASC) final rule | OPPS/ASC: 2025-11-25 and 2026-11-06 |
 | Mid-November | The Part B deductible, and the inpatient deductible, which caps an outpatient copayment | 2025-11-19 and 2026-11-19 |
-| December | Corrected addenda, the first quarter's files, and CMS's change requests with the claims processing instructions | |
+| December | Corrected addenda, the first quarter's files, and CMS's change requests with the claims processing instructions |  |
 | January of YEAR | The laboratory rate per mile | 2026-01-08 |
 
 ## Y0. Start or resume
@@ -65,7 +65,8 @@ CMS gives each year's final rule a page of its own. Find it from CMS's regulatio
 
 | Page | Sources |
 | --- | --- |
-| OPPS/ASC final rule, hospital outpatient page | `opps-hospitals`, `opps-rule` |
+| OPPS/ASC final rule, hospital outpatient page | `opps-drug-costs`, `opps-hospitals`, `opps-rule` |
+| Hospital outpatient annual policy files for YEAR | `opps-wage-index` |
 | OPPS/ASC final rule, ASC page | `asc-rule`, `asc-wage-index` |
 | IPPS final rule home page for fiscal year YEAR | `ipps-wage-index` |
 

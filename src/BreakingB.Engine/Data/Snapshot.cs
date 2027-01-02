@@ -91,6 +91,15 @@ public sealed record Snapshot
     /// <summary>Each OPPS final rule's hospitals by CCN, with the wage index it applies to each, for its calendar year.</summary>
     public Dataset<FrozenDictionary<string, OppsHospital>> OppsHospitals { get; init; } = new("opps-hospitals", "OPPS hospitals", []);
 
+    /// <summary>
+    /// Each year's wage index lists for the OPPS, by CCN: last year's, for the cap on a decrease, and the transitional
+    /// exception's special ones (PS-06, ADR 0090).
+    /// </summary>
+    public Dataset<OppsWageIndexRelease> OppsWageIndex { get; init; } = new("opps-wage-index", "Hospital prior-year and special wage indexes", []);
+
+    /// <summary>Hospitals' average cost of a unit of each drug, by code, from each OPPS final rule (ADR 0053).</summary>
+    public Dataset<FrozenDictionary<string, IReadOnlyList<OppsDrugCost>>> OppsDrugCosts { get; init; } = new("opps-drug-costs", "Hospital outpatient drug cost statistics", []);
+
     /// <summary>The outpatient Provider Specific File's latest record of each provider, by CCN.</summary>
     public Dataset<FrozenDictionary<string, OppsProvider>> OppsProviders { get; init; } = new("opsf", "Outpatient Provider Specific File", []);
 
@@ -180,8 +189,8 @@ public sealed record Snapshot
     public IReadOnlyList<LoadedDataset> Datasets =>
     [
         AddOnEdits.Loaded, Ambulance.Loaded, Anesthesia.Loaded, Asc.Loaded, AscCodePairs.Loaded, AscRule.Loaded, AscWageIndex.Loaded, BaseUnits.Loaded, CodeEditor.Loaded, Codes.Loaded, ContractorFees.Loaded, CovidVaccineAdministration.Loaded,
-        Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, HospitalPairs.Loaded, HospitalUnitLimits.Loaded, IppsWageIndex.Loaded, Lab.Loaded, LabTravelRate.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
-        OppsRule.Loaded, PartBDeductible.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
+        Drugs.Loaded, Equipment.Loaded, HospitalEnrollments.Loaded, HospitalPairs.Loaded, HospitalUnitLimits.Loaded, IppsWageIndex.Loaded, Lab.Loaded, LabTravelRate.Loaded, MentalHealthShortage.Loaded, Opps.Loaded, OppsApc.Loaded, OppsDrugCosts.Loaded, OppsHospitals.Loaded, OppsProviders.Loaded,
+        OppsRule.Loaded, OppsWageIndex.Loaded, PartBDeductible.Loaded, Physician.Loaded, Places.Loaded, PractitionerPairs.Loaded, PractitionerUnitLimits.Loaded, PrimaryCareShortage.Loaded,
         ProviderTaxonomies.Loaded, SeasonalVaccines.Loaded, SupplierUnitLimits.Loaded, VaccineAdministration.Loaded, ZipCounties.Loaded,
     ];
 

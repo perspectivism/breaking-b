@@ -1,7 +1,7 @@
 # 0044: Hospitals the OPPS impact file leaves out, priced from their Provider Specific File records
 
 - **Status:** Accepted
-- **Date:** 2026-12-13
+- **Date:** 2026-12-13; a record from an earlier year, see [decision 0090](0090-yearly-wage-index-lists.md)
 - **Affected scope:** PS-06, PS-OPPS, WS-01, ING-01, ING-02, ING-05; F1
 
 ## Contents
@@ -46,5 +46,6 @@ Option 1.
 
 - [Decision 0039: OPPS pricing](0039-opps-pricing.md)
 - [Decision 0043: Data catalog discovery](0043-catalog-discovery.md)
+- [Decision 0090: CMS's yearly wage index lists](0090-yearly-wage-index-lists.md)
 - [OPPS](../payment-systems/opps.md#how-breaking-b-prices-it)
 - [Known limitations](../known-limitations.md)

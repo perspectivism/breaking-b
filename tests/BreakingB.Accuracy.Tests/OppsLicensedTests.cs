@@ -83,6 +83,41 @@ public sealed class OppsLicensedTests
         Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count} differ, such as {string.Join(", ", mismatched.Take(20))}");
     }
 
+    /// <summary>
+    /// The drugs Medicare pays at hospitals' average cost from 2027, with modifier JG: each keeps its published rate (91 FR
+    /// 70284, section V.C.5). Expected: the rows of the drug sheet of 2027-fr-opps-cost-statistics-files.zip, through the
+    /// license page of the final rule's page above, retrieved 2027-01-02, whose mean unit cost is their own 2027 payment
+    /// rate and which CMS's January 2027 payment limit file does not list; the cost file's own rates give 41, and addendum B has
+    /// since changed one of them. No other drug without a limit has an estimate, and
+    /// every drug with one is lowered or has none. It reports counts and row positions only.
+    /// </summary>
+    [Fact]
+    [Trait("Req", "TST-04")]
+    [Trait("Rule", "opps.drug-340b")]
+    public async Task Every_2027_drug_paid_at_average_cost_keeps_its_rate_under_the_340b_program()
+    {
+        LicensedFiles.Require([.. Rules.Concat(DrugPrices).Select(r => Path.Combine(Folder, r.File))]);
+        var data = await LoadRulesAsync(withDrugs: true);
+        var served = data.Opps.On(NewYear)!;
+        var made = AtMadeUpHospital(data with { Opps = data.Opps with { Releases = [served] } });
+        made = made with { Codes = Sample.Codes(served.Data.Codes.Keys, ["JG"]) };
+        var (kept, lowered, unknown) = (0, 0, 0);
+        foreach (var (code, row) in served.Data.Codes.Where(r => r.Value is { Indicator: "K", Rate: not null }))
+        {
+            var estimate = Sample.Price(new LineRequest { Id = "1", Code = code, Modifiers = ["JG"], DateOfService = NewYear, Units = 1000, Setting = OppsSystem.Setting, Ccn = Hospital }, made);
+            var fee = estimate.Amounts[AmountKind.FeeSchedule];
+            var atCost = estimate.Facts.Labels.Any(l => l.Code == ReasonCodes.Drug340BPaidAtCost);
+            var limited = data.Drugs.On(NewYear)!.Data.Limits.GetValueOrDefault(code)?.Limit is not null;
+            Assert.True(!atCost || (!limited && fee.Value == row.Rate * 1000), $"row {row.Row.Number}: paid at cost, but limited or changed");
+            Assert.True(limited || atCost || fee.Reason?.Code == ReasonCodes.Drug340BRateUnknown, $"row {row.Row.Number}: no limit, but priced");
+            (kept, lowered, unknown) = (kept + (atCost ? 1 : 0), lowered + (fee.Value < row.Rate * 1000 ? 1 : 0), unknown + (fee.Value is null ? 1 : 0));
+        }
+
+        TestContext.Current.SendDiagnosticMessage($"OPPS 340B 2027: {kept} drugs paid at average cost, {lowered} lowered, {unknown} without an estimate");
+        Assert.Equal(40, kept);
+        Assert.True(lowered > 300, $"{lowered} drugs lowered");
+    }
+
     private static List<string> Differing(Snapshot data, DateOnly day, IEnumerable<KeyValuePair<string, OppsRate>> rows, string[] drugModifiers)
     {
         var mismatched = new List<string>();
@@ -315,20 +350,39 @@ public sealed class OppsLicensedTests
         ("cms-1850-fc", "2027 FR OPPS Addenda - Updated 11/10/2026", "2027-fr-opps-addenda-updated-11-10-2026.zip"),
     ];
 
+    private static readonly (string Page, string Link, string File)[] DrugPrices =
+    [
+        ("hospital-outpatient/regulations-notices/cms-1850-fc", "2027 FR OPPS Cost Statistics Files", "2027-fr-opps-cost-statistics-files.zip"),
+        ("asp", "January 2027 Medicare Part B Payment Limit Files", "january-2027-medicare-part-b-payment-limit-files-12-22-2026-final-file.zip"),
+    ];
+
     // Both final rules' addenda. A year's changes pass the usual limits, so they are widened here as an Admin would
     // approve the release.
     // Trauma activation and the software add-on codes, which the code editor denies without the service they go with (edits 76
     // and 106).
     private static bool DeniedAlone(CodeEditorData editor, string code) => code == "G0390" || editor.Code(code, Day)?.SoftwareAddOn == true;
 
-    private static async Task<Snapshot> LoadRulesAsync()
+    private static async Task<Snapshot> LoadRulesAsync(bool withDrugs = false)
     {
-        await using var bench = await Bench.CreateAsync("opps-rule");
+        await using var bench = withDrugs ? await Bench.CreateAsync("opps-rule", "opps-drug-costs", "part-b-drugs") : await Bench.CreateAsync("opps-rule");
         await bench.SetAsync(new() { Bounds = new() { ExtremeShare = 100, LargeChangeShare = 100, RowChangePercent = 100 } });
         foreach (var (page, link, name) in Rules)
         {
             var file = "/files/zip/" + name;
-            bench.Cms.Links($"https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/{page}", (link, "/license/ama?file=" + file));
+            bench.Cms.Links($"https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/{page}", [(link, "/license/ama?file=" + file), .. withDrugs && page == "cms-1850-fc" ? [(DrugPrices[0].Link, "/license/ama?file=/files/zip/" + DrugPrices[0].File)] : Array.Empty<(string, string)>()]);
+            await ServeAsync(name);
+        }
+
+        if (withDrugs)
+        {
+            bench.Cms.Links("https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files", (DrugPrices[1].Link, "/files/zip/" + DrugPrices[1].File));
+            await ServeAsync(DrugPrices[0].File);
+            await ServeAsync(DrugPrices[1].File);
+        }
+
+        async Task ServeAsync(string name)
+        {
+            var file = "/files/zip/" + name;
             bench.Cms.Page("https://www.cms.gov/license/ama?file=" + file, $"<h1>{Terms}</h1>");
             bench.Cms.File(file, await File.ReadAllBytesAsync(Path.Combine(Folder, name), Cancel));
         }
@@ -336,7 +390,7 @@ public sealed class OppsLicensedTests
         await AcceptAsync(bench);
         await bench.CheckAsync();
         var held = await bench.ListAsync<string>("SELECT concat_ws(': ', name, status, held_detail) FROM release.release WHERE status <> 'published'");
-        Assert.True(await bench.QueryAsync<long>("SELECT count(*) FROM release.release WHERE status = 'published'") == 2, string.Join("; ", held));
+        Assert.True(await bench.QueryAsync<long>("SELECT count(*) FROM release.release WHERE status = 'published'") == (withDrugs ? 4 : 2), string.Join("; ", held));
         await using var connection = await bench.Database.Source.OpenConnectionAsync(Cancel);
         return await PricingData.ReadAsync(connection, await bench.QueryAsync<long>("SELECT max(id) FROM release.bundle"));
     }

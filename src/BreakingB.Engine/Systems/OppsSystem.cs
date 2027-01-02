@@ -232,7 +232,7 @@ public sealed class OppsSystem : PaymentSystem
     // The hospitals, the final rule's addenda and the Provider Specific File are no base: a missing one is reported where needed.
     public override IReadOnlyList<string> BaseDatasets { get; } = ["hcpcs", "opps"];
 
-    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-wage-index", "hospital-enrollments", "ioce", "ipps-wage-index", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "part-b-drugs", "zcta-county"];
+    protected override IReadOnlyList<string> OtherDatasets { get; } = ["asc-wage-index", "hospital-enrollments", "ioce", "ipps-wage-index", "opps-apc", "opps-drug-costs", "opps-hospitals", "opps-rule", "opps-wage-index", "opsf", "part-b-drugs", "zcta-county"];
 
     // Packaging across the claim first, then the multiple procedure discount on what is still paid (chapter 4, 10.4, 10.5).
     public override IReadOnlyList<Adjustment> Adjustments { get; } = [new OppsPackagingRule(1), new OppsMultipleProcedureRule(2)];
@@ -522,7 +522,7 @@ public sealed class OppsSystem : PaymentSystem
             return null;
         }
 
-        IReadOnlyList<TraceFact> facts = [indicator, .. apc is null ? Array.Empty<TraceFact>() : [apc]];
+        IReadOnlyList<TraceFact> facts = [indicator, .. apc is null ? Array.Empty<TraceFact>() : [apc], .. drug.AtCost is null ? Array.Empty<TraceFact>() : [drug.AtCost]];
         if (drug.Reduced)
         {
             if (line.Data.Policy.Find(OppsDrug340B.AddOn, line.Day) is not { } addOn || line.Data.Policy.Find(OppsDrug340B.Share, line.Day) is not { } share)

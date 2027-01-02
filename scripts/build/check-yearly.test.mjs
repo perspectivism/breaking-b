@@ -34,12 +34,14 @@ test("a value that ends without a successor is missing, unless it loads by itsel
 
 test("a dataset with final rule pages needs one for the year (CI-11)", () => {
   const ipps = "https://www.cms.gov/x/fy-2027-ipps-final-rule-home-page";
+  const policy = "https://www.cms.gov/x/hospital-outpatient/annual-policy-files";
   const sources = [
+    { dataset: "policy", pages: [`${policy}/2026-1`, `${policy}/2027`] },
     { dataset: "yearly", pages: [ipps] },
     { dataset: "other", pages: ["https://www.cms.gov/x/addenda"] },
   ];
   assert.deepEqual(missingPages(sources, 2027), []);
-  assert.deepEqual(missingPages(sources, 2028), ["yearly"]);
+  assert.deepEqual(missingPages(sources, 2028), ["policy", "yearly"]);
   assert.throws(() => ruleYear("https://www.cms.gov/x/cms-0000-fc"), /add its year/);
 });
 

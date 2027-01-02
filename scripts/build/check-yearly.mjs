@@ -41,6 +41,8 @@ export function missingValues(parameters, year) {
 export function ruleYear(page) {
   const fiscal = /\/fy-(\d{4})-ipps-final-rule/.exec(page);
   if (fiscal) return Number(fiscal[1]);
+  const policy = /\/hospital-outpatient\/annual-policy-files\/(\d{4})(-\d+)?$/.exec(page);
+  if (policy) return Number(policy[1]);
   const rule = /\/(cms-\d+-fc?)$/.exec(page);
   if (!rule) return undefined;
   if (!(rule[1] in RULE_YEARS)) {

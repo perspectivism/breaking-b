@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 
 namespace BreakingB.Engine;
 
@@ -25,10 +26,11 @@ internal static class OppsDrug340B
     /// <summary>What the line's 340B modifier does to its rate.</summary>
     /// <param name="Reduced">Whether the drug is paid at the 340B rate.</param>
     /// <param name="ClottingFactor">Whether the rate includes the furnishing fee, which is paid in full.</param>
-    /// <param name="Label">What the estimate took for granted.</param>
+    /// <param name="AtCost">What shows that the rate is hospitals' average cost, which the program does not lower.</param>
+    /// <param name="Label">What the estimate took for granted, or why the program changes nothing.</param>
     /// <param name="Problem">Why the line has no estimate.</param>
     /// <param name="Unchecked">What could not be checked without the hospital.</param>
-    internal sealed record Decision(bool Reduced = false, bool ClottingFactor = false, Reason? Label = null, Reason? Problem = null, Reason? Unchecked = null);
+    internal sealed record Decision(bool Reduced = false, bool ClottingFactor = false, TraceFact? AtCost = null, Reason? Label = null, Reason? Problem = null, Reason? Unchecked = null);
 
     /// <summary>Whether the rule covers the line: a separately paid drug (status indicator G or K) from 2027.</summary>
     internal static bool Covers(LineContext line, string? indicator) => line.Day >= Start && indicator is "G" or "K";
@@ -101,6 +103,11 @@ internal static class OppsDrug340B
             return new Decision(Problem: line.Data.Missing(line.Data.Drugs, line.Day));
         }
 
+        if (limit?.Limit is null && AtCost(line, row) is { } cost)
+        {
+            return new Decision(AtCost: cost, Label: new Reason(ReasonCodes.Drug340BPaidAtCost));
+        }
+
         var why = Unknown(line, limit) ?? (limits.Data.ReadsClottingFactors ? null : "CMS's drug price file must be read again to tell whether it is a clotting factor, which the next check for new files does");
         return why is not null
             ? new Decision(Problem: new Reason(ReasonCodes.Drug340BRateUnknown, ("code", line.Line.Code), ("why", why)))
@@ -131,12 +138,14 @@ internal static class OppsDrug340B
 
     // Addendum B does not say what a rate was worked out from. CMS's drug price file holds the limits set from a price
     // (Change Request 13958), and its notes the exceptions; a rate set from hospitals' claims or invoices, which is not
-    // reduced, is not in it.
+    // reduced, is not in it; CMS's cost statistics show the first of the two (AtCost).
     private static string? Unknown(LineContext line, DrugLimit? limit)
     {
         if (limit?.Limit is null)
         {
-            return "CMS's drug price file lists no payment limit for it, so its rate may come from hospitals' claims or invoices, which the reduction leaves alone";
+            return line.Data.OppsDrugCosts.On(line.Day) is null
+                ? "CMS's drug price file lists no payment limit for it, and CMS's file of hospitals' average drug costs, which the reduction leaves alone, is not loaded"
+                : "CMS's drug price file lists no payment limit for it, and its rate is not hospitals' average cost, so it may come from an invoice, which the reduction leaves alone";
         }
 
         if (CodeShape.IsLevelOne(line.Line.Code))
@@ -153,6 +162,18 @@ internal static class OppsDrug340B
             ? "its payment limit comes from the average manufacturer price, for which the rule gives no 340B rate"
             : null;
     }
+
+    /// <summary>
+    /// What shows that the listed rate is hospitals' average cost of the drug, from the claims the final rule's rates were set
+    /// with: the two are the same. Medicare pays such a drug 100 percent of it, 340B or not, since the claims already hold what
+    /// 340B hospitals paid (91 FR 70284, section V.C.5). Asked only of a drug without a payment limit, whose rate comes from
+    /// its price.
+    /// </summary>
+    private static TraceFact? AtCost(LineContext line, OppsRate row) =>
+        line.Data.OppsDrugCosts.On(line.Day) is { } costs
+        && costs.Data.GetValueOrDefault(line.Line.Code)?.FirstOrDefault(c => c.MeanUnitCost == row.Rate) is { } cost
+            ? new TraceFact("Hospitals' average cost for a unit, which the 340B program does not lower", "$" + cost.MeanUnitCost.ToString("0.00##", CultureInfo.InvariantCulture), line.Data.OppsDrugCosts.Source(costs, cost.Row, "mean_unit_cost", line.Day))
+            : null;
 
     // HCPCS names a biosimilar as one, and its reference drug as "excludes biosimilar".
     private static bool Biosimilar(LineContext line) =>

@@ -1363,6 +1363,25 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 
+### ref.opps_drug_cost
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `claims_code` | text | yes |  |
+| `code` | text |  |  |
+| `mean_unit_cost` | numeric |  |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, claims_code)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((mean_unit_cost >= (0)::numeric))`
+
 ### ref.opps_hospital
 
 | Column | Type | Required | Default |
@@ -1389,6 +1408,24 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `CHECK ((cmhc = ANY (ARRAY['Y'::text, 'N'::text])))`
 - `CHECK ((cost_of_living > (0)::numeric))`
 - `CHECK ((rural_sch = ANY (ARRAY['Y'::text, 'N'::text])))`
+- `CHECK ((wage_index > (0)::numeric))`
+
+### ref.opps_prior_wage_index
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `ccn` | text | yes |  |
+| `wage_index` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, ccn)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK ((wage_index > (0)::numeric))`
 
 ### ref.opps_provider
@@ -1457,6 +1494,24 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
 - `FOREIGN KEY (release_id) REFERENCES release.release(id)`
 - `CHECK ((ccn ~ '^[0-9A-Z]{6,10}$'::text))`
+
+### ref.opps_special_wage_index
+
+| Column | Type | Required | Default |
+| --- | --- | --- | --- |
+| `release_id` | uuid | yes |  |
+| `service_dates` | daterange | yes |  |
+| `ccn` | text | yes |  |
+| `wage_index` | numeric | yes |  |
+| `not_applicable` | text[] | yes |  |
+| `artifact_id` | uuid | yes |  |
+| `source_member` | text | yes |  |
+| `source_row` | integer | yes |  |
+
+- `PRIMARY KEY (release_id, ccn)`
+- `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`
+- `FOREIGN KEY (release_id) REFERENCES release.release(id)`
+- `CHECK ((wage_index > (0)::numeric))`
 
 ### ref.pfs_gpci
 

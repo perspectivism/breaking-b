@@ -305,6 +305,11 @@
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient-pps/quarterly-addenda-updates",
       "retrieved": "2026-12-12"
     },
+    "opps-policy-files-2027": {
+      "title": "CY 2027 OPPS annual policy files",
+      "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/2027",
+      "retrieved": "2027-01-02"
+    },
     "opps-pricer-2026": {
       "title": "CMS OPPS Pricer 2026.2 v2.16.0, Java source code",
       "url": "https://www.cms.gov/pricersourcecodesoftware",
@@ -321,7 +326,7 @@
       "retrieved": "2026-12-12"
     },
     "opps-rule-files-2027": {
-      "title": "CMS-1850-FC: CY 2027 OPPS final rule addenda and facility-specific impacts",
+      "title": "CMS-1850-FC: CY 2027 OPPS final rule addenda, facility-specific impacts and cost statistics",
       "url": "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc",
       "retrieved": "2026-12-18"
     },
@@ -2107,7 +2112,7 @@
       "system": "opps",
       "name": "60 percent of the rate adjusted by the hospital's wage index",
       "status": "implemented",
-      "limits": "The wage index is the one the final rule's impact file lists for the hospital's CCN; for a hospital it leaves out, the one CMS's OPPS Pricer works out from its Provider Specific File record and the inpatient wage index tables, except for a reclassified hospital. Without a CCN, the ASC wage index of the CBSA entered, or of the one the ZIP code lies in, gives a labeled estimate. Drugs (G, K), blood products (R), brachytherapy sources (U) and skin substitutes (S1) are not wage adjusted.",
+      "limits": "The wage index is the one the final rule's impact file lists for the hospital's CCN; for a hospital it leaves out, the one CMS's OPPS Pricer works out from its Provider Specific File record and the inpatient wage index tables, with CMS's yearly wage index lists until its record for the year is out, except for a reclassified hospital. Without a CCN, the ASC wage index of the CBSA entered, or of the one the ZIP code lies in, gives a labeled estimate. Drugs (G, K), blood products (R), brachytherapy sources (U) and skin substitutes (S1) are not wage adjusted.",
       "evidence": "unverified",
       "sources": [
         {
@@ -2123,6 +2128,10 @@
         },
         {
           "document": "ipps-tables-2026"
+        },
+        {
+          "document": "opps-policy-files-2027",
+          "section": "supplemental and transitional wage index file"
         },
         {
           "document": "opps-pricer-2026"
@@ -2156,7 +2165,7 @@
       "system": "opps",
       "name": "Drugs acquired under the 340B program",
       "status": "partial",
-      "limits": "From 2027. A drug with status indicator K and modifier JG is paid 28 percent less than its average sales price instead of 6 percent more; a clotting factor's furnishing fee, part of its rate, is not reduced. Not worked out for a biosimilar, a drug whose limit comes from the average manufacturer price, a Level I code, or a drug CMS's price file does not list: addendum B does not say what those rates come from. A new drug paid at its wholesale acquisition cost plus 3 percent is not marked either, so its 340B rate is 2.8 percent too low. A line without modifier JG, TB or ND is taken as not acquired under the program, with a label.",
+      "limits": "From 2027. A drug with status indicator K and modifier JG is paid 28 percent less than its average sales price instead of 6 percent more; a clotting factor's furnishing fee, part of its rate, is not reduced, nor is a drug paid at hospitals' average cost. Not worked out for a biosimilar, a drug whose limit comes from the average manufacturer price, a Level I code, or a drug CMS's price file does not list and whose rate is not hospitals' average cost: addendum B does not say what those rates come from. A new drug paid at its wholesale acquisition cost plus 3 percent is not marked either, so its 340B rate is 2.8 percent too low. A line without modifier JG, TB or ND is taken as not acquired under the program, with a label.",
       "evidence": "unverified",
       "sources": [
         {
@@ -2165,6 +2174,10 @@
         },
         {
           "document": "asp-files-2027"
+        },
+        {
+          "document": "opps-rule-files-2027",
+          "section": "cost statistics"
         }
       ]
     },

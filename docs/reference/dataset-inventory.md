@@ -32,8 +32,10 @@ The datasets Breaking B reads from the Centers for Medicare & Medicaid Services 
 - [ncci-ptp-practitioner](#ncci-ptp-practitioner)
 - [opps](#opps)
 - [opps-apc](#opps-apc)
+- [opps-drug-costs](#opps-drug-costs)
 - [opps-hospitals](#opps-hospitals)
 - [opps-rule](#opps-rule)
+- [opps-wage-index](#opps-wage-index)
 - [opsf](#opsf)
 - [part-b-deductible](#part-b-deductible)
 - [part-b-drugs](#part-b-drugs)
@@ -954,6 +956,28 @@ Hospital outpatient payment by APC.
 
 Not used: `Relative Weight`, `IRA Coinsurance Percentage`, `Drug and Device Pass-Through Expiration during Calendar Year`, `Note`, `* Indicates a Change`.
 
+## opps-drug-costs
+
+Hospital outpatient drug cost statistics.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc> |
+| Link text | `(?<year>20(2[7-9]\|[3-9]\d)) (NFRM\|FR) OPPS Cost Statistics Files?( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?` |
+| License pages | `/license/ama?file=<path>` |
+| Terms | [Read 2027-01-02](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: no |
+| Current Procedural Terminology content | yes |
+| Needs | hcpcs |
+| Definition | version 1 |
+
+`\d{4} (NFRM|FR) Drug Blood Brachy and Skin Subs Cost Statistics File[^/]*- ?Drug\.csv`, separated by commas, tabs or `|`, fills `ref.opps_drug_cost`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `HCPCS` | `claims_code` | code |  |
+| `XRef HCPCS/CPT Code(s)` | `code` | code | blank is missing |
+| `Mean Unit Cost` | `mean_unit_cost` | money | blank is missing |
+
 ## opps-hospitals
 
 Hospitals paid under the outpatient payment system.
@@ -1080,6 +1104,36 @@ Not used: `Short Descriptor`, `Relative Weight`, `IRA Coinsurance Percentage`, `
 | `Adjusted Beneficiary Copayment` | `adjusted_copayment` | money | blank is missing |
 
 Not used: `Relative Weight`, `IRA Coinsurance Percentage`, `Drug and Device Pass-Through Expiration during Calendar Year`, `Note`, `* Indicates a Change`.
+
+## opps-wage-index
+
+Hospital prior-year and special wage indexes.
+
+| | |
+| --- | --- |
+| Listed on | <https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/2026-1>, <https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/2027> |
+| Link text | `(?<year>20(2[6-9]\|[3-9]\d)) (NFRM\|FR) OPPS Supplemental Wage Index and Transitional Wage Index File( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?` |
+| Terms | [Read 2027-01-02](https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us). May retrieve: yes; store: yes; use: yes; serve the file: yes |
+| Current Procedural Terminology content | no |
+| Definition | version 1 |
+
+`([^/]*[- ])?Supplemental Wage Index[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_prior_wage_index`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Provider` | `ccn` | text |  |
+| `Supplemental Wage Index` | `wage_index` | number |  |
+
+Not used: `Supplemental Wage Index Flag`.
+
+`([^/]*[- ])?Transitional Exception WI[ .0-9]*\.csv`, separated by commas, tabs or `|`, fills `ref.opps_special_wage_index`. Service dates: the calendar year its link names.
+
+| Published field | Loaded as | Type | Special values |
+| --- | --- | --- | --- |
+| `Provider` | `ccn` | text |  |
+| `Special Wage Index` | `wage_index` | number |  |
+
+Not used: `Special Payment Indicator`, `Supplemental Wage Index Flag`.
 
 ## opsf
 

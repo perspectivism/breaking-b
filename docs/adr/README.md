@@ -95,6 +95,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0087: Grafana, DNS records and requests without a sign-in on Azure](0087-less-trust-on-azure.md) | Accepted | OBS-04, SEC-04, SEC-07, SEC-11, INF-02, DEP-02, DEP-06, TDN-02, K8S-01, API-02; changes [ADR 0018](0018-observability.md) and [ADR 0031](0031-gateway-certificate.md) |
 | [0088: Medicare's coverage policy pages are read under the licenses accepted at setup](0088-medicare-coverage-pages.md) | Accepted | AI-01, AI-04, CPT-10, CPT-11, ING-20; adds to [ADR 0083](0083-questions-answered-from-amounts-and-rules.md) |
 | [0089: A license acceptance continues when only the copyright year changes](0089-license-copyright-year.md) | Accepted | CPT-04, CPT-10, ADM-06, ING-21; adds to [ADR 0026](0026-administration.md) |
+| [0090: CMS's yearly wage index lists, until a hospital's record for the year is out](0090-yearly-wage-index-lists.md) | Accepted | PS-06, PS-OPPS, ING-01, ING-17; F1 |
 
 ## Related
 

@@ -1,0 +1,57 @@
+dataset: opps-drug-costs
+version: 1
+title: Hospital outpatient drug cost statistics
+# The cost statistics CMS posts with each year's OPPS/ASC final rule, through its license page. Medicare pays a drug whose
+# rate is hospitals' average cost for it in full under the 340B program, from 2027, when the program's lower rate starts
+# (PS-OPPS, ADR 0053). A new year's rule page is added as a landing page (ING-17).
+landingPages:
+  - https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc
+links:
+  text: '(?<year>20(2[7-9]|[3-9]\d)) (NFRM|FR) OPPS Cost Statistics Files?( - Updated (?<date>\d{1,2}/\d{1,2}/\d{4}))?'
+  published: 'Updated (?<date>\d{1,2}/\d{1,2}/\d{4})'
+licensePages:
+  - /license/ama?file=<path>
+download: { minimumBytes: 100000, maximumBytes: 20000000 }
+dependsOn: [hcpcs]
+terms:
+  # Some drugs have a Level I code; they are dropped without an accepted license (CPT-09).
+  source: https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us
+  quote: It is a public domain web site.
+  verifiedOn: 2027-01-02
+  mayRetrieve: true
+  mayStore: true
+  mayUse: true
+  mayServeFile: false
+  levelOne: present
+# The Section 508 copy of the drug sheet, checked against the 2027 final rule. Each row is a code of the claims year, with the
+# code the payment year uses for it, which two rows can share; blank for a code no longer used. The mean is blank without
+# claims. The costs of blood, brachytherapy, skin substitutes and services are not read.
+files:
+  - table: opps_drug_cost
+    member: '\d{4} (NFRM|FR) Drug Blood Brachy and Skin Subs Cost Statistics File[^/]*- ?Drug\.csv'
+    format: csv
+    dates: { linkYear: true }
+    fields:
+      claims_code: { column: HCPCS, pattern: '\d{4} HCPCS', type: code }
+      code:
+        {
+          column: XRef HCPCS/CPT Code(s),
+          pattern: 'Final CY \d{4} XRef HCPCS/CPT Code\(s\)',
+          type: code,
+          blankIsMissing: true,
+        }
+      mean_unit_cost:
+        {
+          column: Mean Unit Cost,
+          pattern: '\d{4} Mean Unit Cost',
+          type: money,
+          blankIsMissing: true,
+        }
+    ignoreLike:
+      - '\d{4} Short Descriptor'
+      - '\d{4} (Days|Units|Total Cost)'
+      - '\d{4} (Minimum|Maximum|Geometric Mean|Median) Unit Cost'
+      - '\d{4} (Geometric Mean|Median) Day Cost'
+      - '\d{4} CV \(%\) of Unit Cost'
+      - 'Final CY \d{4} XRef (SI|APC)'
+      - 'Final CY \d{4} Payment Rate'

@@ -7,12 +7,15 @@ namespace BreakingB.Engine;
 /// A hospital CMS's OPPS impact file does not list, such as a children's or cancer hospital, priced from its outpatient
 /// Provider Specific File record as CMS's OPPS Pricer 2026.2 prices it (PS-06, ADR 0044): its wage index worked out from
 /// the inpatient final rule's wage index tables, which the OPPS applies for the calendar year of the fiscal year's number
-/// (90 FR 53448, section II.C), and its rural sole community hospital status from its provider type and CBSAs.
+/// (90 FR 53448, section II.C), and its rural sole community hospital status from its provider type and CBSAs. Until a
+/// record for the year of service is out, CMS's yearly list of prior-year and special wage indexes stands in for what it
+/// will say (ADR 0090).
 /// </summary>
 internal sealed record OppsProviderHospital(
     OppsProvider Provider,
     Served<FrozenDictionary<string, OppsProvider>> Providers,
     Served<IppsWageIndexRelease>? Tables,
+    Served<OppsWageIndexRelease>? Lists,
     HospitalEnrollment? Enrollment,
     Served<FrozenDictionary<string, HospitalEnrollment>>? Enrollments)
 {
@@ -54,7 +57,7 @@ internal sealed record OppsProviderHospital(
 
         // The wage index tables are asked for only by a line the wage index adjusts (Unworkable).
         var enrollments = line.Data.HospitalEnrollments.On(line.Day);
-        var hospital = new OppsProviderHospital(provider, providers, line.Data.IppsWageIndex.On(line.Day), enrollments?.Data.GetValueOrDefault(ccn), enrollments);
+        var hospital = new OppsProviderHospital(provider, providers, line.Data.IppsWageIndex.On(line.Day), line.Data.OppsWageIndex.On(line.Day), enrollments?.Data.GetValueOrDefault(ccn), enrollments);
         return (hospital, null);
     }
 
@@ -72,6 +75,40 @@ internal sealed record OppsProviderHospital(
 
     private RowSource TableSource(LineContext line, FileRow row, string field) => line.Data.IppsWageIndex.Source(Tables!, row, field, line.Day);
 
+    private RowSource ListSource(LineContext line, OppsListedWageIndex listed) => line.Data.OppsWageIndex.Source(Lists!, listed.Row, "wage_index", line.Day);
+
+    private bool ForYearOf(LineContext line) => Provider.Effective.Year == line.Day.Year;
+
+    /// <summary>The special wage index to use as it is: the record's for the year of service, else the year's list's; null when there is none.</summary>
+    private TraceValue? Special(LineContext line)
+    {
+        if (ForYearOf(line))
+        {
+            return Provider.SpecialPayment?.Trim() is "1" or "2" && Provider.SpecialWageIndex is > 0
+                ? new TraceValue("Special wage index", Provider.SpecialWageIndex.Value, ProviderSource(line, "special_wage_index"), ValueFormat.Number)
+                : null;
+        }
+
+        return Lists?.Data.Special.GetValueOrDefault(Provider.Ccn) is { } listed
+            ? new TraceValue("Special wage index", listed.WageIndex, ListSource(line, listed), ValueFormat.Number)
+            : null;
+    }
+
+    /// <summary>The prior year's wage index the cap works from, likewise; null when there is none.</summary>
+    private TraceValue? Prior(LineContext line)
+    {
+        if (ForYearOf(line))
+        {
+            return Provider.SupplementalFlag == "1" && Provider.SupplementalWageIndex is > 0
+                ? new TraceValue("Prior year's wage index", Provider.SupplementalWageIndex.Value, ProviderSource(line, "supplemental_wage_index"), ValueFormat.Number)
+                : null;
+        }
+
+        return Lists?.Data.Prior.GetValueOrDefault(Provider.Ccn) is { } listed
+            ? new TraceValue("Prior year's wage index", listed.WageIndex, ListSource(line, listed), ValueFormat.Number)
+            : null;
+    }
+
     // DetermineCbsa: indicator Y or D takes the reclassified CBSA, blank the actual one; 1 or 2 a special wage index
     // when the record is from the year of service. Where the Pricer returns the claim (return codes 50, 51 and 52),
     // Breaking B leaves its wage-adjusted lines unpriced; asked only for those, it prices a rate the wage index does not
@@ -79,6 +116,10 @@ internal sealed record OppsProviderHospital(
     internal Reason? Unworkable(LineContext line)
     {
         var indicator = Provider.SpecialPayment?.Trim() ?? string.Empty;
+        if (Special(line) is not null)
+        {
+            return null;
+        }
 
         // Only a hospital without an indicator reads the tables: a special wage index is the record's own.
         if (indicator.Length == 0 && Tables is null)
@@ -90,15 +131,17 @@ internal sealed record OppsProviderHospital(
         {
             "" when Area() is null => $"the inpatient wage index table for {line.Day.Year} has no wage index for CBSA {Provider.CbsaActual?.Trim() ?? "(none)"} in state {Provider.StateCode ?? "(none)"}",
             "" => null,
-            "1" or "2" when Provider.Effective.Year != line.Day.Year || Provider.SpecialWageIndex is not > 0 => "its special wage index, which its Provider Specific File record must give for the year of service",
-            "1" or "2" => null,
+            "1" or "2" => "its special wage index, which neither its Provider Specific File record for the year of service nor CMS's list for the year gives",
             "Y" or "D" => "the wage index of a hospital reclassified to another area, which CMS's OPPS impact file lists only for the hospitals it includes",
             _ => $"the wage index of a hospital with special payment indicator {indicator}",
         };
-        why ??= Provider.SupplementalFlag == "1" && indicator is not ("1" or "2") && (Provider.SupplementalWageIndex is not > 0 || Provider.Effective.Year != line.Day.Year)
-            ? "the cap on its wage index decrease, whose prior year's wage index its Provider Specific File record must give for the year of service"
+
+        // CMS's list names every hospital the cap can apply to, so one it leaves out has none.
+        var prior = Prior(line);
+        why ??= Provider.SupplementalFlag == "1" && prior is null && (ForYearOf(line) || Lists is null)
+            ? "the cap on its wage index decrease, whose prior year's wage index its Provider Specific File record for the year of service, or until there is one CMS's list for the year, must give"
             : null;
-        why ??= Provider.SupplementalFlag == "1" && indicator is not ("1" or "2") && line.Data.Policy.Find(CapRatio, line.Day) is null
+        why ??= prior is not null && line.Data.Policy.Find(CapRatio, line.Day) is null
             ? $"the cap on a wage index decrease for {line.Day.Year}"
             : null;
         return why is null ? null : new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"a hospital CMS's OPPS impact file for {line.Day.Year} does not list, worked out from its Provider Specific File record: {why}"));
@@ -119,9 +162,9 @@ internal sealed record OppsProviderHospital(
     public (TraceValue Index, IReadOnlyList<TraceFact> Facts) WageIndex(LineContext line, Trace trace, string rule, IReadOnlyList<TraceFact> facts)
     {
         var indicator = new TraceFact("Special payment indicator", Provider.SpecialPayment ?? "blank", ProviderSource(line, "special_payment"));
-        if (Provider.SpecialPayment?.Trim() is "1" or "2")
+        if (Special(line) is { } special)
         {
-            return (new TraceValue("Special wage index", Provider.SpecialWageIndex!.Value, ProviderSource(line, "special_wage_index"), ValueFormat.Number), [.. facts, indicator]);
+            return (special, [.. facts, indicator]);
         }
 
         // WageIndexLookupAndFloor2023 and WageIndexImputedFloorAdjustment: the greater of the area's wage index and the
@@ -165,16 +208,15 @@ internal sealed record OppsProviderHospital(
             pending = [];
         }
 
-        // WageIndexTransitionAdjustment2026: when the record's flag is 1, a decrease of more than 5 percent from the prior
+        // WageIndexTransitionAdjustment2026: when the record's flag is 1, or the year's list has the hospital, a decrease of more than 5 percent from the prior
         // year's wage index, the change rounded half up to four places, is capped at 95 percent of it, rounded likewise.
-        if (Provider.SupplementalFlag == "1" && line.Data.Policy.Find(CapRatio, line.Day) is { } ratio)
+        if (Prior(line) is { } prior && line.Data.Policy.Find(CapRatio, line.Day) is { } ratio)
         {
-            var prior = Provider.SupplementalWageIndex!.Value;
-            var change = Math.Round((index.Value - prior) / prior, 4, MidpointRounding.AwayFromZero);
+            var change = Math.Round((index.Value - prior.Value) / prior.Value, 4, MidpointRounding.AwayFromZero);
             if (change < ratio.Value - 1)
             {
-                var decrease = new TraceFact("Change from the prior year's wage index", $"{(change * 100).ToString("0.##", CultureInfo.InvariantCulture)} percent", ProviderSource(line, "supplemental_wage_index"));
-                index = trace.AddRounded(rule, "Wage index capped at a 5 percent decrease", Operation.Multiply, [new TraceValue("Prior year's wage index", prior, ProviderSource(line, "supplemental_wage_index"), ValueFormat.Number), new TraceValue("Cap", ratio.Value, new PolicySource(ratio), ValueFormat.Number)], 4, [.. pending, decrease]);
+                var decrease = new TraceFact("Change from the prior year's wage index", $"{(change * 100).ToString("0.##", CultureInfo.InvariantCulture)} percent", prior.Source);
+                index = trace.AddRounded(rule, "Wage index capped at a 5 percent decrease", Operation.Multiply, [prior, new TraceValue("Cap", ratio.Value, new PolicySource(ratio), ValueFormat.Number)], 4, [.. pending, decrease]);
                 pending = [];
             }
         }

@@ -193,6 +193,47 @@ public sealed class OppsSourceTests
         Assert.Equal([$"990001|Synthetic Medical Center|{Area}|N|0.9049|N|{factor}", $"990002|Synthetic Rural Hospital|99|Y|0.7393|N|{factor}"], mapped.Read().Select(Flat));
     }
 
+    // The two lists CMS posts beside each year's OPPS policy files, as 2026's and 2027's are laid out: the names end in a
+    // column without one, and 2026's second list ends in empty rows. Hospitals and values are synthetic.
+    [Theory]
+    [Trait("Req", "PS-06")]
+    [Trait("Req", "ING-05")]
+    [InlineData("508 Version 2026 OPPS Supplemental and Transitional Exception Wage Index/2026 OPPS Supplemental and Transitional Exception Wage index - Supplemental Wage Index.12.11.25.csv", "508 Version 2026 OPPS Supplemental and Transitional Exception Wage Index/2026 OPPS Supplemental and Transitional Exception Wage index - Transitional Exception WI.12.11.25.csv")]
+    [InlineData("508-Version-Supplemental Wage Index.csv", "508-Version-Transitional Exception WI.csv")]
+    public void The_yearly_wage_index_lists_give_each_hospitals_prior_and_special_wage_index(string supplemental, string exceptions)
+    {
+        const string prior = "Supplemental Wage Index (CY 2026 wage used in CY 2027 wage index calculation)";
+        var archive = Files.Zip(
+            (supplemental.Replace("Supplemental Wage Index", "README", StringComparison.Ordinal), Encoding.UTF8.GetBytes("\"Notes\"\n")),
+            (supplemental, Encoding.UTF8.GetBytes($"\uFEFFProvider,Supplemental Wage Index Flag,{prior},\r\n990001,1,0.9049,\r\n990002,1,0.7393,\r\n")),
+            (exceptions, Encoding.UTF8.GetBytes($"Provider,Supplemental Wage Index Flag,{prior},Special Payment Indicator,Special Wage Index,\r\n990002,1,0.7393,1,0.7713,\r\n,,,,,\r\n,,,,,\r\n")));
+        using var opened = new SourceArchive(new MemoryStream(archive));
+        Assert.Equal(["990001|0.9049", "990002|0.7393"], new MappedFile(opened, Definition("opps-wage-index").Files[0], keepLevelOne: false, mayHoldLevelOne: false).Read().Select(Flat));
+        Assert.Equal(["990002|0.7713"], new MappedFile(opened, Definition("opps-wage-index").Files[1], keepLevelOne: false, mayHoldLevelOne: false).Read().Select(Flat));
+    }
+
+    // The drug sheet of the final rule's cost statistics: a code can have been replaced, have no claims or be gone, and a code
+    // that is Level I in either year is left out without a license (CPT-09). Values are synthetic.
+    [Fact]
+    [Trait("Req", "PS-07")]
+    [Trait("Req", "CPT-09")]
+    public void The_cost_statistics_give_each_drugs_average_cost_by_its_code_of_the_payment_year()
+    {
+        const string member = "508 Version/2027 FR Drug Blood Brachy and Skin Subs Cost Statistics File.11.04.2026xlsx- Drug.csv";
+        const string header = "2025 HCPCS,2025 Short Descriptor,2025 Days,2025 Units,2025 Total Cost,2025 Minimum Unit Cost,2025 Maximum Unit Cost,2025 Mean Unit Cost,2025 Geometric Mean Unit Cost,2025 Geometric Mean Day Cost,2025 Median Unit Cost,2025 Median Day Cost,2025 CV (%) of Unit Cost,Final CY 2027 XRef HCPCS/CPT Code(s),Final CY 2027 XRef SI,Final CY 2027 XRef APC,Final CY 2027 Payment Rate";
+        var levelOne = new string('9', 5);
+        var rows = string.Join('\n', header,
+            "A9507,Made up,4,5,\"6,000.00\",1,2,\"1,200.50\",1,1,1,1,9.5,A9507,K,9999,\"$1,200.500\"",
+            "C9507,Replaced,1,1,1,1,1,3.25,1,1,1,1,,J0666,K1,0763,$1.426",
+            "J0665,No claims,,,,,,,,,,,,J0666,K1,0763,$1.426",
+            "J0670,Gone,1,1,1,1,1,7,1,1,1,1,1,,D,,",
+            $"{levelOne},Level I,1,1,1,1,1,8,1,1,1,1,1,{levelOne},K,1630,$8.000") + "\n";
+        using var opened = new SourceArchive(new MemoryStream(Files.Zip((member, Encoding.UTF8.GetBytes(rows)), (member.Replace("- Drug", "- Blood", StringComparison.Ordinal), [1]))));
+        string[] levelTwo = ["A9507|A9507|1200.50", "C9507|J0666|3.25", "J0665|J0666|", "J0670||7"];
+        Assert.Equal(levelTwo, new MappedFile(opened, Definition("opps-drug-costs").Files[0], keepLevelOne: false, mayHoldLevelOne: true).Read().Select(Flat));
+        Assert.Equal([.. levelTwo, $"{levelOne}|{levelOne}|8"], new MappedFile(opened, Definition("opps-drug-costs").Files[0], keepLevelOne: true, mayHoldLevelOne: true).Read().Select(Flat));
+    }
+
     // From 2027 a file without the factor would price hospitals in Alaska and Hawaii too low, so its layout is refused.
     [Fact]
     [Trait("Req", "ING-05")]
@@ -342,6 +383,7 @@ public sealed class OppsSourceTests
             <li><a href=' https://www.cms.gov/license/ama?file=/files/zip/2027-fr-opps-addenda-updated-11-10-2026.zip'>2027 FR OPPS Addenda - Updated 11/10/2026</a></li>
             <li><a href=' /files/zip/2027-fr-opps-facility-specific-impacts.zip'>2027 FR OPPS Facility Specific Impacts</a></li>
             <li><a href=' /files/document/2027-fr-opps-addenda-table-contents.pdf'>2027 FR OPPS Addenda Table of Contents</a></li>
+            <li><a href=' https://www.cms.gov/license/ama?file=/files/zip/2027-fr-opps-cost-statistics-files.zip'>2027 FR OPPS Cost Statistics Files</a></li>
             </ul></main>
             """;
         var page = new Uri("https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc");
@@ -350,6 +392,16 @@ public sealed class OppsSourceTests
         Assert.Equal("https://www.cms.gov/files/zip/2027-fr-opps-addenda-updated-11-10-2026.zip", addenda.File?.AbsoluteUri);
         var impact = Assert.Single(Discovery.Read(Definition("opps-hospitals"), page, rule));
         Assert.Equal((2027, false, "https://www.cms.gov/files/zip/2027-fr-opps-facility-specific-impacts.zip"), (impact.Year, impact.NeedsLicense, impact.File?.AbsoluteUri));
+
+        var costs = Assert.Single(Discovery.Read(Definition("opps-drug-costs"), page, rule));
+        Assert.Equal((2027, true, "https://www.cms.gov/files/zip/2027-fr-opps-cost-statistics-files.zip"), (costs.Year, costs.NeedsLicense, costs.File?.AbsoluteUri));
+
+        const string policy = """
+            <main><ul><li><a href="/files/zip/2027-fr-opps-supplemental-wage-index-transitional-wage-index-file.zip" hreflang="en">2027 FR OPPS Supplemental Wage Index and Transitional Wage Index File</a></li>
+            <li><a href="/files/zip/2027-fr-asc-cpx-supplemental-file.zip" hreflang="en">2027 FR ASC CPX Supplemental File</a></li></ul></main>
+            """;
+        var lists = Assert.Single(Discovery.Read(Definition("opps-wage-index"), new Uri(Definition("opps-wage-index").LandingPages[1]), policy));
+        Assert.Equal((2027, false, "https://www.cms.gov/files/zip/2027-fr-opps-supplemental-wage-index-transitional-wage-index-file.zip"), (lists.Year, lists.NeedsLicense, lists.File?.AbsoluteUri));
 
         // November 2026's came mid-quarter; January 2026's holds no outpatient file, so October 2025's covers its dates.
         const string parquet = """

@@ -189,6 +189,46 @@ public sealed class Opps2027Tests
         Assert.Equal("106.00", Estimate(Done(Drug, modifiers: "ND"), older).Show()[0]);
     }
 
+    // Section V.C.5: a drug paid hospitals' average cost is paid all of it, since their claims already hold what 340B
+    // hospitals paid. Its rate is the one cost statistic it equals, and CMS's price file has no limit for it. A Level I
+    // code is told apart the same way, but a drug with a limit is paid from its price, whatever its cost.
+    [Fact]
+    [Trait("Req", "PS-07")]
+    [Trait("Rule", "opps.drug-340b")]
+    public void A_drug_paid_at_hospitals_average_cost_keeps_its_rate_under_the_340b_program()
+    {
+        var limits = Limits.Where(l => l.Key != LevelOne).ToFrozenDictionary();
+        var costs = World with
+        {
+            Drugs = Dataset("part-b-drugs", Release(new DrugRelease(limits, FrozenDictionary<string, FileRow>.Empty))),
+            OppsDrugCosts = Dataset("opps-drug-costs", Release(new Dictionary<string, IReadOnlyList<OppsDrugCost>>
+            {
+                [Unpriced] = [Cost(41.5m, 2), Cost(106, 3)],
+                [LevelOne] = [Cost(106, 4)],
+                [Drug] = [Cost(106, 5)],
+            }.ToFrozenDictionary())),
+        };
+        Assert.All([Unpriced, LevelOne], code =>
+        {
+            var estimate = Estimate(Done(code, modifiers: "JG"), costs, met: true);
+            Assert.Equal(["106.00", "21.20"], [estimate.Show()[0], estimate.Show()[3]]);
+            Assert.Equal(CheckStatus.Checked, Drug340B(estimate).Status);
+            Assert.Contains(estimate.Facts.Labels, l => l.Code == ReasonCodes.Drug340BPaidAtCost);
+            var shown = Assert.Single(estimate.Trace.SelectMany(s => s.Facts), f => f.Name.StartsWith("Hospitals' average cost", StringComparison.Ordinal));
+            Assert.Equal("$106.00", shown.Value);
+            Assert.Equal("opps-drug-costs", Assert.IsType<RowSource>(shown.Source).Dataset);
+        });
+        Assert.Equal("72.00", Estimate(Done(Drug, modifiers: "JG"), costs).Show()[0]);
+        Assert.DoesNotContain(Estimate(Done(Unpriced, modifiers: "ND"), costs).Facts.Labels, l => l.Code == ReasonCodes.Drug340BPaidAtCost);
+
+        // Another cost than the rate proves nothing, and neither does a file that is not loaded; each says which it is.
+        var other = costs with { OppsDrugCosts = Dataset("opps-drug-costs", Release(new Dictionary<string, IReadOnlyList<OppsDrugCost>> { [Unpriced] = [Cost(105.99m, 2)] }.ToFrozenDictionary())) };
+        Assert.Contains("is not hospitals' average cost", Estimate(Done(Unpriced, modifiers: "JG"), other).Amounts[AmountKind.FeeSchedule].Reason!.Text, StringComparison.Ordinal);
+        Assert.Contains("is not loaded", Estimate(Done(Unpriced, modifiers: "JG")).Amounts[AmountKind.FeeSchedule].Reason!.Text, StringComparison.Ordinal);
+
+        static OppsDrugCost Cost(decimal mean, int row) => new(mean, Row("opps_drug_cost", row));
+    }
+
     // Section V.C.10: every separately paid drug line says whether the drug came through the program.
     [Fact]
     [Trait("Req", "MOD-03")]

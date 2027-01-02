@@ -149,6 +149,7 @@ public static class ReasonCodes
     public const string DiscardedDrugUnpaired = "discarded_drug_unpaired";
     public const string DrugNotPayable = "drug_not_payable";
     public const string Drug340BModifierMissing = "drug_340b_modifier_missing";
+    public const string Drug340BPaidAtCost = "drug_340b_paid_at_cost";
     public const string Drug340BRateUnknown = "drug_340b_rate_unknown";
     public const string EstimateNotComparable = "estimate_not_comparable";
     public const string FacilityListOnly = "facility_list_only";

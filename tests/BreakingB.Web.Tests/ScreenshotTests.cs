@@ -738,7 +738,7 @@ public sealed class ScreenshotTests(ScreenshotTests.App web) : IClassFixture<Scr
         private static readonly string[] Checked =
         [
             "ambulance", "anesthesia", "anesthesia-base-units", "dmepos", "hcpcs", "hospital-enrollments", "ipps-wage-index", "ncci-add-on", "ncci-mue-dme-supplier", "ncci-mue-outpatient-hospital", "ncci-mue-practitioner",
-            "ncci-ptp-outpatient-hospital", "ncci-ptp-practitioner", "opps", "opps-apc", "opps-hospitals", "opps-rule", "opsf", "part-b-drugs", "physician-fee-schedule", "provider-taxonomy",
+            "ncci-ptp-outpatient-hospital", "ncci-ptp-practitioner", "opps", "opps-apc", "opps-drug-costs", "opps-hospitals", "opps-rule", "opps-wage-index", "opsf", "part-b-drugs", "physician-fee-schedule", "provider-taxonomy",
             "zip-locality",
         ];
 

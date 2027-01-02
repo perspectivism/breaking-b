@@ -4383,6 +4383,13 @@
             ]
           },
           {
+            "dataset": "opps-drug-costs",
+            "title": "Hospital outpatient drug cost statistics",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
             "dataset": "opps-hospitals",
             "title": "Synthetic opps-hospitals data",
             "checkedAt": null,
@@ -4417,6 +4424,13 @@
                 ]
               }
             ]
+          },
+          {
+            "dataset": "opps-wage-index",
+            "title": "Hospital prior-year and special wage indexes",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
           },
           {
             "dataset": "opsf",
@@ -6979,6 +6993,13 @@
               ]
             },
             {
+              "dataset": "opps-drug-costs",
+              "title": "Hospital outpatient drug cost statistics",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": []
+            },
+            {
               "dataset": "opps-hospitals",
               "title": "Synthetic opps-hospitals data",
               "checkedAt": null,
@@ -7013,6 +7034,13 @@
                   ]
                 }
               ]
+            },
+            {
+              "dataset": "opps-wage-index",
+              "title": "Hospital prior-year and special wage indexes",
+              "checkedAt": null,
+              "heldSince": null,
+              "releases": []
             },
             {
               "dataset": "opsf",
@@ -8117,6 +8145,19 @@
             "mayHaveMoved": false
           },
           {
+            "dataset": "opps-drug-costs",
+            "title": "Hospital outpatient drug cost statistics",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null,
+            "mayHaveMoved": false
+          },
+          {
             "dataset": "opps-hospitals",
             "title": "Hospitals paid under the outpatient payment system",
             "version": 2,
@@ -8139,6 +8180,20 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1834-fc",
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null,
+            "mayHaveMoved": false
+          },
+          {
+            "dataset": "opps-wage-index",
+            "title": "Hospital prior-year and special wage indexes",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/2026-1",
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/2027"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null,
@@ -8639,6 +8694,19 @@
             "mayHaveMoved": false
           },
           {
+            "dataset": "opps-drug-costs",
+            "title": "Hospital outpatient drug cost statistics",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null,
+            "mayHaveMoved": false
+          },
+          {
             "dataset": "opps-hospitals",
             "title": "Hospitals paid under the outpatient payment system",
             "version": 2,
@@ -8661,6 +8729,20 @@
             "landingPages": [
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1834-fc",
               "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/regulations-notices/cms-1850-fc"
+            ],
+            "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
+            "pageProblem": null,
+            "mayHaveMoved": false
+          },
+          {
+            "dataset": "opps-wage-index",
+            "title": "Hospital prior-year and special wage indexes",
+            "version": 1,
+            "origin": "built_in",
+            "approvedBy": null,
+            "landingPages": [
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/2026-1",
+              "https://www.cms.gov/medicare/payment/prospective-payment-systems/hospital-outpatient/annual-policy-files/2027"
             ],
             "termsSource": "https://www.cms.gov/about-cms/web-policies-important-links/about-website/link-to-us",
             "pageProblem": null,
@@ -12493,6 +12575,13 @@
             ]
           },
           {
+            "dataset": "opps-drug-costs",
+            "title": "Hospital outpatient drug cost statistics",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
+          },
+          {
             "dataset": "opps-hospitals",
             "title": "Synthetic opps-hospitals data",
             "checkedAt": null,
@@ -12527,6 +12616,13 @@
                 ]
               }
             ]
+          },
+          {
+            "dataset": "opps-wage-index",
+            "title": "Hospital prior-year and special wage indexes",
+            "checkedAt": null,
+            "heldSince": null,
+            "releases": []
           },
           {
             "dataset": "opsf",
