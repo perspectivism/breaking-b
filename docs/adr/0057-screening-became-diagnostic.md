@@ -11,7 +11,7 @@ When a colorectal cancer screening becomes diagnostic or therapeutic, the patien
 An independent review (2026-12-19) found that the Centers for Medicare & Medicaid Services (CMS) applies it more widely:
 
 - [Transmittal R11772OTN](https://www.cms.gov/files/document/r11772otn.pdf) (2022-12-29) has contractors apply it to every listed procedure code performed that day and billed on the claim, when PT is on at least one of them. Its list is the surgery section of Current Procedural Terminology (CPT), the sedation code G0500, one anesthesia code and one other sedation code.
-- The Integrated Outpatient Code Editor (IOCE) specification, 5.11, flags every line of the date with final status indicator J1 or T on a claim with PT, and CMS's Outpatient Prospective Payment System (OPPS) Pricer then caps the coinsurance at the year's percentage.
+- The Integrated Outpatient Code Editor (I/OCE) specification, 5.11, flags every line of the date with final status indicator J1 or T on a claim with PT, and CMS's Outpatient Prospective Payment System (OPPS) Pricer then caps the coinsurance at the year's percentage.
 - Chapter 18 of the Claims Processing Manual, 60.1.1, repeats the transmittal's rule, and says of sedation reported with PT that "only the deductible is waived".
 
 ## Considered options
@@ -35,7 +35,7 @@ Chosen: option 2. The transmittal names the sedation codes among those that get 
 - Good: the patient's share matches how CMS processes the claim.
 - Bad: an Admin has one more list to confirm.
 - Bad: PT on a service CMS does not list, such as a drug, still leaves who pays unknown.
-- Bad: Breaking B does not check that the claim has a colorectal procedure that day, without which the IOCE returns a hospital's claim (edit 120).
+- Bad: Breaking B does not check that the claim has a colorectal procedure that day, without which the I/OCE returns a hospital's claim (edit 120).
 
 ## Related
 
