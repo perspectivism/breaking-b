@@ -22,29 +22,38 @@ internal static class GeneralAnswers
 
     private sealed record Written(string Id, string Question, IReadOnlyList<WrittenSentence> Sentences);
 
-    private sealed record AnswerFile(IReadOnlyDictionary<string, Source> Sources, IReadOnlyList<Written> Answers);
+    private sealed record Statement(string Question, IReadOnlyList<WrittenSentence> Sentences);
+
+    /// <summary>The items CMS lists as needing a written order before delivery, from a date on.</summary>
+    internal sealed record OrderList(DateOnly Effective, string Source, HashSet<string> Codes);
+
+    private sealed record AnswerFile(
+        IReadOnlyDictionary<string, Source> Sources, IReadOnlyList<Written> Answers, IReadOnlyList<Statement> Statements, OrderList OrdersBeforeDelivery);
 
     private static readonly AnswerFile File = Load();
 
     /// <summary>The questions, by ID.</summary>
     public static readonly IReadOnlyDictionary<string, string> Questions = File.Answers.ToDictionary(a => a.Id, a => a.Question, StringComparer.Ordinal);
 
-    public static AnswerResponse Of(string id)
-    {
-        var answer = File.Answers.Single(a => a.Id == id);
-        return new AnswerResponse
-        {
-            Label = Label,
-            Answer = [.. answer.Sentences.Select(s => new AnswerSentence(s.Text, s.Sources.Count > 0 ? "fact" : "notice", s.Sources))],
-            Citations = [.. answer.Sentences.SelectMany(s => s.Sources).Distinct(StringComparer.Ordinal).Select(s => Citation(s, s))],
-            NoSource = false,
-            PromptVersion = Version,
-        };
-    }
+    /// <summary>CMS's list of the items that need a written order before delivery (42 CFR 410.38(d)(1)(ii)).</summary>
+    public static OrderList OrdersBeforeDelivery => File.OrdersBeforeDelivery;
 
-    /// <summary>Every sentence a CMS page states, for a question typed in other words: each is cited as that page.</summary>
+    public static AnswerResponse Of(string id) => Of(File.Answers.Single(a => a.Id == id).Sentences);
+
+    /// <summary>An answer of these sentences, each with the sources that state it.</summary>
+    public static AnswerResponse Of(IReadOnlyList<WrittenSentence> sentences) => new()
+    {
+        Label = Label,
+        Answer = [.. sentences.Select(s => new AnswerSentence(s.Text, s.Sources.Count > 0 ? "fact" : "notice", s.Sources))],
+        Citations = [.. sentences.SelectMany(s => s.Sources).Distinct(StringComparer.Ordinal).Select(s => Citation(s, s))],
+        NoSource = false,
+        PromptVersion = Version,
+    };
+
+    /// <summary>Every sentence a CMS page or a regulation states, for a question typed in other words: each is cited as that source.</summary>
     public static IEnumerable<(string Question, WrittenSentence Sentence)> Sourced =>
-        File.Answers.SelectMany(a => a.Sentences.Where(s => s.Sources.Count > 0).Select(s => (a.Question, s)));
+        File.Answers.Select(a => (a.Question, a.Sentences)).Concat(File.Statements.Select(s => (s.Question, s.Sentences)))
+            .SelectMany(a => a.Sentences.Where(s => s.Sources.Count > 0).Select(s => (a.Question, s)));
 
     public static CitationBody Citation(string source, string id)
     {

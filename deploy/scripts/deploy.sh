@@ -1476,9 +1476,6 @@ if on "$AI"; then
   done < <(bb_roles)
   bb_models_settled
   LIMITS=$(bb_ai_limits)
-  # SEC-02: document attack detection is off by default in Foundry, and the
-  # template cannot turn it on yet (open item 37).
-  attend "Turn on Prompt Shields document attack detection for the three model deployments: Foundry portal > ai-$NAME > Guardrails > Create guardrail > Document attack > User input > Block. Then assign it to each deployment."
 fi
 
 # ---------------------------------------------------------------------
@@ -1530,6 +1527,7 @@ bb_row "Audit logs" "$(on "$AUDIT_LOGS" && echo on || echo off)" "$(on "$AUDIT_L
 if on "$AI"; then
   bb_part "AI"
   for entry in "${AI_PLAN[@]}"; do bb_row "${entry%%: *}" "${entry#*: }"; done
+  bb_row "Prompt Shields" "Block attacks typed in a prompt or hidden in a document" "guardrail breaking-b, for each model"
   [[ $LIMITS == '{}' ]] || bb_row "AI limits" "$LIMITS" "first install only"
 fi
 bb_part "Cost"

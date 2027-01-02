@@ -28,6 +28,15 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-12-01' = {
   }
 }
 
+// Prompt Shields for every deployment: attacks typed in a prompt and attacks hidden in a document are blocked (AI-08,
+// SEC-02). Foundry's own default leaves the second off. The other filters are Foundry's defaults, said in full. The file is
+// ai-setup.sh's too.
+resource guardrail 'Microsoft.CognitiveServices/accounts/raiPolicies@2025-12-01' = {
+  parent: account
+  name: 'breaking-b'
+  properties: loadJsonContent('../../../data/ai/guardrail.json')
+}
+
 @batchSize(1)
 resource models 'Microsoft.CognitiveServices/accounts/deployments@2025-12-01' = [
   for d in deployments: {
@@ -37,6 +46,7 @@ resource models 'Microsoft.CognitiveServices/accounts/deployments@2025-12-01' = 
     properties: {
       model: { format: d.format, name: d.model, version: d.version }
       versionUpgradeOption: 'NoAutoUpgrade'
+      raiPolicyName: guardrail.name
     }
   }
 ]

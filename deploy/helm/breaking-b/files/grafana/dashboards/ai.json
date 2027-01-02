@@ -474,7 +474,7 @@
       "id": 9,
       "type": "table",
       "title": "What each model costs (selected range)",
-      "description": "Prices come from Microsoft's public price list (prices.azure.com) for your Foundry region and deployment type. They are read once a day, and within a minute or so of changing a model. They leave out discounts for cached input and higher rates for very long prompts. All use in the range is priced at today's price.\n\nPrice not found in a row: the list has no single price for that model, region and deployment type, or this instance was connected before Breaking B recorded them. Run scripts/ai-setup.sh or deploy.sh again to record them.",
+      "description": "Prices come from Microsoft's public price list (prices.azure.com) for your Foundry region and deployment type. They are read once a day, and within a minute or so of changing a model. They leave out discounts for cached input and higher rates for very long prompts. All use in the range is priced at today's price. Prompt Shields has no row: Microsoft support says its cost is included in the token price. If your Azure bill shows a Content Safety charge, it is not counted here.\n\nPrice not found in a row: the list has no single price for that model, region and deployment type, or this instance was connected before Breaking B recorded them. Run scripts/ai-setup.sh or deploy.sh again to record them.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

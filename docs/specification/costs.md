@@ -66,6 +66,8 @@ Artificial intelligence (AI) is optional and billed by use, so what it costs dep
 
 The AI dashboard in Grafana estimates the cost of your own use. Breaking B reads the prices of the models it uses from the same service every day, and again when a model changes ([ADR 0084](../adr/0084-what-ai-costs.md)).
 
+[Prompt Shields](../ai-features.md#prompt-shields) is not expected to add a charge. Microsoft support [says](https://learn.microsoft.com/en-us/answers/questions/5841263/are-content-filters-billed-if-activated-on-an-ai-f) that filters set on a Global Standard deployment are included in the token price, and that only the separate Content Safety service is billed by use (retrieved 2027-01-02). Microsoft's pricing pages do not say so, other replies there disagree, and this project has not yet checked it on a bill ([open item 122](../open-items.md)). To check yours, open **Cost Management > Cost analysis** in the Azure portal, group by **Meter**, and look for Content Safety.
+
 Web lookup, on once an Admin turns AI on unless unticked, costs [$7 per 1,000 calls](https://learn.microsoft.com/en-us/web-iq/resources/pricing) (retrieved 2026-12-08) when the search uses Web IQ. At the default limits of 300 requests a day and 3 searches each, an estimate for an office of about 10 billers, that is at most about $6.30 a day, assuming one tool call is one billed call, which is not yet confirmed. Model tokens are extra. A question in **Ask about this price** that nothing here answers is one such request.
 
 ## Optional security features

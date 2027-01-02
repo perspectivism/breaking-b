@@ -93,7 +93,7 @@ The summary, in this order (DEP-06), also saved as `~/breaking-b-<deployment ID>
 5. **Deployment details:** subscription, resource group, region, size, the release with what Flux reports for it, name prefix (the `--name` to run `deploy.sh` with again) and deployment ID.
 6. **Cost and control:** estimated monthly cost, and the commands to stop and start the cluster and to tear down.
 7. **Database access:** the [`db-connect.sh`](database-access.md#azure) command.
-8. **Needs attention:** for example a certificate not yet in the Key Vault, an address record to add, a group that could not be given its role, consent not granted, role holders Breaking B may not read ([below](#let-breaking-b-list-its-role-holders)), a budget that leaves out the nodes, a release Flux has not finished installing, or, with AI on, the Prompt Shields document attack detection to turn on in the Foundry portal ([open item 37](../open-items.md)).
+8. **Needs attention:** for example a certificate not yet in the Key Vault, an address record to add, a group that could not be given its role, consent not granted, role holders Breaking B may not read ([below](#let-breaking-b-list-its-role-holders)), a budget that leaves out the nodes, or a release Flux has not finished installing. With AI on, Prompt Shields needs nothing from you: every model deployment blocks attacks typed in a prompt or hidden in a document ([AI features](../ai-features.md#prompt-shields)).
 
 If every Admin you named is a group and none could be given the role, `deploy.sh` prints the summary and then stops with an error: nobody could finish setup. Give a user the Admin role, or run it again with `--admins` naming one.
 

@@ -30,6 +30,12 @@ internal static class CoverageDatabase
     public static bool Holds(Uri page) =>
         Publishers.Of(page).Kind == Publisher.Cms && page.AbsolutePath.StartsWith("/medicare-coverage-database/", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Whether an address is a file kept with a policy, not a page that says from when to when it is in force. An attachment
+    /// stays there after its policy ends: one from 2012 was cited as the rule of today.
+    /// </summary>
+    public static bool Attachment(Uri page) => Holds(page) && !page.AbsolutePath.EndsWith(".aspx", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Whether a page is one contractor's policy (LCD) or billing article, not a national determination.</summary>
     public static bool Local(Uri page) =>
         Holds(page) && (page.AbsolutePath.EndsWith("/lcd.aspx", StringComparison.OrdinalIgnoreCase) || page.AbsolutePath.EndsWith("/article.aspx", StringComparison.OrdinalIgnoreCase));

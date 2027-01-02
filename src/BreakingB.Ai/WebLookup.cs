@@ -1258,14 +1258,14 @@ public sealed partial class WebLookup(
         }
 
         var fetched = new List<Fetched>();
-        foreach (var address in candidates.Where(a => coverage || !CoverageDatabase.Holds(a)).OrderByDescending(a => Publishers.Of(a).MayVerify).Take(MostTried))
+        foreach (var address in candidates.Where(a => !CoverageDatabase.Attachment(a) && (coverage || !CoverageDatabase.Holds(a))).OrderByDescending(a => Publishers.Of(a).MayVerify).Take(MostTried))
         {
             if (fetched.Count == MostFetched)
             {
                 break;
             }
 
-            if (await TryFetchAsync(address, cancellationToken) is { } page && (coverage || !CoverageDatabase.Holds(page.Page.Address)))
+            if (await TryFetchAsync(address, cancellationToken) is { } page && !CoverageDatabase.Attachment(page.Page.Address) && (coverage || !CoverageDatabase.Holds(page.Page.Address)))
             {
                 fetched.Add(page);
             }

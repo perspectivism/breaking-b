@@ -26,6 +26,9 @@ mkdir -p "$WORK/bin"
 cat >"$WORK/bin/az" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE/az.log"
+body=$*
+body=${body##* --body }
+body=${body% -o none}
 case "$*" in
   "account show") echo '{}' ;;
   "account show --query id -o tsv") cat "$FAKE/subscription" ;;
@@ -46,10 +49,30 @@ case "$*" in
     [[ ! -f $FAKE/reads-fail ]] || { echo "ERROR: (InternalServerError) Synthetic" >&2; exit 1; }
     grep -q "^$name " "$FAKE/deployments" 2>/dev/null || exit 3
     if [[ $* == *"--query properties.model.name -o tsv" ]]; then sed -n "s/^$name \([^ ]*\).*/\1/p" "$FAKE/deployments"
-    else jq -n --arg n "$name" --arg at "$(cat "$FAKE/created-at")" '{name: $n} + (if $at == "" then {} else {systemData: {createdAt: $at}} end)'; fi ;;
-  "cognitiveservices account deployment create "*)
-    args="$*"; name=${args##*--deployment-name }; name=${name%% *}; model=${args##*--model-name }; model=${model%% *}
-    grep -q "^$name " "$FAKE/deployments" 2>/dev/null || echo "$name $model ${args##*--sku-capacity }" >>"$FAKE/deployments" ;;
+    else
+      # A deployment is not ready at the first look.
+      state=Succeeded
+      [[ ! -f $FAKE/new-$name ]] || { state=Creating; rm "$FAKE/new-$name"; }
+      [[ ! -f $FAKE/deploy-fails ]] || state=Failed
+      jq -n --arg n "$name" --arg s "$state" --arg g "$(cat "$FAKE/guardrail-of-$name" 2>/dev/null)" --arg at "$(cat "$FAKE/created-at")" \
+        '{name: $n, properties: ({provisioningState: $s} + (if $g == "" then {} else {raiPolicyName: $g} end))} + (if $at == "" then {} else {systemData: {createdAt: $at}} end)'
+    fi ;;
+  "rest --method put "*/raiPolicies/*) [[ ! -f $FAKE/guardrail-refused ]] || { echo "ERROR: Bad Request: Synthetic" >&2; exit 1; }
+    if [[ -f $FAKE/guardrail-weakened ]]; then jq '.properties.contentFilters |= map(select(.name != "Indirect Attack"))' <<<"$body"; else printf '%s' "$body"; fi >"$FAKE/guardrail" ;;
+  "rest --method get "*/raiPolicies/*) [[ ! -f $FAKE/reads-fail ]] || { echo "ERROR: Internal Server Error: Synthetic" >&2; exit 1; }
+    name=${5##*/}; name=${name%%\?*}
+    if [[ $name == breaking-b && -f $FAKE/guardrail ]]; then cat "$FAKE/guardrail"
+    elif [[ -f $FAKE/policy-$name ]]; then cat "$FAKE/policy-$name"
+    else echo 'ERROR: Not Found({"error":{"code":"NotFound","message":"Synthetic"}})' >&2; exit 1; fi ;;
+  "rest --method delete "*/raiPolicies/breaking-b*) [[ ! -s $FAKE/deployments ]] || { echo "ERROR: Conflict: Synthetic: in use" >&2; exit 1; }
+    rm -f "$FAKE/guardrail" ;;
+  "rest --method put "*/deployments/*)
+    # As Azure does, a deployment cannot name a guardrail that is not there.
+    [[ -f $FAKE/guardrail ]] || { echo "ERROR: Bad Request: Synthetic: no such guardrail" >&2; exit 1; }
+    name=${5##*/}; name=${name%%\?*}
+    jq -r .properties.raiPolicyName <<<"$body" >"$FAKE/guardrail-of-$name"
+    touch "$FAKE/new-$name"
+    grep -q "^$name " "$FAKE/deployments" 2>/dev/null || echo "$name $(jq -r '"\(.properties.model.name) \(.sku.capacity)"' <<<"$body")" >>"$FAKE/deployments" ;;
   "cognitiveservices account deployment delete "*) [[ ! -f $FAKE/delete-fails ]] || exit 1
     args="$*"; name=${args##*--deployment-name }; sed -i "/^${name%% *} /d" "$FAKE/deployments" ;;
   "cognitiveservices model list "* | "cognitiveservices account list-models "*) cat "$FAKE/models.json" ;;
@@ -89,6 +112,9 @@ cat >"$WORK/bin/curl" <<'EOF'
 EOF
 chmod +x "$WORK/bin/az" "$WORK/bin/curl" "$WORK/bin/docker"
 
+# Waits for a deployment take no time here.
+export BB_DEPLOY_WAIT=0
+
 # A fresh fake world: no resource group, the default models available
 # with quota, and a provisioning account that may assign roles.
 world() {
@@ -117,7 +143,11 @@ run() { PATH="$WORK/bin:$PATH" "$SCRIPT" --config "$CONFIG" --env-file "$ENV" --
 
 pass() { printf 'ok   %s\n' "$1"; }
 fail() { printf 'FAIL %s\n' "$1"; sed 's/^/     /' "$FAKE/out"; FAILED=1; }
-created() { grep -c " create " "$FAKE/az.log" || true; }
+created() { grep -c " create \|^rest --method put " "$FAKE/az.log" || true; }
+# deployed: each deployment the run made or changed: group, resource, name, thousands of tokens.
+deployed() {
+  sed -n 's|^rest --method put --url https://management.azure.com/subscriptions/[^/]*/resourceGroups/\([^/]*\)/providers/Microsoft.CognitiveServices/accounts/\([^/]*\)/deployments/\([^?]*\)?.* --body .*"capacity":\([0-9]*\).*|\1 \2 \3 \4|p' "$FAKE/az.log"
+}
 
 # --- Tests ---------------------------------------------------------
 
@@ -126,7 +156,7 @@ if run --runtime-object-id "$RUNTIME" --daily-requests 50 &&
   grep -q ' exec -T app dotnet BreakingB.Worker.dll ai limits {"dailyRequests":50}$' "$FAKE/docker.log" &&
   grep -q "^group create -n rg-synthetic -l synthetic-region --tags managed-by=breaking-b breakingb-tool=ai-setup breakingb-run=synthetic-ai$" "$FAKE/az.log" &&
   grep -q "^cognitiveservices account create -n synthetic-ai .*--kind AIServices" "$FAKE/az.log" &&
-  [[ $(grep -c "^cognitiveservices account deployment create " "$FAKE/az.log") == 3 ]] &&
+  [[ $(deployed | wc -l) == 3 ]] &&
   grep -q "^role assignment create --assignee-object-id $RUNTIME --assignee-principal-type User --role 53ca6127-db72-4b80-b1b0-d745d6d5456d --scope $ACCOUNT_ID " "$FAKE/az.log" &&
   grep -qx "BREAKINGB_FOUNDRY_ENDPOINT=https://synthetic-ai.openai.azure.com/" "$ENV" &&
   grep -qx "BREAKINGB_FOUNDRY_PROPOSALS=proposals-gpt-6-sol" "$ENV" &&
@@ -180,7 +210,7 @@ else
 fi
 
 # capacity ROLE-MODEL: what the last run asked for.
-capacity() { sed -n "s/^cognitiveservices account deployment create .*--deployment-name $1 .*--sku-capacity //p" "$FAKE/az.log" | tail -1; }
+capacity() { deployed | awk -v name="$1" '$3 == name { c = $4 } END { print c }'; }
 
 world
 jq 'map(.limit = 1000)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json"
@@ -202,7 +232,7 @@ if run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna && [[ $(capac
   grep -q "15 thousand tokens per minute" "$FAKE/out" &&
   jq 'map(.currentValue = 30)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json" &&
   run --runtime-object-id "$RUNTIME" --proposals-model gpt-6-luna &&
-  [[ $(grep -c "deployment create .*--sku-capacity 15$" "$FAKE/az.log") == 4 && $(grep -c "deployment create .*--sku-capacity 30$" "$FAKE/az.log") == 2 ]] &&
+  [[ $(deployed | grep -c " 15$") == 4 && $(deployed | grep -c " 30$") == 2 ]] &&
   world && jq 'map(.limit = 30)' "$FAKE/usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/usage.json" &&
   ! run --runtime-object-id "$RUNTIME" --capacity 100 && [[ $(created) == 0 ]] && grep -q "needs 100 thousand .* only 30 thousand of .*No other model there .* You can lower --capacity" "$FAKE/out"; then
   pass "$name"
@@ -581,7 +611,7 @@ cp "$FAKE/account.json" "$FAKE/account"
 run --runtime-object-id "$RUNTIME" || true
 : >"$FAKE/az.log"
 rm -f "$FAKE/checks"
-if run --runtime-object-id "$RUNTIME" && [[ $(grep -c "^cognitiveservices account deployment create " "$FAKE/az.log") == 3 ]]; then
+if run --runtime-object-id "$RUNTIME" && [[ $(deployed | wc -l) == 3 ]]; then
   pass "a run again updates the deployments an earlier run created"
 else
   fail "a run again updates the deployments an earlier run created"
@@ -646,7 +676,6 @@ if replaced_rerun; then pass "$name"; else fail "$name"; fi
 
 # A run again with no answers but the ones [Enter] gives.
 again() { : >"$FAKE/az.log"; rm -f "$FAKE/checks"; PATH="$WORK/bin:$PATH" "$SCRIPT" --config "$CONFIG" --env-file "$ENV" --yes "$@" >"$FAKE/out" 2>&1; }
-deployed() { sed -n 's/^cognitiveservices account deployment create -g \([^ ]*\) -n \([^ ]*\) --deployment-name \([^ ]*\) .*--sku-capacity \([0-9]*\).*/\1 \2 \3 \4/p' "$FAKE/az.log"; }
 
 kept() {
   world
@@ -719,6 +748,59 @@ undated() {
 }
 name="a deployment Azure gives no creation time for is kept by --remove, as the run that made it said (DS-18)"
 if undated; then pass "$name"; else fail "$name"; fi
+
+shielded() {
+  local order
+  world
+  run --runtime-object-id "$RUNTIME" && grep -q "Prompt Shields is on: attacks typed in a prompt or hidden in a document are blocked" "$FAKE/out" &&
+    grep -q "^Prompt Shields:  *Block attacks" "$FAKE/out" && grep -q "guardrail=$SUB/rg-synthetic/synthetic-ai/breaking-b" "$CONFIG" &&
+    [[ $(jq -c .properties "$FAKE/guardrail") == "$(jq -c . "$ROOT/data/ai/guardrail.json")" ]] &&
+    [[ $(cat "$FAKE"/guardrail-of-* | sort -u) == breaking-b && $(cat "$FAKE"/guardrail-of-* | wc -l) == 3 ]] || return 1
+  # The guardrail comes first, and a run again puts it back as it was.
+  order=$(grep -n "^rest --method put" "$FAKE/az.log" | head -1)
+  [[ $order == *"$ACCOUNT_ID/raiPolicies/breaking-b?api-version="* ]] || return 1
+  jq '.properties.contentFilters = []' "$FAKE/guardrail" >"$FAKE/g" && mv "$FAKE/g" "$FAKE/guardrail"
+  again && [[ $(jq '.properties.contentFilters | length' "$FAKE/guardrail") == 12 ]] || return 1
+  # It goes with the rest, after the deployments that use it.
+  : >"$FAKE/az.log"
+  run --remove && [[ ! -f $FAKE/guardrail ]] && ! grep -qs BREAKINGB_AI_CREATED "$CONFIG"
+}
+name="every deployment gets a guardrail that blocks attacks in prompts and documents; a run again restores it and --remove deletes it (AI-08, SEC-02)"
+if shielded; then pass "$name"; else fail "$name"; fi
+
+unshielded() {
+  local how
+  for how in guardrail-refused guardrail-weakened; do
+    world
+    touch "$FAKE/$how"
+    ! run --runtime-object-id "$RUNTIME" && [[ -z $(deployed) ]] && grep -qi "no model was deployed" "$FAKE/out" && ! grep -q "Prompt Shields is on" "$FAKE/out" || return 1
+  done
+  # A failed deployment is said, and recorded for --remove.
+  world
+  touch "$FAKE/deploy-fails"
+  ! run --runtime-object-id "$RUNTIME" && grep -q "is Failed" "$FAKE/out" && grep -q "was not deployed" "$FAKE/out" &&
+    grep -q "deployment=$SUB/rg-synthetic/synthetic-ai/[a-z0-9.-]*@2026" "$CONFIG"
+}
+name="a guardrail Azure refuses, or keeps without the protection for documents, stops the run before a model is deployed (SEC-02)"
+if unshielded; then pass "$name"; else fail "$name"; fi
+
+others() {
+  world
+  echo true >"$FAKE/group-exists"
+  cp "$FAKE/account.json" "$FAKE/account"
+  echo '{"properties": {"contentFilters": []}}' >"$FAKE/guardrail"
+  ! run --runtime-object-id "$RUNTIME" && [[ $(created) == 0 ]] && grep -q "already has a guardrail named breaking-b that this script did not create" "$FAKE/out" || return 1
+  # The operator's own deployment is left as it is, and said to lack the protection until it has it.
+  rm "$FAKE/guardrail"
+  echo "my-model gpt-6-luna 20" >"$FAKE/deployments"
+  run --runtime-object-id "$RUNTIME" --explanations-deployment my-model && [[ ! -f $FAKE/guardrail-of-my-model ]] &&
+    grep -q "Your own deployment my-model does not block attacks hidden in documents" "$FAKE/out" || return 1
+  echo mine >"$FAKE/guardrail-of-my-model"
+  jq '{properties: .}' "$ROOT/data/ai/guardrail.json" >"$FAKE/policy-mine"
+  again && ! grep -q "Your own deployment" "$FAKE/out"
+}
+name="a guardrail or deployment that the script did not create is not changed, and one without the protection is said (DS-18, SEC-02)"
+if others; then pass "$name"; else fail "$name"; fi
 
 # Every question says what Enter gives and that another answer can be typed; a
 # required value has no such offer.

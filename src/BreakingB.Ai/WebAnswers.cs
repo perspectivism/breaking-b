@@ -121,7 +121,7 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
 
         // Some at once, since the person waits. One that cannot be read, or says nothing of what is wanted, makes room for
         // the next the search found.
-        var candidates = new Queue<Uri>(choose(search.Reply!.Pages));
+        var candidates = new Queue<Uri>(choose(search.Reply!.Pages).Where(p => !CoverageDatabase.Attachment(p)));
         var useful = new List<WebPassage[]>();
         var started = clock.GetTimestamp();
         while (useful.Count < MostPages && candidates.Count > 0 && clock.GetElapsedTime(started) < LongestReading)
@@ -155,7 +155,7 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
 
     private async Task<FetchedPage?> TryFetchAsync(Uri address, CancellationToken cancellationToken)
     {
-        if (PageFetcher.Problem(address) is not null || !await MayReadAsync(address))
+        if (PageFetcher.Problem(address) is not null || CoverageDatabase.Attachment(address) || !await MayReadAsync(address))
         {
             return null;
         }
@@ -163,7 +163,7 @@ public sealed partial class WebAnswers(NpgsqlDataSource database, Gate gate, Pag
         try
         {
             var page = await fetcher.FetchAsync(address, cancellationToken);
-            if (!await MayReadAsync(page.Address))
+            if (CoverageDatabase.Attachment(page.Address) || !await MayReadAsync(page.Address))
             {
                 return null;
             }

@@ -1,6 +1,36 @@
 {
-  "$comment": "Breaking B's own written answers to the general questions of Ask about this price (AI-01), in its own words. No model writes them. Each sentence names the sources that state it; a sentence without one is about Breaking B itself. Change a sentence only after reading its source again, and record when it was read. The amounts in the allowed amount example are CMS's own.",
+  "$comment": "Breaking B's own written answers to the general questions of Ask about this price (AI-01), in its own words. No model writes them. Each sentence names the sources that state it; a sentence without one is about Breaking B itself. Change a sentence only after reading its source again, and record when it was read. The amounts in the allowed amount example are CMS's own. The statements answer no general question by themselves: they go with every question a model answers, and Breaking B uses them in its own answers about one line. The codes of ordersBeforeDelivery are those of CMS's list from its effective date: when CMS publishes a new one, replace the codes, the date and the retrieval date together.",
   "sources": {
+    "cfr-410-38": {
+      "title": "Code of Federal Regulations, title 42",
+      "section": "410.38(d)",
+      "url": "https://www.ecfr.gov/current/title-42/section-410.38",
+      "retrieved": "2027-01-02"
+    },
+    "cfr-410-42": {
+      "title": "Code of Federal Regulations, title 42",
+      "section": "410.42(a)",
+      "url": "https://www.ecfr.gov/current/title-42/section-410.42",
+      "retrieved": "2027-01-02"
+    },
+    "cfr-416-164": {
+      "title": "Code of Federal Regulations, title 42",
+      "section": "416.164(a)",
+      "url": "https://www.ecfr.gov/current/title-42/section-416.164",
+      "retrieved": "2027-01-02"
+    },
+    "cfr-419-2": {
+      "title": "Code of Federal Regulations, title 42",
+      "section": "419.2(b)",
+      "url": "https://www.ecfr.gov/current/title-42/section-419.2",
+      "retrieved": "2027-01-02"
+    },
+    "cfr-489-21": {
+      "title": "Code of Federal Regulations, title 42",
+      "section": "489.21(a)",
+      "url": "https://www.ecfr.gov/current/title-42/section-489.21",
+      "retrieved": "2027-01-02"
+    },
     "ch1-collect": {
       "title": "Medicare Claims Processing Manual, chapter 1",
       "section": "30.3.3",
@@ -49,6 +79,13 @@
       "page": 97,
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf",
       "retrieved": "2026-12-30"
+    },
+    "ch14-full-payment": {
+      "title": "Medicare Claims Processing Manual, chapter 14",
+      "section": "10",
+      "page": 3,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c14.pdf",
+      "retrieved": "2027-01-02"
     },
     "ch20-modifiers": {
       "title": "Medicare Claims Processing Manual, chapter 20",
@@ -112,6 +149,13 @@
       "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c29.pdf",
       "retrieved": "2027-01-02"
     },
+    "ch30-bundled": {
+      "title": "Medicare Claims Processing Manual, chapter 30",
+      "section": "50.9",
+      "page": 47,
+      "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf",
+      "retrieved": "2027-01-02"
+    },
     "ch30-notice": {
       "title": "Medicare Claims Processing Manual, chapter 30",
       "section": "50",
@@ -149,6 +193,11 @@
       "title": "CMS, Physician fee schedule look-up tool overview",
       "url": "https://www.cms.gov/medicare/physician-fee-schedule/search/overview",
       "retrieved": "2026-12-30"
+    },
+    "cms-order-list": {
+      "title": "CMS, Required Face-to-Face Encounter and Written Order Prior to Delivery List",
+      "url": "https://www.cms.gov/files/document/required-face-face-encounter-written-order-prior-delivery-list.pdf",
+      "retrieved": "2027-01-02"
     },
     "cms-other-insurers": {
       "title": "CMS, Medicare secondary payer",
@@ -351,5 +400,156 @@
         }
       ]
     }
-  ]
+  ],
+  "statements": [
+    {
+      "question": "Can an item packaged into a hospital's or surgical center's payment be billed to the patient, or by the doctor?",
+      "sentences": [
+        {
+          "text": "Medicare's payment to a hospital for an outpatient service already includes the items and services packaged into it, which have no payment of their own.",
+          "sources": ["cfr-419-2"]
+        },
+        {
+          "text": "The hospital cannot bill the patient for a packaged item, and an Advance Beneficiary Notice does not change that.",
+          "sources": ["ch30-bundled", "cfr-489-21"]
+        },
+        {
+          "text": "For an item given to a hospital outpatient during the visit, Medicare pays only the hospital. A doctor or supplier cannot bill Medicare for it, but the doctor can bill for their own professional service.",
+          "sources": ["cfr-410-42"]
+        },
+        {
+          "text": "An ambulatory surgical center's payment for a procedure also includes the items packaged into it, and the center must accept it as payment in full.",
+          "sources": ["cfr-416-164", "ch14-full-payment"]
+        }
+      ]
+    },
+    {
+      "question": "Does DMEPOS need a written order, and when?",
+      "sentences": [
+        {
+          "text": "Medicare pays for DMEPOS only with a written order (a prescription) from the treating practitioner.",
+          "sources": ["cfr-410-38"]
+        },
+        {
+          "text": "For most DMEPOS, the supplier must have the written order before it sends the claim. Medicare does not ask for it before delivery.",
+          "sources": ["cfr-410-38"]
+        },
+        {
+          "text": "For power mobility devices and the other items on CMS's Required Face-to-Face Encounter and Written Order Prior to Delivery List, the supplier must have the written order before delivery.",
+          "sources": ["cfr-410-38", "cms-order-list"]
+        }
+      ]
+    }
+  ],
+  "ordersBeforeDelivery": {
+    "effective": "2026-10-28",
+    "source": "cms-order-list",
+    "codes": [
+      "E0194",
+      "E0290",
+      "E0301",
+      "E0304",
+      "E0424",
+      "E0431",
+      "E0433",
+      "E0434",
+      "E0439",
+      "E0466",
+      "E0467",
+      "E0468",
+      "E0747",
+      "E0748",
+      "E0760",
+      "E1161",
+      "E1390",
+      "E1391",
+      "E1392",
+      "K0002",
+      "K0003",
+      "K0004",
+      "K0005",
+      "K0006",
+      "K0007",
+      "K0738",
+      "K0800",
+      "K0801",
+      "K0802",
+      "K0806",
+      "K0807",
+      "K0808",
+      "K0813",
+      "K0814",
+      "K0815",
+      "K0816",
+      "K0820",
+      "K0821",
+      "K0822",
+      "K0823",
+      "K0824",
+      "K0825",
+      "K0826",
+      "K0827",
+      "K0828",
+      "K0829",
+      "K0831",
+      "K0835",
+      "K0836",
+      "K0837",
+      "K0838",
+      "K0839",
+      "K0840",
+      "K0841",
+      "K0842",
+      "K0843",
+      "K0848",
+      "K0849",
+      "K0850",
+      "K0851",
+      "K0852",
+      "K0853",
+      "K0854",
+      "K0855",
+      "K0856",
+      "K0857",
+      "K0858",
+      "K0859",
+      "K0860",
+      "K0861",
+      "K0862",
+      "K0863",
+      "K0864",
+      "L0456",
+      "L0457",
+      "L0486",
+      "L0631",
+      "L0635",
+      "L0636",
+      "L0637",
+      "L0638",
+      "L0639",
+      "L0640",
+      "L0648",
+      "L0650",
+      "L0651",
+      "L1832",
+      "L1833",
+      "L1843",
+      "L1845",
+      "L1851",
+      "L1852",
+      "L1906",
+      "L1932",
+      "L1933",
+      "L1940",
+      "L1951",
+      "L1952",
+      "L1960",
+      "L1970",
+      "L2005",
+      "L2036",
+      "L3761",
+      "L3916",
+      "L3960"
+    ]
+  }
 }

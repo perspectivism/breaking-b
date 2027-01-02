@@ -132,6 +132,7 @@ bb_require jq "Install jq."
 # What this script created, one entry a line in the config file, so
 # --remove deletes those and nothing else. Each entry names its
 # subscription: group=SUB/GROUP, account=SUB/GROUP/NAME,
+# guardrail=SUB/GROUP/NAME/GUARDRAIL,
 # deployment=SUB/GROUP/NAME/DEPLOYMENT@CREATED, role-assignment=ID (DS-18).
 # A deployment's name says nothing about who made it, and someone may delete
 # it and make another with the same name, so its entry also holds when Azure
@@ -243,6 +244,22 @@ among() {
   done
 }
 
+# The guardrail every deployment this script makes gets (AI-08, SEC-02), as
+# deploy.sh's template gives its own: Prompt Shields blocks attacks typed in a
+# prompt and, which Foundry leaves off by default, attacks hidden in a
+# document. The Azure CLI has no command for guardrails, and none that assigns
+# one to a deployment, so both go through its REST command (Azure CLI 2.94.0;
+# Microsoft Learn: accounts/raiPolicies and accounts/deployments, 2025-12-01,
+# retrieved 2027-01-02).
+readonly GUARDRAIL=breaking-b
+# foundry_url PATH: the management address of PATH on a Foundry resource.
+foundry_url() { echo "https://management.azure.com$1?api-version=2025-12-01"; }
+# shields JSON: whether a guardrail blocks attacks hidden in documents.
+shields() {
+  jq -e '[.properties.contentFilters[]? | select((.name | ascii_downcase | gsub("[^a-z]"; "")) == "indirectattack" and .source == "Prompt")]
+    | any(.enabled and .blocking)' <<<"$1" >/dev/null
+}
+
 # tool_tag JSON: the breakingb-tool tag of a resource or group.
 tool_tag() { jq -r '.tags["breakingb-tool"] // empty' <<<"$1"; }
 
@@ -283,6 +300,21 @@ remove_entry() {
         return 0
       fi
       BB_WAITING="Deleting the deployment $deployment" az cognitiveservices account deployment delete --subscription "$sub" -g "$group" -n "$name" --deployment-name "$deployment" >/dev/null ;;
+    guardrail)
+      # Its name says whose it is, and Azure refuses to delete one a deployment uses.
+      deployment="/subscriptions/$sub/resourceGroups/$group/providers/Microsoft.CognitiveServices/accounts/$name/raiPolicies/$deployment"
+      if ! json=$(bb_az_read rest --method get --url "$(foundry_url "$deployment")"); then
+        bb_warn "Could not look up the guardrail on $name; it was kept."
+        return 1
+      fi
+      if [[ -z $json ]]; then
+        bb_warn "The guardrail on $name was not found; nothing to delete."
+        return 0
+      fi
+      if ! BB_WAITING="Deleting the guardrail" az rest --method delete --url "$(foundry_url "$deployment")" -o none; then
+        bb_warn "Could not delete the guardrail on $name; it was kept. A deployment may still use it."
+        return 1
+      fi ;;
     account)
       if ! json=$(bb_az_read cognitiveservices account show --subscription "$sub" -g "$group" -n "$name"); then
         bb_warn "Could not look up the Foundry resource $name in $group; it was kept."
@@ -346,15 +378,15 @@ remove_all() {
     bb_info "$entries"
     bb_confirm "Delete these?" || bb_die "Nothing was removed."
     local kind value rank
-    # Reverse order of creation: role assignment, deployments, resource, group.
-    for rank in role-assignment deployment account group; do
+    # Reverse order of creation: role assignment, deployments, guardrail, resource, group.
+    for rank in role-assignment deployment guardrail account group; do
       while IFS='=' read -r kind value; do
         [[ $kind == "$rank" ]] || continue
         remove_entry "$kind" "$value" || left+=("$kind=$value")
       done <<<"$entries"
     done
     while IFS='=' read -r kind value; do
-      [[ $kind == role-assignment || $kind == deployment || $kind == account || $kind == group ]] || left+=("$kind=$value")
+      [[ $kind == role-assignment || $kind == deployment || $kind == guardrail || $kind == account || $kind == group ]] || left+=("$kind=$value")
     done <<<"$entries"
     if ((${#left[@]})); then
       # What failed stays recorded, so --remove can try it again.
@@ -534,6 +566,16 @@ else
 fi
 USAGE_JSON=$(az cognitiveservices usage list -l "$LOCATION" -o json)
 
+# What an existing resource has under the guardrail's name is changed only when
+# an earlier run made it, as deployments are (DS-18).
+if [[ -n $ACCOUNT_JSON ]]; then
+  GUARDRAIL_JSON=$(bb_az_read rest --method get --url "$(foundry_url "$(jq -r .id <<<"$ACCOUNT_JSON")/raiPolicies/$GUARDRAIL")") ||
+    bb_die "Could not look up the guardrails on $RESOURCE. Nothing was changed."
+  if [[ -n $GUARDRAIL_JSON ]] && ! grep -qxF "guardrail=$SUBSCRIPTION/$GROUP/$RESOURCE/$GUARDRAIL" <(created); then
+    bb_die "$RESOURCE already has a guardrail named $GUARDRAIL that this script did not create. Choose another --resource, or delete it in the Foundry portal: $RESOURCE > Guardrails. Nothing was changed."
+  fi
+fi
+
 # Each role: an existing deployment the operator named, or a model to
 # deploy, checked against the region's models and quota first (AI-11,
 # DEP-04).
@@ -607,6 +649,8 @@ done
 bb_models_settled
 # Then what each gets: those on one model share what it has free.
 TAKEN=()
+# The operator's own deployments without protection from attacks in documents.
+UNSHIELDED=()
 for role in "${ROLES[@]}"; do
   ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
   existing=${EXISTING[$role]}
@@ -616,6 +660,10 @@ for role in "${ROLES[@]}"; do
       bb_die "There is no deployment $existing on $RESOURCE."
     deployed=$(az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$existing" \
       --query properties.model.name -o tsv)
+    # A deployment of the operator's own is left as it is.
+    policy=$(az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$existing" -o json | jq -r '.properties.raiPolicyName // empty')
+    policy=$([[ -z $policy ]] || bb_az_read rest --method get --url "$(foundry_url "$(jq -r .id <<<"$ACCOUNT_JSON")/raiPolicies/$policy")") || policy=""
+    shields "${policy:-{\}}" || UNSHIELDED+=("$existing")
     printf -v "DEPLOYMENT_$ROLE_KEY" '%s' "$existing"
     printf -v "DEPLOYED_$ROLE_KEY" '%s' "$deployed"
     PLAN+=("$role|Use the existing deployment $existing ($deployed)|Status: compatible once the check in step 7 passes
@@ -706,6 +754,9 @@ for entry in "${PLAN[@]}"; do
   IFS='|' read -r -d '' role value note <<<"$entry" || true
   bb_row "$role" "$value" "${note%$'\n'}"
 done
+if ((${#WANTED[@]})); then
+  bb_row "Prompt Shields" "Block attacks typed in a prompt or hidden in a document" "guardrail $GUARDRAIL on $RESOURCE, for each model deployed here"
+fi
 if [[ $LIMITS != '{}' ]]; then
   bb_row "Usage limits" "$LIMITS" "first install; kept only if no Admin has saved AI settings"
 fi
@@ -746,26 +797,62 @@ fi
 
 bb_done "$RESOURCE in $GROUP is ready."
 
-# 4. A deployment for each role that needs one.
+# 4. The guardrail, and a deployment with it for each role that needs one.
 bb_step "4. Model deployments"
+ACCOUNT_ID=$(jq -r .id <<<"$ACCOUNT_JSON")
+if ((${#WANTED[@]})); then
+  BB_WAITING="Turning on Prompt Shields" az rest --method put --url "$(foundry_url "$ACCOUNT_ID/raiPolicies/$GUARDRAIL")" \
+    --headers Content-Type=application/json --body "$(jq -c '{properties: .}' "$(bb_root)/data/ai/guardrail.json")" -o none ||
+    bb_die "Azure did not accept the guardrail that turns on Prompt Shields; see the message above. No model was deployed. Run this script again to go on."
+  record "guardrail=$SUBSCRIPTION/$GROUP/$RESOURCE/$GUARDRAIL"
+  # What Azure holds now, not what was sent.
+  GUARDRAIL_JSON=$(bb_az_read rest --method get --url "$(foundry_url "$ACCOUNT_ID/raiPolicies/$GUARDRAIL")") || GUARDRAIL_JSON=""
+  shields "${GUARDRAIL_JSON:-{\}}" ||
+    bb_die "The guardrail $GUARDRAIL on $RESOURCE does not block attacks hidden in documents, so no model was deployed. Run this script again; if it stays so, look in the Foundry portal: $RESOURCE > Guardrails."
+  bb_done "Prompt Shields is on: attacks typed in a prompt or hidden in a document are blocked."
+fi
+# deploy_model DEPLOYMENT MODEL VERSION FORMAT CAPACITY: makes or changes a
+# deployment with the guardrail, and waits until Azure has finished.
+deploy_model() {
+  local json state="" until=$((SECONDS + 900))
+  BB_WAITING_SINCE=$SECONDS
+  az rest --method put --url "$(foundry_url "$ACCOUNT_ID/deployments/$1")" --headers Content-Type=application/json -o none \
+    --body "$(jq -nc --arg m "$2" --arg v "$3" --arg f "$4" --argjson c "$5" --arg s "$SKU" --arg g "$GUARDRAIL" \
+      '{sku: {name: $s, capacity: $c}, properties: {model: {format: $f, name: $m, version: $v}, raiPolicyName: $g}}')" || return 1
+  while ((SECONDS < until)); do
+    json=$(az cognitiveservices account deployment show -g "$GROUP" -n "$RESOURCE" --deployment-name "$1" -o json) || return 1
+    state=$(jq -r '.properties.provisioningState // empty' <<<"$json")
+    case $state in
+      Succeeded)
+        [[ $(jq -r '.properties.raiPolicyName // empty' <<<"$json") == "$GUARDRAIL" ]] && return 0
+        bb_warn "$1 was deployed without the guardrail $GUARDRAIL."
+        return 1 ;;
+      Failed | Canceled | Deleting | Disabled) break ;;
+    esac
+    bb_spin "$BB_WAITING" sleep "${BB_DEPLOY_WAIT:-5}"
+  done
+  bb_warn "Azure says the deployment $1 is ${state:-in no known state}."
+  return 1
+}
 for role in "${ROLES[@]}"; do
   ROLE_KEY=$(tr '[:lower:]' '[:upper:]' <<<"$role")
   spec_var="MODEL_$ROLE_KEY"
   [[ -n ${!spec_var:-} ]] || continue
   IFS='|' read -r model version format capacity <<<"${!spec_var}"
   deployment_var="DEPLOYMENT_$ROLE_KEY"
-  BB_WAITING="Deploying $model" az cognitiveservices account deployment create -g "$GROUP" -n "$RESOURCE" --deployment-name "${!deployment_var}" \
-    --model-name "$model" --model-version "$version" --model-format "$format" --sku-name "$SKU" --sku-capacity "$capacity" >/dev/null
+  made=1
+  BB_WAITING="Deploying $model" deploy_model "${!deployment_var}" "$model" "$version" "$format" "$capacity" || made=0
+  unset BB_WAITING_SINCE
   now=$(deployment_created "$SUBSCRIPTION" "$GROUP" "$RESOURCE" "${!deployment_var}") || now=unknown
-  [[ ${now:-unknown} != unknown ]] ||
+  [[ $now != unknown ]] ||
     bb_warn "Azure did not say when ${!deployment_var} was created, so --remove will keep it; delete it in the Foundry portal when you no longer need it."
-  record "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/${!deployment_var}@${now:-unknown}"
+  [[ -z $now ]] || record "deployment=$SUBSCRIPTION/$GROUP/$RESOURCE/${!deployment_var}@$now"
+  ((made)) || bb_die "$model was not deployed; see the message above. Run this script again to go on."
   bb_done "Deployed $model as ${!deployment_var}."
 done
 
 # 5. Only the model-calling role, for the runtime identity, on this resource.
 bb_step "5. Runtime identity"
-ACCOUNT_ID=$(jq -r .id <<<"$ACCOUNT_JSON")
 ASSIGNED=$(az role assignment list --assignee-object-id "$RUNTIME" --role "$FOUNDRY_USER_ROLE" --scope "$ACCOUNT_ID" --query '[0].id' -o tsv)
 if [[ -z $ASSIGNED ]]; then
   ASSIGNED=$(BB_WAITING="Giving the runtime identity access" az role assignment create --assignee-object-id "$RUNTIME" --assignee-principal-type "$RUNTIME_TYPE" \
@@ -773,8 +860,9 @@ if [[ -z $ASSIGNED ]]; then
   record "role-assignment=$ASSIGNED"
 fi
 bb_done "The runtime identity may use the models on $RESOURCE."
-bb_info ""
-bb_info "Prompt Shields: user prompt attack detection is on by default. Turn on document attack detection in the Foundry portal: Guardrails, Create guardrail, Document attack, user input, Block; then assign it to the three deployments."
+for deployment in ${UNSHIELDED[@]+"${UNSHIELDED[@]}"}; do
+  bb_warn "Your own deployment $deployment does not block attacks hidden in documents, or its guardrail could not be read. This script leaves it as it is. Turn it on in the Foundry portal: $RESOURCE > Guardrails > Create guardrail > Document attack > User input > Block. Then assign it to $deployment."
+done
 
 # 6. The endpoint and deployment names for Compose; never a key.
 bb_step "6. Compose settings"

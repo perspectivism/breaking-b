@@ -540,6 +540,182 @@ public sealed class QuestionTests : IAsyncLifetime
 
     private static Policy With(Policy policy, params string[] names) => new([.. policy.Parameters, .. Policy.BuiltIn.Parameters.Where(p => names.Contains(p.Name))]);
 
+    // Found with a real model: asked to take a modifier off, it named the same one again, and every line was listed as the
+    // same. The words say what changes, and only what moves is listed.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Req", "AI-01")]
+    public async Task A_modifier_the_model_puts_back_is_still_taken_off(bool asEntered)
+    {
+        Foundry.Answer(Again("2", modifiers: asEntered ? NewEquipment : []));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync("What would this claim pay without the modifier on line 2?", CaneOn("1"), CaneOn("2"), CaneOn("3")));
+
+        Assert.StartsWith("Line 2, without modifier NU: no price. Enter modifier", said[0], StringComparison.Ordinal);
+        Assert.Equal("The other 2 lines stay the same.", said[1]);
+        Assert.StartsWith("The whole claim with the change, adding up lines 1 and 3: Medicare allows $200.00", said[2], StringComparison.Ordinal);
+        Assert.Equal(3, said.Count);
+    }
+
+    // What the model changes besides what the words name stands, and of a change that moves nothing only its line is listed.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_change_that_moves_nothing_lists_only_the_lines_changed()
+    {
+        Foundry.Answer(Again("2", setting: "facility"));
+        Foundry.Answer(NoAnswer(price: true));
+        var said = Texts(await SaysAsync("What would this claim pay if line 2 were given in a facility?", CaneOn("1"), CaneOn("2"), CaneOn("3")));
+
+        Assert.StartsWith("Line 2: Medicare allows $100.00", said[0], StringComparison.Ordinal);
+        Assert.Equal("The other 2 lines stay the same.", said[1]);
+        Assert.DoesNotContain(said, s => s.StartsWith("Line 1:", StringComparison.Ordinal) || s.StartsWith("Line 3:", StringComparison.Ordinal));
+    }
+
+    // Found with a real model: it explained why Medicare allows less, where it allows the whole fee schedule amount.
+    [Theory]
+    [InlineData("Why does Medicare allow less than the fee schedule amount on line 2?")]
+    [InlineData("Why is the allowed amount lower than the fee schedule for line 2?")]
+    [Trait("Req", "AI-01")]
+    public async Task An_amount_taken_for_less_than_it_is_gets_what_is_so(string question)
+    {
+        object billed = new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, charge = "120.00" };
+        var answer = await SaysAsync(question, CaneOn("1"), billed);
+
+        Assert.Equal(["Medicare does not allow less than the fee schedule amount for line 2: it allows all of it, $100.00.", "Only the charge, $120.00, is higher."], Texts(answer));
+        Assert.Equal("Breaking B's answer", answer.GetProperty("label").GetString());
+        Assert.Equal(["Medicare does not allow less than the fee schedule amount for line 2: it allows all of it, $100.00."], Texts(await SaysAsync(question, CaneOn("1"), CaneOn("2"))));
+        Assert.Empty(Responses);
+
+        // Where the charge is lower, Medicare does allow less, and what Medicare pays is another amount.
+        Foundry.Answer(NoAnswer(price: false));
+        await SaysAsync(question, CaneOn("1"), new { id = "2", code = Cane, modifiers = NewEquipment, dateOfService = "2026-05-01", location = new { zip = Zip }, charge = "40.00" });
+        Assert.NotEmpty(Responses);
+        Foundry.Answer(NoAnswer(price: false));
+        await SaysAsync("Why does Medicare pay less than the fee schedule amount on line 2?", CaneOn("1"), CaneOn("2"));
+        Assert.Equal(2, Responses.Count());
+    }
+
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_line_taken_for_zero_that_is_not_gets_its_amount()
+    {
+        var said = Assert.Single(Texts(await SaysAsync("Why does line 2 show $0?", CaneOn("1"), CaneOn("2"))));
+        Assert.StartsWith("Line 2 is not $0.00. ", said, StringComparison.Ordinal);
+        Assert.Contains("$100.00", said, StringComparison.Ordinal);
+        Assert.Empty(Responses);
+    }
+
+    // Found with a real model: it said that a notice could make the patient pay for an item packaged into the hospital's
+    // payment, and did not say that the doctor cannot be paid for it.
+    [Theory]
+    [InlineData("Why does line 2 show $0, and can the hospital bill the patient for it?", true, true, false)]
+    [InlineData("Can we charge the patient for line 2?", true, true, false)]
+    [InlineData("Can the doctor bill Medicare separately for the item on line 2?", false, false, true)]
+    [InlineData("Why is line 2 not paid separately?", true, true, true)]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "PS-04")]
+    public async Task An_item_packaged_into_the_hospitals_payment_says_who_can_bill_for_it(string question, bool because, bool patient, bool doctor)
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForThreePayees);
+        var answer = await SaysAsync(question, AtHospital("1", Visit), AtHospital("2", Packaged));
+
+        var said = Texts(answer);
+        Assert.Equal(because, said.Contains("Line 2 shows $0.00 because Medicare's payment to the hospital for line 1 already includes it."));
+        Assert.Equal(patient, said.Contains("The hospital cannot bill the patient for it, and an Advance Beneficiary Notice does not change that."));
+        Assert.Equal(doctor, said.Exists(s => s.Contains("Medicare pays only the hospital", StringComparison.Ordinal) && s.EndsWith("The doctor can bill only for their own professional service.", StringComparison.Ordinal)));
+        Assert.Equal(!because, said[0].StartsWith("No. For items given to a hospital outpatient during the visit, Medicare pays only the hospital, and Medicare's payment to the hospital for line 1 already includes line 2.", StringComparison.Ordinal));
+        Assert.NotEmpty(answer.GetProperty("citations").EnumerateArray());
+        Assert.Equal("Breaking B's answer", answer.GetProperty("label").GetString());
+        Assert.Empty(Responses);
+    }
+
+    // Two services paid beside it, none, or a question about the line that is paid.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "PS-04")]
+    public async Task What_a_packaged_item_goes_with_is_read_from_the_claim()
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForThreePayees);
+        const string Question = "Why does line 3 show $0?";
+        Assert.Contains("Line 3 shows $0.00 because Medicare's payment to the hospital for the other services on this claim already includes it.", Texts(await SaysAsync(Question, AtHospital("1", Visit), AtHospital("2", Visit), AtHospital("3", Packaged))));
+        Assert.StartsWith("Line 1 shows $0.00 because Medicare never pays the hospital for it alone", Texts(await SaysAsync("Why does this show $0?", AtHospital("1", Packaged)))[0], StringComparison.Ordinal);
+        Assert.Empty(Responses);
+
+        Foundry.Answer(NoAnswer(price: false));
+        await SaysAsync("Can the doctor bill Medicare separately for the service on line 1?", AtHospital("1", Visit), AtHospital("2", Packaged));
+        Assert.NotEmpty(Responses);
+    }
+
+    [Theory]
+    [InlineData("Can the surgical center bill the patient for line 2?", "The surgical center cannot bill the patient for it: it must accept Medicare's payment as payment in full.")]
+    [InlineData("Can the surgeon bill Medicare for line 2?", "No. Medicare's payment to the surgical center for line 1 covers line 2. The doctor can bill only for their own professional service.")]
+    [Trait("Req", "AI-01")]
+    [Trait("Req", "PS-04")]
+    public async Task An_item_packaged_into_a_surgical_centers_payment_says_who_can_bill_for_it(string question, string expected)
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(ForSurgeryCenters with
+        {
+            Codes = ForThreePayees.Codes,
+            Asc = TestWorld.SurgeryCenterRates(),
+        });
+        object At(string id, string code) => new { id, code, dateOfService = "2026-05-01", location = new { zip = Zip }, setting = "asc" };
+
+        Assert.Equal(expected, Texts(await SaysAsync(question, At("1", Visit), At("2", Packaged)))[^1]);
+        Assert.Empty(Responses);
+    }
+
+    // Found with a real model: it said that an order is needed before delivery's claim, and not when.
+    [Theory]
+    [InlineData("2026-11-02", "Does Medicare require a written order from a doctor before delivering this cane?", "No. Line 1 is not on CMS's list of items that need a written order before delivery, in effect since October 28, 2026.")]
+    [InlineData("2026-11-02", "Is a prescription needed for this?", "Medicare pays for DMEPOS only with a written order (a prescription) from the treating practitioner.")]
+    [InlineData("2026-05-01", "Does Medicare require a written order before delivery?", "Medicare pays for DMEPOS only with a written order (a prescription) from the treating practitioner.")]
+    [Trait("Req", "AI-01")]
+    public async Task When_a_written_order_is_due_is_answered_from_the_rule_and_cmss_list(string date, string question, string first)
+    {
+        _api.Services.GetRequiredService<Snapshots>().Use(TestWorld.Complete);
+        var answer = await SaysAsync(question, new { id = "1", code = Cane, modifiers = NewEquipment, dateOfService = date, location = new { zip = Zip } });
+
+        var said = Texts(answer);
+        Assert.Equal(first, said[0]);
+        Assert.Contains(said, s => s.Contains("before it sends the claim", StringComparison.Ordinal));
+        Assert.Contains("410.38", answer.GetProperty("citations").ToString(), StringComparison.Ordinal);
+        Assert.Empty(Responses);
+    }
+
+    // What the order must say, or who signs it, is another rule.
+    [Theory]
+    [InlineData("Who can sign the written order that is required?")]
+    [InlineData("What is the order of the lines I need?")]
+    [Trait("Req", "AI-01")]
+    public async Task A_question_about_something_else_than_when_an_order_is_due_is_left_to_the_model(string question)
+    {
+        Foundry.Answer(NoAnswer(price: false));
+        await SaysAsync(question, CaneOn("1"));
+        Assert.NotEmpty(Responses);
+    }
+
+    // How a page was read says nothing: that sentence goes, and what stands beside it stays.
+    [Fact]
+    [Trait("Req", "AI-01")]
+    public async Task A_sentence_about_how_a_source_was_read_is_left_out()
+    {
+        Foundry.Answer(Says(false, false, Sentence("The fee schedule amount applies to new equipment. The same page was read by Breaking B and used to verify the code. Because the question asks about it, the cited rule applies.", "fact", "P1")));
+        Assert.Equal(["The fee schedule amount applies to new equipment."], Texts(await SaysAsync("Which fee schedule amount applies to new equipment?", CaneOn("1"))));
+    }
+
+    // Found with a real model: a 2012 list of codes, kept as an attachment of a policy since retired, was the source.
+    [Theory]
+    [InlineData("https://downloads.cms.gov/medicare-coverage-database/lcd_attachments/1_1/synthetic.pdf", true)]
+    [InlineData("https://www.cms.gov/medicare-coverage-database/view/article.aspx?articleid=1", false)]
+    [InlineData("https://www.cms.gov/synthetic.pdf", false)]
+    [Trait("Req", "AI-04")]
+    public void An_attachment_of_the_coverage_database_is_known_by_its_address(string url, bool attachment) =>
+        Assert.Equal(attachment, CoverageDatabase.Attachment(new Uri(url)));
+
+    private static object AtHospital(string id, string code) =>
+        new { id, code, dateOfService = "2026-05-01", location = new { zip = Zip, ccn = GeneralCcn }, setting = "outpatientHospital" };
+
     // A drug's rate is the same everywhere, so it adds to the others, as on the worksheet: such a claim had no total here.
     [Fact]
     [Trait("Req", "AI-01")]

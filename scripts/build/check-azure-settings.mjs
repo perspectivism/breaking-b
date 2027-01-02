@@ -55,6 +55,7 @@ export function presetProblems(template) {
 
 /** Each rule: a resource type, a property path and the literal it must hold. */
 export const RULES = [
+  ["Microsoft.CognitiveServices/accounts/deployments", "properties.raiPolicyName", "breaking-b"],
   ["Microsoft.ContainerService/managedClusters", "properties.disableLocalAccounts", true],
   ["Microsoft.ContainerService/managedClusters", "properties.aadProfile.managed", true],
   ["Microsoft.ContainerService/managedClusters", "properties.aadProfile.enableAzureRBAC", true],

@@ -39,6 +39,7 @@ Option 3.
 
 - Good: the estimate follows the models in use and the current prices, with nothing to type in.
 - Bad: it is still an estimate. It leaves out the discount for cached input, the higher rates for very long prompts, taxes and agreed discounts, and prices the whole time range at today's price. The Azure bill is the real amount.
+- Neutral: [Prompt Shields](../ai-features.md#prompt-shields) has no line in the estimate (2027-01-02). Microsoft support says its cost is included in the token price; [open item 122](../open-items.md) checks that on a bill ([costs](../specification/costs.md#ai)).
 - Bad: Microsoft can change its shorthand. A new model may then have no price until Breaking B learns the word, and the dashboard says so.
 
 ## Related

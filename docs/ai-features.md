@@ -5,6 +5,7 @@ Breaking B uses Microsoft Foundry to explain results, search by meaning, propose
 ## Contents
 
 - [Local setup](#local-setup)
+- [Prompt Shields](#prompt-shields)
 - [Plain-language explanations](#plain-language-explanations)
 - [Ask about this price](#ask-about-this-price)
 - [Web lookup](#web-lookup)
@@ -77,9 +78,11 @@ Options, also settable as `BREAKINGB_*` environment variables or in `ai-setup.en
 
 **What the instance can do.** You sign in once: the instance renews the sign-in by itself, also after a restart, until the password changes, an administrator ends it, or it is not used for [about 90 days](https://learn.microsoft.com/entra/identity-platform/refresh-tokens#token-lifetime). It is kept unencrypted in the `foundry-sign-in` Docker volume, readable by the app user and by anyone who can read Docker's volumes on the host. The instance can do whatever the signed-in account can do in Foundry: with the runtime identity, only call models on that one resource. If you sign in with a broader account, the instance has that account's access. `ai check` prints the signed-in object ID and fails when it is not the runtime identity's.
 
-**Document attack detection.** Prompt Shields checks user prompts by default. Turn on document attack detection in the Foundry portal: **Guardrails → Create guardrail → Document attack**, action **Block**, then assign the guardrail to the three deployments. The script prints this step; it does not set it (see [open items](open-items.md)).
-
 **When it stops working.** `Sign in to Foundry again` means the sign-in expired or was revoked: run `scripts/ai-setup.sh --sign-in`. `Foundry refused this instance's account` means the account has no Foundry User role on the resource, or got it minutes ago. `Foundry has no model deployed under the name` means a deployment was renamed or deleted: run `docker compose exec app dotnet BreakingB.Worker.dll ai check` to see which, then `scripts/ai-setup.sh` again. `The answer was cut off at the output token limit` means the model used the whole limit, its reasoning included: raise it in **Settings → AI features**. `Foundry refused the web search` is about web lookup alone; `ai check` does not try a search, so it can still say `AI: available`. Pricing works without AI.
+
+## Prompt Shields
+
+`scripts/ai-setup.sh` and `deploy.sh` create a Foundry guardrail named `breaking-b` and give it to every model deployment they make. It blocks attacks typed in a prompt and attacks hidden in a document, which Foundry leaves off by default, and keeps Foundry's other default filters ([`data/ai/guardrail.json`](../data/ai/guardrail.json)). `ai-setup.sh` reads the guardrail back from Azure and deploys no model unless document attacks are blocked. Running either script again restores the guardrail. A deployment of your own, given with `--<role>-deployment`, is not changed; the script says when it lacks the protection and how to turn it on.
 
 ## Plain-language explanations
 
@@ -103,17 +106,20 @@ While AI features are on, **Ask about this price** follows every result, includi
 - asked for the price of a code or a line that is not on the claim, it says so, and gives no amount;
 - where Medicare denies a line whose amount is given, what denies it, such as the unit limit it is over;
 - a question about the amounts of every line gets Breaking B's own sentence for each line and for the claim, with how each amount is calculated when it asks how; any other gets at most four sentences;
-- a question about a change, such as "3 units on both lines", gets what each line it names and the claim come to with it, and who pays it when it asks that, always from Breaking B, and "without line 2" the claim priced without that line;
+- a question about a change, such as "3 units on both lines", gets what each line it names and the claim come to with it, and who pays it when it asks that, always from Breaking B, and "without line 2" the claim priced without that line; only the lines whose amount changes are listed, then the new total;
 - a rule read from one Medicare contractor's page says that other contractors can have their own;
 - a question about what Medicare covers, allows or requires, such as how often, is answered only from a source that states that rule and that the answer cites; otherwise, with web lookup on, CMS and Medicare contractor websites are searched ([decision 0083](adr/0083-questions-answered-from-amounts-and-rules.md)).
 
 **What changed since last year?** uses no AI: Breaking B prices the claim a year earlier and gives the difference for the claim and each line, and which of Medicare's rates changed. A 2026 physician line is compared with its one 2025 rate for each answer to whether the clinician is a qualifying Alternative Payment Model participant.
 
-Three more questions use no AI, because Breaking B's own checks and amounts answer them for every line:
+These use no AI either, because Breaking B's own checks, amounts and the published rule answer them ([decision 0092](adr/0092-breaking-b-answers-line-rules.md)):
 
 - **What is wrong with this claim?** lists what the checks found on each line, what to confirm before the claim is sent, and, as good to know, what was not checked or how Medicare pays the service.
 - **What does the patient owe for each line?** gives the patient's part of each line and of the claim, for each answer still open and each deductible case, then why: a denial, no deductible or coinsurance, the coinsurance rate and a limit that holds it down, or, on a claim that is not assigned, the limiting charge. Where the hospital and the clinician each bill for a line, each part says whose claim it is.
 - **Which modifiers does each line need?** gives the modifiers each line has, those its rate depends on, and the coding edits one of them lets through or would. It cannot see the medical record, and says so.
+- **Why does line 2 show $0?**, **Can the hospital bill the patient for it?** or **Can the doctor bill for it?**, for an item included in Medicare's payment to a hospital or surgical center for another service, says which line's payment includes it and who may bill.
+- **Does this need a written order before delivery?**, for durable medical equipment, prosthetics, orthotics and supplies (DMEPOS), says when the supplier must have the order: before delivery for the items on CMS's list, otherwise before the claim is sent. The answer gives the list's effective date. It does not cover prior authorization.
+- **Why does Medicare allow less than the fee schedule amount?**, where Medicare allows all of it, says so.
 
 These answer for the claim as it is, and only when they are the whole question. One with anything more in it, such as another date, another payer or "if it were a rental", goes to the AI, and so does every question on an estimate with [earlier rates](pricing-explanations.md).
 

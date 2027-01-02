@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   presetProblems,
@@ -16,6 +17,27 @@ import {
   used,
 } from "./check-flux.mjs";
 import { problems as scalingProblems } from "./check-scaling.mjs";
+
+test("the macOS workflow runs every part of the deploy script tests, each once", () => {
+  const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+  const parts = /^PARTS=\((.+)\)$/mu.exec(read("scripts/test-deploy.sh"))[1].split(" ");
+  const entries = /^ +parts: \[(.+)\]$/mu.exec(
+    read(".github/workflows/deploy-scripts-macos.yml"),
+  )[1];
+  assert.deepEqual(entries.split(/,? /u).sort(), parts.sort());
+});
+
+test("the guardrail of every model deployment blocks attacks typed in a prompt and hidden in a document", () => {
+  const path = new URL("../../data/ai/guardrail.json", import.meta.url);
+  const { contentFilters } = JSON.parse(readFileSync(path, "utf8"));
+  for (const name of ["Jailbreak", "Indirect Attack"])
+    assert.ok(
+      contentFilters.some(
+        (f) => f.name === name && f.source === "Prompt" && f.enabled && f.blocking,
+      ),
+      name,
+    );
+});
 
 const pod = (pool) => ({
   containers: [

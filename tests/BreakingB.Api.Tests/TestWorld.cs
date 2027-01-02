@@ -240,6 +240,13 @@ public static class TestWorld
         Policy = new Policy([.. ForZipAreas.Policy.Parameters, new("asc-conversion-factor", Always.From, Always.Until, null, 50, Source), new("asc-conversion-factor-reduced", Always.From, Always.Until, null, 49, Source), new("asc-labor-share", Always.From, Always.Until, null, 0.5m, Source), new("asc-multiple-procedure", Always.From, Always.Until, null, 0.5m, Source)]),
     };
 
+    /// <summary>The rates of <see cref="ForSurgeryCenters"/>, with <see cref="Packaged"/> packaged, indicator N1 (synthetic).</summary>
+    public static Dataset<AscRelease> SurgeryCenterRates() => Dataset("asc", new AscRelease(new Dictionary<string, AscRate>
+    {
+        [Packaged] = new(false, "N1", "none", null, false, null, Row("rate_asc_ancillary", 1)),
+        [Visit] = new(true, "G2", "none", 1000, true, null, Row("rate_asc_surgical", 1)),
+    }.ToFrozenDictionary()), Always);
+
     /// <summary>A therapy service the OPPS leaves to the physician fee schedule, status indicator A (synthetic).</summary>
     public const string Therapy = "G0283";
 

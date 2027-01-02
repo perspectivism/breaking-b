@@ -7,9 +7,9 @@
 # against Azure in P2; these cover what the scripts decide on their own.
 # Every identifier, name, address and answer here is SYNTHETIC.
 #
-# Usage: scripts/test-deploy.sh [PART]
-#   PART  one of preflight, names, settings, assets, teardown, ownership,
-#         connect; without one, every part runs, at the same time
+# Usage: scripts/test-deploy.sh [PART...]
+#   PART  preflight, names, settings, assets, teardown, ownership or
+#         connect; several run at the same time, and without one, all do
 # BB_TEST_BASH=PATH runs the scripts under test with that bash instead,
 # such as Homebrew's on macOS.
 # Exit 1 when a test fails.
@@ -21,8 +21,12 @@ set -euo pipefail
 # then is stopped, with the test it was in, so a wait that never ends
 # shows where it is instead of running into the CI job's limit.
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+PARTS=(preflight names settings assets teardown ownership connect)
+for each in "$@"; do
+  [[ " ${PARTS[*]} " == *" $each "* ]] || { echo "No part $each." >&2; exit 2; }
+done
 PART=${1:-}
-if [[ -z $PART ]]; then
+if (($# != 1)); then
   logs=$(mktemp -d)
   trap 'rm -rf -- "${logs:?}"' EXIT
   limit=${BB_TEST_PART_SECONDS:-300}
@@ -31,7 +35,8 @@ if [[ -z $PART ]]; then
   tree() { local child; echo "$1"; for child in $(pgrep -P "$1" || true); do tree "$child"; done; }
   stop_tree() { local all; mapfile -t all < <(tree "$1"); kill "${all[@]}" 2>/dev/null || true; }
   failed=0 pids=() watchers=()
-  parts=(preflight names settings assets teardown ownership connect)
+  parts=("$@")
+  (($#)) || parts=("${PARTS[@]}")
   for each in "${parts[@]}"; do
     BB_TEST_CURRENT=$logs/$each.current "$BASH" "${BASH_SOURCE[0]}" "$each" >"$logs/$each" 2>&1 &
     pid=$!
@@ -53,7 +58,6 @@ if [[ -z $PART ]]; then
   done
   exit "$failed"
 fi
-[[ $PART =~ ^(preflight|names|settings|assets|teardown|ownership|connect)$ ]] || { echo "No part $PART." >&2; exit 2; }
 part() { [[ $PART == "$1" ]]; }
 DEPLOY=$ROOT/deploy/scripts/deploy.sh
 TEARDOWN=$ROOT/deploy/scripts/teardown.sh
@@ -1210,9 +1214,9 @@ check "Azure's automatic upgrades keep to a weekly window, which an update keeps
 
 world
 t15f() {
-  deploy --yes --name breakingbsyn --ai on && [[ $(param attention) == *"document attack detection"* ]]
+  deploy --yes --name breakingbsyn --ai on && [[ $(param attention) != *"Prompt Shields"* ]] && grep -q "Prompt Shields.*typed in a prompt or hidden in a document" "$FAKE/out"
 }
-check "with AI on, turning on document attack detection is listed as needing attention (SEC-02)" t15f
+check "with AI on, the plan says that Prompt Shields blocks attacks in prompts and documents, and nothing is left to do for it (SEC-02)" t15f
 
 world
 t15g() {

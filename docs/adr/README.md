@@ -97,6 +97,7 @@ Why Breaking B is built as it is. Each architecture decision record (ADR) gives 
 | [0089: A license acceptance continues when only the copyright year changes](0089-license-copyright-year.md) | Accepted | CPT-04, CPT-10, ADM-06, ING-21; adds to [ADR 0026](0026-administration.md) |
 | [0090: CMS's yearly wage index lists, until a hospital's record for the year is out](0090-yearly-wage-index-lists.md) | Accepted | PS-06, PS-OPPS, ING-01, ING-17; F1 |
 | [0091: Rows pasted or imported into the worksheet count as typed](0091-pasted-rows-count-as-typed.md) | Accepted | WS-05, WS-07, RES-03, BULK-08; F1 |
+| [0092: Breaking B answers what a line's result and one rule settle](0092-breaking-b-answers-line-rules.md) | Accepted | AI-01, AI-04, AI-07, PS-04; F1 |
 
 ## Related
 

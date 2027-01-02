@@ -1,0 +1,86 @@
+{
+  "mode": "Default",
+  "basePolicyName": "Microsoft.DefaultV2",
+  "contentFilters": [
+    {
+      "name": "Violence",
+      "source": "Prompt",
+      "severityThreshold": "Medium",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Hate",
+      "source": "Prompt",
+      "severityThreshold": "Medium",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Sexual",
+      "source": "Prompt",
+      "severityThreshold": "Medium",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Selfharm",
+      "source": "Prompt",
+      "severityThreshold": "Medium",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Jailbreak",
+      "source": "Prompt",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Indirect Attack",
+      "source": "Prompt",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Violence",
+      "source": "Completion",
+      "severityThreshold": "Medium",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Hate",
+      "source": "Completion",
+      "severityThreshold": "Medium",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Sexual",
+      "source": "Completion",
+      "severityThreshold": "Medium",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Selfharm",
+      "source": "Completion",
+      "severityThreshold": "Medium",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Protected Material Text",
+      "source": "Completion",
+      "enabled": true,
+      "blocking": true
+    },
+    {
+      "name": "Protected Material Code",
+      "source": "Completion",
+      "enabled": true,
+      "blocking": false
+    }
+  ]
+}
