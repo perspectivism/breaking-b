@@ -475,17 +475,18 @@ public sealed class WebFindingsTests
     [InlineData("The fee is 81.60 after an adjustment of 1.02.", true)]
     [InlineData("The allowed amount is 80.00, and Medicare pays 80 percent of it.", true)]
     [InlineData("The fee is raised by 2.0 percent.", true)]
+    [InlineData("The fee is raised by 3 percent.", false)]
     [InlineData("The payment for 2 units uses the rate for 2027.", true)]
     [InlineData("See section 20.2 of the manual and 42 CFR 414.22.", true)]
     [InlineData("The amount for line 1 is not available.", true)]
     [InlineData("The manual gives 0.85 as the share.", true, "P1")]
-    [InlineData("The manual gives 0.85 as the share.", false, "S1")]
+    [InlineData("The manual gives 0.85 as the share.", false, "R1")]
     [InlineData("Medicare pays 0.85.", false, "P1")]
-    public void An_amount_without_a_currency_sign_must_be_one_of_the_calculations_own(string sentence, bool known, string cited = "S1")
+    public void An_amount_without_a_currency_sign_must_be_one_of_the_calculations_own(string sentence, bool known, string cited = "R1")
     {
         var data = new Questions.Data();
         data.AddResult(
-            new PricingOutcome([], new UnpricedBody { Reason = "synthetic", Detail = "80.00 × 1.02 = 81.60, a rise of 0.02", AvailablePricingDates = [], Amounts = new Dictionary<string, string?>(), NextSteps = [] }, null),
+            new PricingOutcome([], new UnpricedBody { Reason = "synthetic", Detail = "80.00 × 1.02 = 81.60, a rise of 2 percent. Medicare pays 80 percent", AvailablePricingDates = [], Amounts = new Dictionary<string, string?>(), NextSteps = [] }, null),
             new HashSet<string>());
         data.AddPassages([new Passage(Guid.NewGuid(), 1, "Synthetic manual", null, null, 1, 1, "https://www.example.org/manual", "The share is 0.85 of the fee.", false)]);
 
