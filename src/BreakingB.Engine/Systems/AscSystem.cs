@@ -128,7 +128,7 @@ public sealed class AscSystem : PaymentSystem
             draft.Trace.Add(Rate, "ASC payment amount", Operation.Take, [new TraceValue("No separate payment", 0, new StatedByRule(Rate))], facts: [indicator]);
             draft.NotPaid(Packaged.Contains(row.Indicator)
                 ? new Reason(ReasonCodes.NoSeparatePayment, ("status", StatusText(row.Indicator)))
-                : new Reason(ReasonCodes.MedicareDoesNotPay, ("status", $"ASC payment indicator {row.Indicator}")));
+                : new Reason(ReasonCodes.MedicareDoesNotPay, ("status", $"ASC payment indicator {row.Indicator}")), Packaged.Contains(row.Indicator));
             return null;
         }
 
@@ -199,7 +199,7 @@ public sealed class AscSystem : PaymentSystem
         {
             if (!release.Data.ReadsDevices)
             {
-                draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the lower rate for missing quality reporting until CMS's surgical center files are read again for their device amounts, which the next check for new files does")));
+                draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the lower rate for missing quality reporting until CMS's surgical center files are read again for their device amounts")));
                 return null;
             }
 
@@ -213,7 +213,8 @@ public sealed class AscSystem : PaymentSystem
         }
 
         var service = device is null ? national : draft.Trace.Add(Quality, "Service part of the rate", Operation.Subtract, [national, device]);
-        var weight = draft.Trace.Add(Quality, "Relative weight", Operation.Divide, [service, new TraceValue("Conversion factor", full.Value, new PolicySource(full))]);
+        draft.Label(new Reason(ReasonCodes.AscQualityMissed));
+        var weight = draft.Trace.AddNumber(Quality, "Relative weight", Operation.Divide, [service, new TraceValue("Conversion factor", full.Value, new PolicySource(full))]);
         const string label = "National rate for a center that missed quality reporting";
         var lower = draft.Trace.Add(Quality, device is null ? label : "Service part for a center that missed quality reporting", Operation.Multiply, [weight, new TraceValue("Conversion factor for missing quality reporting", reduced.Value, new PolicySource(reduced))], true);
         return device is null ? lower : draft.Trace.Add(Quality, label, Operation.Add, [lower, device], true);
@@ -233,7 +234,7 @@ public sealed class AscSystem : PaymentSystem
 
         if (!release.Data.ReadsDevices)
         {
-            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"modifier {credit} until CMS's surgical center files are read again for their device amounts, which the next check for new files does")));
+            draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"modifier {credit} until CMS's surgical center files are read again for their device amounts")));
             return null;
         }
 

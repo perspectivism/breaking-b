@@ -148,6 +148,16 @@ public sealed class IoceLoadTests : IAsyncDisposable
         var releases = await _bench.QueryAsync<long>("SELECT count(*) FROM release.release");
         await _bench.CheckAsync();
         Assert.Equal(releases, await _bench.QueryAsync<long>("SELECT count(*) FROM release.release"));
+        const string notices = "SELECT message FROM release.notice WHERE kind = 'landing_page' AND resolved_at IS NULL AND message LIKE '%reads more from%'";
+        Assert.Empty(await _bench.ListAsync<string>(notices));
+
+        // Once CMS's page lists only a newer release, the older one cannot be read again: it stays in use, and a notice says so.
+        await _bench.ExecuteAsync($"UPDATE release.release SET definition_version = {version}");
+        _bench.Cms.Page(IoceSourceTests.Page, IoceSourceTests.Links(("January 2027", "V280.R0")));
+        await _bench.CheckAsync();
+        await _bench.CheckAsync();
+        var notice = Assert.Single(await _bench.ListAsync<string>(notices));
+        Assert.Contains("but the publisher's page no longer lists it, so it cannot be read again. It stays in use.", notice, StringComparison.Ordinal);
     }
 
     // First-run setup offers every license within moments (ADM-10): their texts are read before any file, every dataset is

@@ -91,6 +91,7 @@ public static class ReasonCodes
     public const string AnotherInsurerPaidFirst = "another_insurer_paid_first";
     public const string AreaWageIndex = "area_wage_index";
     public const string AscFinalRuleRates = "asc_final_rule_rates";
+    public const string AscQualityMissed = "asc_quality_missed";
     public const string AssistantDocumentation = "assistant_documentation";
     public const string AssumedAlone = "assumed_alone";
     public const string Assumes = "assumes";

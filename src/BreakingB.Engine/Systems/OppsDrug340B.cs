@@ -108,7 +108,7 @@ internal static class OppsDrug340B
             return new Decision(AtCost: cost, Label: new Reason(ReasonCodes.Drug340BPaidAtCost));
         }
 
-        var why = Unknown(line, limit) ?? (limits.Data.ReadsClottingFactors ? null : "CMS's drug price file must be read again to tell whether it is a clotting factor, which the next check for new files does");
+        var why = Unknown(line, limit) ?? (limits.Data.ReadsClottingFactors ? null : "CMS's drug price file must be read again to tell whether it is a clotting factor");
         return why is not null
             ? new Decision(Problem: new Reason(ReasonCodes.Drug340BRateUnknown, ("code", line.Line.Code), ("why", why)))
             : new Decision(Reduced: true, ClottingFactor: limit!.ClottingFactor);

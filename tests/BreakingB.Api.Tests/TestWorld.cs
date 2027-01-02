@@ -37,6 +37,10 @@ public static class TestWorld
     /// <summary>A synthetic children's hospital the impact file leaves out, priced from its Provider Specific File record (PS-06).</summary>
     public const string ChildrensCcn = "SYN003";
 
+    /// <summary>A hospital that only the Provider Specific File has, which gives no names.</summary>
+    public const string UnnamedCcn = "SYN009";
+    public const string UnnamedNpi = "0000000009";
+
     /// <summary>
     /// The synthetic hospital's NPI, the billing provider's in <see cref="Synthetic837"/>: ten digits whose last is
     /// deliberately not the check digit, so it is no one's (EDI-05).
@@ -571,6 +575,7 @@ public static class TestWorld
         {
             new(GeneralCcn, GeneralNpi, On("2020-01-01"), null, "00", "1", Row("opps_provider", 1)),
             new(ChildrensCcn, null, On("2020-01-01"), null, "05", "1", Row("opps_provider", 2)) { CbsaActual = new('9', 5), StateCode = "01" },
+            new(UnnamedCcn, UnnamedNpi, On("2020-01-01"), null, "00", "1", Row("opps_provider", 3)) { CbsaActual = new('9', 5), StateCode = "01" },
         }.ToFrozenDictionary(p => p.Ccn), Always),
         IppsWageIndex = Dataset("ipps-wage-index", new IppsWageIndexRelease(
             new Dictionary<(string, string), IppsWageIndex> { [(new('9', 5), "01")] = new(new('9', 5), "01", 1.2m, 1.2m, null, Row("ipps_wage_index", 1)) }.ToFrozenDictionary(),

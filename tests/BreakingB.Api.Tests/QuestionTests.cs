@@ -2337,6 +2337,19 @@ public sealed class QuestionTests : IAsyncLifetime
         Assert.Equal("Which telehealth rules apply this year?", (await SaysAsync("Which telehealth rules apply this year?", CaneOn("1"))).GetProperty("searchedFor").GetString());
     }
 
+    // A ZIP code in the question reaches the model, never web search.
+    [Fact]
+    [Trait("Req", "AI-04")]
+    public async Task A_ZIP_code_in_a_question_stays_out_of_web_search()
+    {
+        await WebLookupAsync(true);
+        Foundry.Answer(NoAnswer(price: false, rule: true));
+        Foundry.Searched([]);
+        var answer = await SaysAsync($"Which telehealth rules apply this year in ZIP code {Zip}?", CaneOn("1"));
+        Assert.Equal("Which telehealth rules apply this year in ZIP code?", answer.GetProperty("searchedFor").GetString());
+        Assert.DoesNotContain(Responses.Where(r => r.Contains("web_search", StringComparison.Ordinal)), r => r.Contains(Zip, StringComparison.Ordinal));
+    }
+
     // Quotation marks were escaped for a page and again for the request: two fifths of what a question sent.
     [Fact]
     [Trait("Req", "AI-08")]

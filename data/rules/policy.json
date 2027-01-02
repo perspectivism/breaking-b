@@ -288,6 +288,13 @@
     },
     {
       "name": "clotting-factor-furnishing-fee",
+      "from": "2026-01-01",
+      "until": "2027-01-01",
+      "value": 0.265,
+      "source": "opps-rule-2026"
+    },
+    {
+      "name": "clotting-factor-furnishing-fee",
       "from": "2027-01-01",
       "until": "2028-01-01",
       "value": 0.27,

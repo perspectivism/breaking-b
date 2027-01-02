@@ -101,7 +101,7 @@ The place of service on the claim sets the rate; S2 (20.4.2) lists the settings 
 
 ### Hospital patients
 
-Medicare pays the hospital and the clinician separately, each for what it bills ([decision 0075](../adr/0075-parts-of-a-service.md)). Some services are the hospital's to bill, whoever furnishes them: the technical component of a test for its inpatients and outpatients (S20, 20.2.1), and a service incident to a physician's (the relative value file's layout, PC/TC indicator 5). Breaking B decides by the setting, the modifier and the professional and technical component (PC/TC) indicator:
+Medicare pays the hospital and the clinician separately, each for what it bills ([decision 0075](../adr/0075-parts-of-a-service.md)). Some services are the hospital's to bill, whoever furnishes them: the technical component of a test for its inpatients and outpatients (S20, 20.2.1), and a service incident to a physician's (the relative value file's layout, PC/TC indicator 5). So are the drugs, imaging drugs and supplies given there ([42 CFR 410.42(a)](https://www.ecfr.gov/current/title-42/section-410.42)), which have no clinician's estimate. Breaking B decides by the setting, the modifier and the professional and technical component (PC/TC) indicator:
 
 | Service | Hospital outpatient department | A facility that may not be a hospital |
 | --- | --- | --- |

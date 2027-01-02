@@ -174,6 +174,38 @@ public sealed class PayeeTests
         Assert.Equal(hospitals ? [("physician-fee-schedule", Payee.Facility)] : [("opps", Payee.Facility), ("physician-fee-schedule", Payee.Clinician)], Paid(result, "1"));
     }
 
+    // 42 CFR 410.42(a) and 416.164(a) and (b): what a patient is given at a hospital or surgery center is that facility's to
+    // bill, paid on its own or packaged, though the physician fee schedule has the contractor price it for an office.
+    [Theory]
+    [Trait("Req", "PS-04")]
+    [InlineData(OppsSystem.Setting, "K", "A9507")]
+    [InlineData(OppsSystem.Setting, "N", "A9500")]
+    [InlineData(AscSystem.Setting, "K", "A9507")]
+    [InlineData(AscSystem.Setting, "N", "A9500")]
+    [InlineData(CriticalAccess.Setting, "K", "A9507")]
+    [InlineData(CriticalAccess.Setting, "N", "A9500")]
+    public void An_imaging_drug_is_the_facilitys_and_never_the_clinicians(string setting, string indicator, string code)
+    {
+        var data = World with
+        {
+            Codes = Dataset("hcpcs", Release(new CodeSet([Code(code, pricing: "57")], []))),
+            Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate> { [code] = new(indicator, null, indicator == "K" ? 700 : null, null, indicator == "K" ? 140 : null, null, Row("rate_opps", 1)) }.ToFrozenDictionary()))),
+            Asc = Dataset("asc", Release(new AscRelease(new Dictionary<string, AscRate> { [code] = new(false, indicator == "K" ? "K2" : "N1", "none", indicator == "K" ? 700 : null, false, null, Row("rate_asc", 1)) }.ToFrozenDictionary()))),
+            Physician = Dataset("physician-fee-schedule", Release(new PhysicianRelease([(code, "", Rate(0) with { Status = "C" })], [], [("0", "0", new Gpci(1, 1, 1, Row("gpci", 1)))]))),
+        };
+        var result = Priced(data, At(setting, code, "1"));
+        if (setting == CriticalAccess.Setting)
+        {
+            Assert.Equal(ReasonCodes.CostBased, result.Line("1").Unavailable?.Code);
+        }
+        else
+        {
+            Assert.Equal([(setting == AscSystem.Setting ? "asc" : "opps", Payee.Facility)], Paid(result, "1"));
+        }
+
+        Assert.Equal([("physician-fee-schedule", Payee.Clinician)], Paid(Priced(data, At("nonFacility", code, "1")), "1").Select(p => (p.System, p.Payee ?? Payee.Clinician)));
+    }
+
     // A Level I code new to the newest fee schedule is on no older one: what the newest says of it is why, never that no fee
     // schedule lists it. The code is made up.
     [Fact]

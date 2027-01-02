@@ -32,7 +32,7 @@ Option 1.
 - **Wage index, in the Pricer's order (`Opps2026RulePricer`).** Special payment indicator 1 or 2: the record's special wage index, used as it is, when the record is from the year of service. Blank: table 3's wage index for the actual CBSA in the record's state; the greater of it, the state's rural floor (the wage index of its rural row) and the state's imputed floor; plus the county's out-migration adjustment when the record names neither a wage index nor a payment CBSA; and, when the supplemental flag is 1, a decrease of more than 5 percent from the supplemental (prior year's) wage index capped at 95 percent of it, rounded to four places. Every step is in the trace with its file row. Indicators Y and D (reclassified) are not implemented: table 3's reclassified wage index for rural areas does not match the Pricer's, and the impact file covers most reclassified hospitals.
 - **Rural sole community hospital.** Provider type 16, 17, 21 or 22 with a rural (two-digit) actual, wage index or payment CBSA, as the Pricer decides it.
 - **Labels.** `psf_wage_index` says the wage index was worked out from the record. `cost_report_payments` says, for any children's (05) or cancer (13) hospital, that what Medicare pays it through its cost report is left out.
-- **Search.** Hospital search adds the hospitals the PSF lists as paid under the OPPS and Hospital Enrollments names, placed in their actual CBSA.
+- **Search.** Hospital search adds the hospitals the PSF lists as paid under the OPPS, placed in their actual CBSA, by the name Hospital Enrollments gives them. One it does not name is found by its CCN or National Provider Identifier (NPI) and shown as having no name in CMS's lists (added 2027-01-02).
 
 ### Consequences
 

@@ -87,6 +87,23 @@ public sealed class HospitalSearchTests(ApiFactory api) : IClassFixture<ApiFacto
         Assert.Equal("ccn", (await SearchAsync(ChildrensCcn)).GetProperty("items")[0].GetProperty("matched").GetString());
     }
 
+    // A hospital only the Provider Specific File has, without a name in any list, is still one the OPPS pays: its CCN or NPI
+    // is taken, and no word finds it.
+    [Fact]
+    [Trait("Req", "PS-06")]
+    public async Task A_hospital_no_list_names_is_found_by_its_identifiers_only()
+    {
+        foreach (var (q, matched) in new[] { (UnnamedCcn, "ccn"), (UnnamedNpi, "npi") })
+        {
+            var item = Assert.Single((await SearchAsync(q)).GetProperty("items").EnumerateArray());
+            Assert.Equal(
+                (UnnamedCcn, "CMS lists no name for this hospital", matched),
+                (item.GetProperty("ccn").GetString(), item.GetProperty("name").GetString(), item.GetProperty("matched").GetString()));
+        }
+
+        Assert.DoesNotContain((await SearchAsync("hospital")).GetProperty("items").EnumerateArray(), i => i.GetProperty("ccn").GetString() == UnnamedCcn);
+    }
+
     // Its wage index is its area's in the inpatient table, 1.2: 100 x 0.6 x 1.2 + 100 x 0.4 = $112.00, labeled as worked
     // out from its record, and leaving out what Medicare pays it through its cost report.
     [Fact]

@@ -101,7 +101,10 @@ internal static class CodingEdits
         var tested = claim.ConvertAll(l =>
         {
             var sameDay = claim.Where(o => o != l && o.Line.DateOfService == l.Line.DateOfService).ToList();
-            return new Tested(setting, l, sameDay, [], [PairOutcome(setting, l, sameDay, line.Data), UnitOutcome(setting, l, sameDay, line.Data, false, false)]);
+            // CMS returns a claim with too many units of a discontinued or bilateral procedure to be corrected, so no unit
+            // limit denies that line; what it does to the others is not known until it is.
+            var units = UnitOutcome(setting, l, sameDay, line.Data, false, false);
+            return new Tested(setting, l, sameDay, [], [PairOutcome(setting, l, sameDay, line.Data), OppsSystem.ReturnedForUnits(l) is null ? units : units with { Denial = null }]);
         });
         return new(
             Denied(tested, line.Data).Select(d => d.Line).ToFrozenSet(),

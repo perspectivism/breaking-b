@@ -799,7 +799,22 @@ public sealed class OppsTests
         if (reason is ReasonCodes.NoSeparatePayment or ReasonCodes.MedicareDoesNotPay)
         {
             Assert.Equal("0.00", estimate.Show()[2]);
+
+            // 42 CFR 419.2(b): the payment for other services covers a packaged one, so the patient's share of that is all.
+            Assert.Equal(reason == ReasonCodes.NoSeparatePayment ? "0.00" : ReasonCodes.PatientResponsibilityUnknown, estimate.Show()[3]);
         }
+    }
+
+    // What the claim packages adds nothing to what the patient owes, so the claim's share is known.
+    [Fact]
+    [Trait("Req", "PS-08")]
+    [Trait("Req", "RES-04")]
+    [Trait("Rule", "opps.packaging")]
+    public void A_packaged_service_adds_nothing_to_the_patients_share()
+    {
+        var claim = Price(Request(Done(Primary), Done(Service, "2"), Done(Packaged, "3")).With(DeductibleStatus.Met), World, new OppsSystem()).Requested;
+        Assert.Equal(["0.00", "0.00"], [claim.Estimate("2").Show()[3], claim.Estimate("3").Show()[3]]);
+        Assert.Equal(claim.Estimate("1").Show()[3], claim.Total(AmountKind.PatientResponsibility).Amount.Show());
     }
 
     [Fact]
@@ -1950,6 +1965,26 @@ public sealed class OppsTests
         claim = Edited(Done(Costly) with { Units = 2 }, Done(Stv, "2"), Done(TPackaged, "3"), Done(Procedure, "4"));
         Assert.Equal(["0.00", "0.00", "1120.00"], Paid(claim)[1..]);
         Assert.Equal(["0.00", "0.00"], Paid(Edited(Done(Costly) with { Units = 2 }, Done(Stv, "2"), Done(TPackaged, "3")))[1..]);
+    }
+
+    // Edit 37 returns the whole claim, so the other lines wait for the correction, also when the procedure is inherently
+    // bilateral and edit 17 would reject it as well, or a unit limit would deny it: corrected, it is within the limit.
+    [Theory]
+    [Trait("Req", "EDI-07")]
+    [Trait("Rule", "opps.packaging")]
+    [InlineData(Sided, false)]
+    [InlineData(Primary, false)]
+    [InlineData(Primary, true)]
+    public void Lines_wait_for_a_discontinued_procedure_billed_for_more_than_one_unit(string code, bool limited)
+    {
+        var data = limited ? Editing.WithHospitalEdits(limits: Limits(false, (code, 1, 2))) : Editing;
+        var claim = Price(Request(Done(code, modifiers: BeforeAnesthesia) with { Units = 2 }, Done(Ranked, "2"), Done(Procedure, "3"), Done(Drug, "4")), data, new OppsSystem()).Requested!;
+        Assert.Contains("edit 37", claim.Estimate("1").Amounts[AmountKind.Allowed].Reason!.Text, StringComparison.Ordinal);
+        Assert.All(["2", "3", "4"], id =>
+        {
+            var reason = claim.Estimate(id).Amounts[AmountKind.Allowed].Reason;
+            Assert.Equal((ReasonCodes.LinkedLineUnavailable, true), (reason?.Code, reason?.Text.Contains('1', StringComparison.Ordinal)));
+        });
     }
 
     // IOCE specification v27.3, 5.4: a service the code editor marks is the physician fee schedule's when billed under a

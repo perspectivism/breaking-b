@@ -560,7 +560,8 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
             definition.Dataset,
             unread is [var page, ..]
                 ? $"{definition.Title}: {Downloader.Named(page)} {DefinitionStore.ReleaseUnread}, so it was not loaded. What is loaded stays in use. Install the newest version of Breaking B, or correct this dataset's definition."
-                : await OverdueAsync(store, definition, settings.AutoDownload, DateOnly.FromDateTime(now.UtcDateTime)));
+                : await OverdueAsync(store, definition, settings.AutoDownload, DateOnly.FromDateTime(now.UtcDateTime))
+                    ?? await UnreadableAsync(store, definition, settings.AutoDownload, now));
 
         if (settings.AutoDownload && definition.Files.Count > 0)
         {
@@ -602,6 +603,22 @@ public sealed class Ingestor(NpgsqlDataSource database, Downloader downloader, F
         }
 
         return null;
+    }
+
+    // A release in use that this version reads more of is downloaded and read again, which cannot happen once the publisher's
+    // page no longer lists it, or while automatic downloads are off: estimates that need what it lacks then stay without an
+    // amount, so the Admins are told.
+    private static async Task<string?> UnreadableAsync(ReleaseStore store, SourceDefinition definition, bool loads, DateTimeOffset now)
+    {
+        if (definition.ReadAgainBelow is not { } below || await store.ReadBelowAsync(definition.Dataset, below, loads ? now : null) is not { Count: > 0 } names)
+        {
+            return null;
+        }
+
+        var (it, they, are) = names.Count == 1 ? ("it", "It stays", "is") : ("them", "They stay", "are");
+        return loads
+            ? $"{definition.Title}: this version of Breaking B reads more from {string.Join(", ", names)}, but the publisher's page no longer lists {it}, so {it} cannot be read again. {they} in use. Estimates that need what {are} missing say so."
+            : $"{definition.Title}: this version of Breaking B reads more from {string.Join(", ", names)}. {they} in use, and will be read again once automatic downloads are on. Estimates that need what {are} missing say so.";
     }
 
     /// <summary>Checks held releases again whose neighbors have changed: each publication can clear the next.</summary>

@@ -120,6 +120,7 @@ Here the model's only tools are `price`, document search and code search, all re
 
 As built in B10, and extended by [decision 0080](../adr/0080-what-the-ask-box-may-look-up.md):
 
+- **A five-digit number** in a question can be a CPT code, so while AI use of CPT is off for the destination the question is refused. One that follows the word "ZIP" is taken for a ZIP code: the model gets it as typed, and web search never does.
 - **Passages** are found from the question, with the service it is about named, and nothing else of the request: full-text search for any of its telling words, ranked by how many stand close together, and, with an embedding index, meaning, fused as in code search; at most 6, all without Level I content and on cms.gov.
 - **The trace** is sent as numbered steps (`S1`, …) with the files they read (`F1`, …); passages are `P1`, …. A question needs no line: every line's steps go, up to 60,000 characters (half of that when last year's are sent beside them). On a larger claim, the lines the question names by number, code or words go first, then the others while they fit; the rest are named under `amountsOnly`, and an `R` record gives their amounts.
 - **Amounts** (`R1`, …) are sentences: what Medicare allows, what it pays and what the patient pays, for each line and, once for each payee, for the whole claim. Each names the open answer (place of service, clinician's status) and deductible case it is for. A claim priced again adds a record with each line's difference ([ADR 0083](../adr/0083-questions-answered-from-amounts-and-rules.md)).

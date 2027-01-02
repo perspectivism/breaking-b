@@ -583,10 +583,10 @@ public sealed partial class Questions(
             // web search. A dental code never is (AI-04).
             // A question that only points at such a code would find pages about anything, so it is not searched at all.
             var nameable = !about.Any(a => CodeShape.IsDental(a.Code)) && (maySearchLevelOne || !(LevelOne(whole) || about.Any(a => CodeShape.IsLevelOne(a.Code))));
-            var words = nameable ? whole : question;
+            var words = HideZip(nameable ? whole : question);
             var (pages, notSearched) = await web.AvailableAsync(cancellationToken) is { } off ? ([], off)
                 : !nameable && whole != question && Own(question).Count == 0 ? ([], Unavailable.NotNamed)
-                : await web.FindAsync(words, LevelOne(words) || (words != question && about.Any(a => CodeShape.IsLevelOne(a.Code))), servesLevelOne, cancellationToken);
+                : await web.FindAsync(words, LevelOne(words) || (nameable && whole != question && about.Any(a => CodeShape.IsLevelOne(a.Code))), servesLevelOne, cancellationToken);
             webProblem = notSearched;
             onWeb = notSearched is null;
             searchedFor = onWeb ? words : null;
@@ -1593,6 +1593,9 @@ public sealed partial class Questions(
 
     /// <summary>A question without the numbers it calls a ZIP code, to tell whether it may hold a Level I code.</summary>
     internal static string WithoutZip(string question) => ZipSaid().Replace(question, " ");
+
+    /// <summary>A question as web search gets it, which is never sent a ZIP code.</summary>
+    private static string HideZip(string question) => ZipSaid().Replace(question, "ZIP code");
 
     // The same amount without its currency: the number a word for money leads to, such as "pays 80" or "allowed amount is
     // 412.37", unless it counts something else or is a year.

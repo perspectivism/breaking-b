@@ -951,7 +951,8 @@ function paysNothing(group: Group): boolean {
 
 /**
  * The lines the allowed, Medicare and patient amounts shown all cover; null where they are not for the same lines. A line
- * Medicare pays nothing for on its own, such as one packaged into another, may be in Medicare's amount alone.
+ * Medicare pays nothing for on its own, such as one packaged into another, has no allowed amount and adds $0 to what
+ * Medicare or the patient pays.
  */
 function sameLines(group: Group): ReadonlySet<string> | null {
   const [allowed, medicare, patient] = totalKinds.map((kind) => {
@@ -961,18 +962,18 @@ function sameLines(group: Group): ReadonlySet<string> | null {
       total && (partial(total) || of?.linesIncluded.length === Number(total.linesTotal));
     return new Set(whole ? of?.linesIncluded : []);
   });
-  const nothing = (id: string) =>
+  const addsNothing = (id: string, kind: 'medicarePayment' | 'patientResponsibility') =>
     group.entries
       .filter((e) => e.line.id === id)
       .every(({ estimate }) => {
-        const { medicarePayment: paid } = estimate.amounts as Partial<Estimate['amounts']>;
-        const values = paid?.status === 'scenarios' ? (paid.scenarios ?? []) : [paid];
+        const amount = (estimate.amounts as Partial<Estimate['amounts']>)[kind];
+        const values = amount?.status === 'scenarios' ? (amount.scenarios ?? []) : [amount];
         return values.length > 0 && values.every((x) => cents(x?.value) === 0n);
       });
   return allowed.size > 0 &&
     [...allowed].every((id) => medicare.has(id) && patient.has(id)) &&
-    patient.size === allowed.size &&
-    [...medicare].every((id) => allowed.has(id) || nothing(id))
+    [...medicare].every((id) => allowed.has(id) || addsNothing(id, 'medicarePayment')) &&
+    [...patient].every((id) => allowed.has(id) || addsNothing(id, 'patientResponsibility'))
     ? allowed
     : null;
 }

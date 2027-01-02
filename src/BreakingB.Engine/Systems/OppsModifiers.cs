@@ -250,7 +250,7 @@ internal static class OppsModifiers
     {
         var (editor, problem) = OppsSystem.EditorOf(context with { Line = line });
         return editor is { ReadsModifierLists: false }
-            ? (null, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"modifier {modifier} until CMS's code editor files are read again for its list of codes, which the next check for new files does")))
+            ? (null, new Reason(ReasonCodes.NotImplementedInRelease, ("what", $"modifier {modifier} until CMS's code editor files are read again for its list of codes")))
             : (editor, problem);
     }
 }

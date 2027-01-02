@@ -211,8 +211,21 @@ public sealed class PhysicianSystem : PaymentSystem
     // A hospital takes assignment; participation is the clinician's.
     public override bool AssignmentRequired(LineContext line) => line.ForHospital || CriticalAccess.At(line);
 
+    /// <summary>
+    /// Whether the line is an item the patient got at a hospital or surgery center, which Medicare pays that facility for,
+    /// on its own or packaged, and nobody else, though this schedule lists it for an office (42 CFR 410.42(a), critical
+    /// access hospitals included; 416.164(a) and (b)).
+    /// </summary>
+    private static bool IsFacilitysItem(LineContext line) =>
+        (line.Line.Setting == OppsSystem.Setting || CriticalAccess.At(line) || AscSystem.PaidToCenter(line)) && OppsSystem.IsItem(line);
+
     public override bool Applies(LineContext line)
     {
+        if (IsFacilitysItem(line))
+        {
+            return false;
+        }
+
         var code = line.Line.Code;
         return PaysInterpretation(line) || (line.Data.Physician.On(line.Day) is { } release ? Owns(release) : line.Code?.Pricing == PricedByRvus || line.Data.Physician.Releases.Any(Owns));
 

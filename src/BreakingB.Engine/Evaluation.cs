@@ -483,11 +483,16 @@ internal sealed class Evaluation
 
         if (line.Drafts.Count == 0)
         {
-            line.Gap = context.Code?.Pricing is { } pricing && ContractorPriced.Contains(pricing)
+            line.Gap = context.Code?.Pricing is { } pricing && ContractorPriced.Contains(pricing) && !HospitalsOwn(context)
                 ? new Reason(ReasonCodes.ContractorPriced)
                 : _systems.Where(s => s.PaidAtCost is null || !CriticalAccess.At(context)).Select(s => s.NoData(context)).FirstOrDefault(r => r is not null) ?? Unlisted(context);
         }
     }
+
+    // At a critical access hospital, a service the hospital list pays or packages is the hospital's own, such as a clinic
+    // visit or an imaging drug, whoever prices it elsewhere.
+    private static bool HospitalsOwn(LineContext context) =>
+        CriticalAccess.At(context) && OppsSystem.RowOf(context) is { } own && OppsSystem.IsHospitals(own.Indicator);
 
     // A code that only a facility setting's payment system lists and pays, such as a hospital clinic visit, asks for that
     // setting rather than saying no fee schedule lists it (PS-04, WS-03). One that system lists but does not pay an amount
@@ -495,8 +500,7 @@ internal sealed class Evaluation
     // paid under other fee schedules, so they leave the general reason.
     private Reason Unlisted(LineContext context)
     {
-        // A service the hospital list pays or packages is the hospital's own, such as a clinic visit.
-        if (CriticalAccess.At(context) && OppsSystem.RowOf(context) is { } own && OppsSystem.IsHospitals(own.Indicator))
+        if (HospitalsOwn(context))
         {
             return CriticalAccess.AtCost("its own services");
         }

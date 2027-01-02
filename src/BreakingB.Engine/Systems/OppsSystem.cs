@@ -103,6 +103,18 @@ public sealed class OppsSystem : PaymentSystem
     internal static bool IsHospitals(string indicator) =>
         Priced.Contains(indicator) || AtCost.ContainsKey(indicator) || Unpriced.ContainsKey(indicator) || indicator is "N" or "Q4";
 
+    // Drugs, brachytherapy sources, blood, devices, skin substitutes and vaccines: things, which are no clinician's service.
+    private static readonly FrozenSet<string> Items = FrozenSet.Create("F", "G", "H", "H1", "K", "K1", "L", "R", "S1", "U");
+
+    /// <summary>
+    /// Whether the OPPS pays or packages the code as an item rather than a service. Of the packaged codes, which hold both,
+    /// the supplies and radiopharmaceuticals (A codes) and the skin substitutes (Q4 codes) are.
+    /// </summary>
+    internal static bool IsItem(LineContext line) =>
+        RowOf(line) is { Indicator: var indicator }
+        && (Items.Contains(indicator)
+            || (indicator == "N" && !CodeShape.IsLevelOne(line.Line.Code) && (line.Line.Code.StartsWith('A') || line.Line.Code.StartsWith("Q4", StringComparison.Ordinal))));
+
     /// <summary>What a status indicator the OPPS does not price means, as the result says it.</summary>
     internal static string StatusText(string indicator) =>
         NotOpps.TryGetValue(indicator, out var notOpps) ? notOpps
@@ -135,7 +147,7 @@ public sealed class OppsSystem : PaymentSystem
     {
         var (editor, problem) = EditorOf(line);
         return editor is { ReadsPackagingLists: false }
-            ? (null, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling what the claim packages until CMS's code editor files are read again for their packaging lists, which the next check for new files does")))
+            ? (null, new Reason(ReasonCodes.NotImplementedInRelease, ("what", "telling what the claim packages until CMS's code editor files are read again for their packaging lists")))
             : (editor, problem);
     }
 
@@ -221,12 +233,15 @@ public sealed class OppsSystem : PaymentSystem
     /// <summary>
     /// Whether a coding edit denies the line, or the code editor rejects it: an inherently bilateral procedure billed more
     /// than once on its date without a repeat procedure modifier (edit 17). The discount ignores it (IOCE specification, 5.3).
+    /// A line that makes CMS return the whole claim is not rejected: what it would do once corrected is not known, so the
+    /// lines that depend on it wait (EDI-07).
     /// </summary>
     internal static bool Rejected(LineContext line) =>
         Engine.CodingEdits.DeniedOnHospitalClaim(line).Contains(line.Line.Id) || InherentlyBilateralTwice(line);
 
     internal static bool InherentlyBilateralTwice(LineContext line) =>
         EditorOf(line).Data?.Code(line.Line.Code, line.Day) is { Bilateral: BilateralKind.Inherent }
+        && Returned(line, RowOf(line)) is null
         && Repeated(line, RowOf(line))?.Code is ReasonCodes.LinesConflict or ReasonCodes.InputInvalid;
 
     // The hospitals, the final rule's addenda and the Provider Specific File are no base: a missing one is reported where needed.
@@ -424,7 +439,7 @@ public sealed class OppsSystem : PaymentSystem
                     return null;
                 case OppsClaim.Packaged packaged:
                     draft.Trace.Add(Rate, "OPPS payment amount", Operation.Take, [new TraceValue("No separate payment", 0, new StatedByRule(Packaging))], facts: [indicator]);
-                    draft.NotPaid(packaged.Label);
+                    draft.NotPaid(packaged.Label, packaged: true);
                     return null;
                 case OppsClaim.Withheld withheld:
                     draft.Unavailable(withheld.Reason);
@@ -446,7 +461,7 @@ public sealed class OppsSystem : PaymentSystem
         if (row.Indicator is "N" or "Q4")
         {
             draft.Trace.Add(Rate, "OPPS payment amount", Operation.Take, [new TraceValue("No separate payment", 0, new StatedByRule(Rate))], facts: [indicator]);
-            draft.NotPaid(new Reason(ReasonCodes.NoSeparatePayment, ("status", StatusText(row.Indicator))));
+            draft.NotPaid(new Reason(ReasonCodes.NoSeparatePayment, ("status", StatusText(row.Indicator))), packaged: true);
             return null;
         }
 
@@ -531,10 +546,13 @@ public sealed class OppsSystem : PaymentSystem
                 return null;
             }
 
-            var fee = drug.ClottingFactor ? line.Data.Policy.Find(OppsDrug340B.FurnishingFee, line.Day) : null;
+            // The final rule's rates are the October limits of the year before (all 458 of CY 2027's are October 2026's), so they
+            // hold that year's fee.
+            var feeDay = line.Data.OppsFinalRule.Contains(release.Release) ? new DateOnly(line.Day.Year, 1, 1).AddDays(-1) : line.Day;
+            var fee = drug.ClottingFactor ? line.Data.Policy.Find(OppsDrug340B.FurnishingFee, feeDay) : null;
             if (drug.ClottingFactor && fee is null)
             {
-                draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "Clotting factor furnishing fee"), ("date", Reason.Day(line.Day))));
+                draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "Clotting factor furnishing fee"), ("date", Reason.Day(feeDay))));
                 return null;
             }
 
@@ -970,7 +988,12 @@ public sealed class OppsSystem : PaymentSystem
 
     // The code editor's edits on a discontinued or bilateral procedure (IOCE specification, 5.3.1; edits 17, 37 and 74):
     // CMS returns such a claim to the hospital, or rejects the lines, so they have no estimate as billed.
-    internal static Reason? Edited(LineContext line, OppsRate? row)
+    internal static Reason? Edited(LineContext line, OppsRate? row) =>
+        Returned(line, row)
+        ?? (EditorOf(line).Data?.Code(line.Line.Code, line.Day) is { Bilateral: BilateralKind.Inherent } ? Repeated(line, row) : null);
+
+    // Why CMS returns the claim for the line as billed.
+    private static Reason? Returned(LineContext line, OppsRate? row)
     {
         if (OppsModifiers.Returned(line, row) is { } returned)
         {
@@ -983,29 +1006,30 @@ public sealed class OppsSystem : PaymentSystem
             return waste;
         }
 
-        var terminated = PaymentModifierRoles.On(line, PaymentModifierRoles.TerminatedBeforeAnesthesia) ?? PaymentModifierRoles.On(line, PaymentModifierRoles.ReducedServices);
-        if (terminated is not null && line.Units > 1)
-        {
-            return new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "a discontinued or reduced procedure is billed as one unit, and CMS returns a claim that bills more (code editor edit 37)"), ("field", "units"));
-        }
-
-        if (EditorOf(line).Data?.Code(line.Line.Code, line.Day) is not { } code)
-        {
-            return null;
-        }
-
-        var bilateral = PaymentModifierRoles.On(line, PaymentModifierRoles.Bilateral);
-        if (bilateral is not null && code.Bilateral is BilateralKind.Conditional or BilateralKind.Independent)
-        {
-            return terminated is not null
-                ? new Reason(ReasonCodes.ModifiersConflict, ("modifiers", $"{bilateral} and {terminated}"), ("field", "modifiers"))
-                : line.Units > 1
-                    ? new Reason(ReasonCodes.InputInvalid, ("input", "The number of units"), ("problem", "a bilateral procedure billed with the bilateral modifier is billed as one unit, and CMS returns a claim that bills more (code editor edit 74)"), ("field", "units"))
-                    : null;
-        }
-
-        return code.Bilateral == BilateralKind.Inherent ? Repeated(line, row) : null;
+        return ReturnedForUnits(line)
+            ?? (StoppedOrReduced(line) is { } stopped && BilledForBothSides(line) is { } bilateral
+                ? new Reason(ReasonCodes.ModifiersConflict, ("modifiers", $"{bilateral} and {stopped}"), ("field", "modifiers"))
+                : null);
     }
+
+    /// <summary>Why CMS returns the claim for the line's units, if it does: more than one of a discontinued, reduced or bilateral procedure.</summary>
+    internal static Reason? ReturnedForUnits(LineContext line)
+    {
+        const string Input = "The number of units";
+        return line.Units is not > 1 ? null
+            : StoppedOrReduced(line) is not null
+                ? new Reason(ReasonCodes.InputInvalid, ("input", Input), ("problem", "a discontinued or reduced procedure is billed as one unit, and CMS returns a claim that bills more (code editor edit 37)"), ("field", "units"))
+            : BilledForBothSides(line) is not null
+                ? new Reason(ReasonCodes.InputInvalid, ("input", Input), ("problem", "a bilateral procedure billed with the bilateral modifier is billed as one unit, and CMS returns a claim that bills more (code editor edit 74)"), ("field", "units"))
+            : null;
+    }
+
+    private static string? StoppedOrReduced(LineContext line) =>
+        PaymentModifierRoles.On(line, PaymentModifierRoles.TerminatedBeforeAnesthesia) ?? PaymentModifierRoles.On(line, PaymentModifierRoles.ReducedServices);
+
+    private static string? BilledForBothSides(LineContext line) =>
+        EditorOf(line).Data?.Code(line.Line.Code, line.Day)?.Bilateral is BilateralKind.Conditional or BilateralKind.Independent
+            ? PaymentModifierRoles.On(line, PaymentModifierRoles.Bilateral) : null;
 
     // Edit 17: the same inherently bilateral code more than once on a date, by lines or units, rejects every such line,
     // unless each repeat carries a repeat procedure modifier. For a visit (status indicator V), condition code G0 lifts it.
@@ -2058,7 +2082,7 @@ internal sealed class OppsPackagingRule(int position) : Adjustment
                 case OppsClaim.Packaged packaged:
                     // A known $0, after the fee schedule amount (PS-08).
                     draft.Change(Rule, "No separate payment: packaged", Operation.Multiply, new TraceValue("Share paid", 0, new StatedByRule(Rule), ValueFormat.Percent));
-                    draft.NotPaid(packaged.Label);
+                    draft.NotPaid(packaged.Label, packaged: true);
                     break;
                 case OppsClaim.PaidAs paid when !OppsSystem.Prices(draft.Line, draft.Line.Line, OppsSystem.RowOf(draft.Line)):
                     // A line with no rate of its own has the composite's already.

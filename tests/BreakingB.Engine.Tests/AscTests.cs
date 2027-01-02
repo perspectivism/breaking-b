@@ -434,6 +434,8 @@ public sealed class AscTests
         var estimate = Estimate(line);
         Assert.Equal(expected, estimate.Show()[0]);
         Assert.DoesNotContain(estimate.Facts.Labels, l => l.Code == ReasonCodes.Assumes && l.Text.Contains("quality reporting", StringComparison.Ordinal));
+        Assert.Equal(code != Drug, estimate.Facts.Labels.Any(l => l.Code == ReasonCodes.AscQualityMissed));
+        Assert.All(estimate.Trace.Where(s => s.Result.Name == "Relative weight"), s => Assert.Equal(ValueFormat.Number, s.Result.Format));
         Assert.Equal(code == Drug ? 0 : 1, estimate.Checks.Count(c => c is { Rule: "asc.quality-reporting", Status: CheckStatus.Checked }));
         Assert.Equal(Estimate(Done(code)).Show()[0], Estimate(Done(code) with { MetQualityReporting = true }).Show()[0]);
     }
@@ -482,7 +484,7 @@ public sealed class AscTests
         Assert.Contains("remove the modifier", beside.Text, StringComparison.Ordinal);
 
         var before = World with { Asc = Dataset("asc", Release(Rates with { ReadsDevices = false })) };
-        Assert.Contains("the next check for new files", Estimate(Done(Implant, modifiers: "FC"), data: before).Amounts[AmountKind.Allowed].Reason!.Text, StringComparison.Ordinal);
+        Assert.Contains("read again", Estimate(Done(Implant, modifiers: "FC"), data: before).Amounts[AmountKind.Allowed].Reason!.Text, StringComparison.Ordinal);
         Assert.Equal("2200.01", Estimate(Done(Implant), data: before).Show()[0]);
     }
 

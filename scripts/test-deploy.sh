@@ -474,6 +474,11 @@ t4() { ! deploy --yes --name breakingbsyn && [[ $(created) == 0 ]] && grep -q "t
   grep -q "Or choose another --location\.$" "$FAKE/out" && ! grep -q -- "--node-generation" "$FAKE/out"; }
 check "too little vCPU quota stops before anything is created, saying how to fix it (DEP-04, DS-05)" t4
 
+world
+jq 'map(if .name.value == "standardSyntheticFamily" then .name.value = "standardOtherNameFamily" else . end)' "$FAKE/vm-usage.json" >"$FAKE/u" && mv "$FAKE/u" "$FAKE/vm-usage.json"
+t4n() { deploy --yes --name breakingbsyn && [[ $(created) != 0 ]] && [[ $(param attention) == *"Could not check your quota for the Standard_Synthetic2_v6 machines in eastus2: Azure's list of quotas has none named standardSyntheticFamily."* ]]; }
+check "a quota Azure lists under another name is not read as zero (DEP-04)" t4n
+
 # Azure offers the same sizes in each generation, each with a quota of its own.
 generations() {
   jq 'map(., (. as $size | ("v5", "v7") as $g | $size | .name |= sub("v6$"; $g) | .family = "standardSynthetic\($g)Family"))' "$FAKE/sku.json" >"$FAKE/s" && mv "$FAKE/s" "$FAKE/sku.json"

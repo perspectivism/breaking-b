@@ -1036,6 +1036,8 @@ fi
 # machine family's or the region's total (cores), and what it has:
 # START to start, MAX at most, SPARE for the node an automatic upgrade adds
 # while it replaces the others, FREE for this deployment, TAKEN by others.
+# Fails where Azure's list has no such quota: its name there can differ from the
+# one in the machine sizes, so a missing one is not known to be zero.
 quota_of() {
   local held=0 pool usage used
   START=0 MAX=0 SPARE=0
@@ -1052,7 +1054,8 @@ quota_of() {
     [[ $1 == cores || $1 == "$(family "${pool%=*}")" ]] && held=$((held + ${pool#*=} * $(vcpus "${pool%=*}")))
   done
   # Azure spells a family in the sizes and in the quotas apart only by case, at times.
-  usage=$(jq -c --arg name "$1" 'map(select((.name.value | ascii_downcase) == ($name | ascii_downcase))) | first // {name: {value: $name}, currentValue: 0, limit: 0}' <<<"$USAGE")
+  usage=$(jq -c --arg name "$1" 'map(select((.name.value | ascii_downcase) == ($name | ascii_downcase))) | first // empty' <<<"$USAGE")
+  [[ -n $usage ]] || return 1
   used=$(jq -r '.currentValue | tonumber' <<<"$usage")
   FREE=$(($(jq -r '.limit | tonumber' <<<"$usage") - used + held))
   TAKEN=$((used - held))
@@ -1067,14 +1070,17 @@ generation_fits() {
   system=$(node_size systemVmSize "$1") user=$(node_size vmSize "$1")
   read_sizes "$system" "$user" && [[ -z $(size_problem "$system")$(size_problem "$user") ]] || return 1
   for name in $(quotas_of "$system" "$user"); do
-    quota_of "$name" "$system" "$user"
+    quota_of "$name" "$system" "$user" || return 1
     ((FREE >= START)) || return 1
   done
 }
 SHORT=()
 if [[ $USAGE != '[]' && -z $SIZE_PROBLEM ]]; then
   for quota in $(quotas_of "$SYSTEM_VM_SIZE" "$VM_SIZE"); do
-    quota_of "$quota" "$SYSTEM_VM_SIZE" "$VM_SIZE"
+    if ! quota_of "$quota" "$SYSTEM_VM_SIZE" "$VM_SIZE"; then
+      attend "Could not check your quota for the $VM_SIZE machines in $LOCATION: Azure's list of quotas has none named $quota. If it is too small, the deployment stops partway and says so; then raise it in Azure portal > Quotas > Compute."
+      continue
+    fi
     in_use=$((HELD > START ? HELD : START))
     if ((FREE < START)); then
       SHORT+=("- $QUOTA: $((TAKEN + MAX + SPARE)). It needs $START to start, and $FREE $( ((FREE == 1)) && echo is || echo are) free.")

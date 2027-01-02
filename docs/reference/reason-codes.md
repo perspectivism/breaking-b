@@ -25,6 +25,7 @@ Abbreviations: Centers for Medicare & Medicaid Services (CMS), Current Procedura
 | `another_insurer_paid_first` | Another insurer paid first, which lowers what Medicare pays, so the payment is not compared. |  | reconciliation |  |
 | `area_wage_index` | Estimated with the wage index of {area} before reclassification, not the hospital's own, and without its quality reporting, 340B or rural status. Enter the hospital's CCN for its own estimate. | Estimated with an area's wage index, not the hospital's own. | label | Enter |
 | `asc_final_rule_rates` | CMS has not posted its quarterly surgical center rates for January to March {year}, or they are not loaded. This uses the rates in the {year} final rule, which CMS updates each quarter, drug prices most of all. | Uses the final rule's surgical center rates until CMS's quarterly ones are loaded. | label |  |
+| `asc_quality_missed` | Uses the lower rate Medicare pays a surgery center that missed its quality reporting, as entered. |  | label |  |
 | `assistant_documentation` | Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary. |  | label |  |
 | `assumed_alone` | Assumes no other fee schedule service by the same practitioner that day. Such a service would leave none for this one. |  | check | Enter |
 | `assumes` | Assumes {what}. | Something the line does not say is taken as usual. | check, label |  |

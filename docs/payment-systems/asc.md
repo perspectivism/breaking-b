@@ -81,7 +81,7 @@ An ASC that missed CMS's quality reporting requirements for the year is paid les
 | 2027 | $57.721          | $56.592             | S9, section XIII |
 
 - **Which rates fall:** those worked out from the factor, with indicators A2, D2, G2, P2, R2 and Z2, and the service part of J8 (S9). The lower rate is the listed one ÷ the full factor × the lower factor, rounded to the cent; for J8 the device's part (addendum FF) is left out first and added back.
-- **How it is said:** no CMS file read names these centers, so the worksheet has a box, **This center missed Medicare's quality reporting**, and the API and MCP take `settings.ascQualityReporting`. Not said, the estimate assumes they were met and lists that among its assumptions.
+- **How it is said:** no CMS file read names these centers, so the worksheet has a box, **This center missed Medicare's quality reporting**, and the API and MCP take `settings.ascQualityReporting`. Ticked, the estimate says that it uses the lower rate (`asc_quality_missed`). Not said, it assumes they were met and lists that among its assumptions.
 - **Within a cent:** CMS starts from a more exact weight than it publishes, so its own lower rate can differ from Breaking B's by a cent.
 - **Not stated by any source read:** how the cut beside a pass-through device falls on the lower rate. Breaking B takes the same share of it.
 
@@ -110,7 +110,7 @@ When the manufacturer replaces a device free or credits its cost, the center rep
 - **Device-intensive procedures only** (indicator J8), the ones CMS lists reduced prices for. On any other procedure the modifiers change nothing.
 - **Order:** the reduced rate is rounded to the cent, then wage adjusted. The charge, the multiple procedure discount and the patient's 20 percent follow from the reduced amount.
 - **No estimate:** a line with both modifiers, and one beside a separately paid device (J7). CMS does not want the modifiers for a credit on such a device, and the line does not say which device the credit was for.
-- Addenda loaded before Breaking B read addendum FF are read again at the next check for new files. Until then, a line that needs it has no estimate.
+- Addenda loaded before Breaking B read addendum FF are read again at the next check for new files, while CMS's page still lists them. Until then, a line that needs it has no estimate.
 
 ## Pass-through devices
 

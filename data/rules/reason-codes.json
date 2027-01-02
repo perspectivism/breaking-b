@@ -114,6 +114,12 @@
       "nextSteps": []
     },
     {
+      "code": "asc_quality_missed",
+      "text": "Uses the lower rate Medicare pays a surgery center that missed its quality reporting, as entered.",
+      "appliesTo": ["label"],
+      "nextSteps": []
+    },
+    {
       "code": "assistant_documentation",
       "text": "Medicare pays an assistant at surgery for this procedure only with documentation that one was medically necessary.",
       "appliesTo": ["label"],

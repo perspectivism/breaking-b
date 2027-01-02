@@ -130,6 +130,20 @@ internal sealed class ReleaseStore(NpgsqlConnection connection)
     public async Task<IReadOnlyList<string>> StatusesOfAsync(string dataset, int year) =>
         [.. await connection.QueryAsync<string>("SELECT DISTINCT status FROM release.release WHERE dataset_id = @dataset AND year = @year", new { dataset, year })];
 
+    /// <summary>
+    /// The releases whose newest published revision an earlier version of the definition read; with a time, only those not
+    /// listed then.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ReadBelowAsync(string dataset, int version, DateTimeOffset? listedAt) =>
+        [.. await connection.QueryAsync<string>(
+            """
+            SELECT name FROM (SELECT DISTINCT ON (name) name, definition_version FROM release.release
+              WHERE dataset_id = @dataset AND status = 'published' ORDER BY name, revision DESC) newest
+            WHERE definition_version < @version AND NOT EXISTS (SELECT FROM release.release listed
+              WHERE listed.dataset_id = @dataset AND listed.name = newest.name AND listed.last_listed_at = @listedAt) ORDER BY name
+            """,
+            new { dataset, version, listedAt = listedAt?.UtcDateTime })];
+
     /// <summary>The releases the dataset's pages listed at its last check that nothing has loaded yet.</summary>
     public async Task<IReadOnlyList<Release>> NotLoadedAsync(string dataset) =>
         [.. await connection.QueryAsync<Release>(

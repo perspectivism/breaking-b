@@ -1185,6 +1185,21 @@ describe('The breakdown bar (DSN-08)', () => {
     ]);
     const differ = [total('allowed', available('80.00'), ['1', '2']), ...same.slice(1)];
     expect(bars(groups([priced, none], differ)[0])).toEqual([]);
+
+    // A line packaged into another has no allowed amount, and adds nothing to what Medicare or the patient pays.
+    const whole = [
+      same[0],
+      total('medicarePayment', paid, ['1', '2']),
+      total('patientResponsibility', owed, ['1', '2']),
+    ];
+    expect(bars(groups([priced, none], whole)[0])).toEqual([]);
+    const packaged = line('2', []);
+    packaged.estimates[0].amounts = {
+      ...packaged.estimates[0].amounts,
+      medicarePayment: available('0.00'),
+      patientResponsibility: available('0.00'),
+    };
+    expect(bars(groups([priced, packaged], whole)[0])).toHaveLength(2);
   });
 
   it('splits a claim with a denied line, for which no one pays anything', () => {

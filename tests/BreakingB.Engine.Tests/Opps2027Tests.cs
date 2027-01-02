@@ -176,6 +176,22 @@ public sealed class Opps2027Tests
         Assert.Equal("72.00", Estimate(Done(Drug, modifiers: "JG"), withoutFee).Show()[0]);
     }
 
+    // The final rule's rates come from October 2026's limits, which hold that year's fee, $0.265 a unit (90 FR 53448, section
+    // V.B.4): ($106.265 - $0.265) / 1.06 x 0.72 + $0.265 = $72.265, for a hundred units $7,226.50.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "opps.drug-340b")]
+    public void A_clotting_factors_final_rule_rate_holds_the_fee_of_the_year_before()
+    {
+        var interim = World with
+        {
+            Opps = Dataset("opps", Release(new OppsRelease(new Dictionary<string, OppsRate> { [ClottingFactor] = Rate("K", "9011", 106.265m) }.ToFrozenDictionary()))),
+            Policy = new Policy([.. World.Policy.Parameters.Select(p => p.Name == "clotting-factor-furnishing-fee" ? p with { From = On("2027-01-01") } : p), Parameter("clotting-factor-furnishing-fee", 0.265m) with { From = On("2026-01-01"), Until = On("2027-01-01") }]),
+        };
+        interim = interim with { OppsFinalRule = interim.Opps.Releases.Select(r => r.Release).ToHashSet() };
+        Assert.Equal("7226.50", Estimate(Done(ClottingFactor, modifiers: "JG") with { Units = 100 }, interim).Show()[0]);
+    }
+
     // A file read before its clotting factor marks were cannot say which drugs are ones.
     [Fact]
     [Trait("Req", "WS-01")]

@@ -36,6 +36,9 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     /// <summary>Why Medicare's payment is known to be zero.</summary>
     internal Reason? PaysNothing { get; private set; }
 
+    /// <summary>Whether the line is paid nothing because a facility's payment for other services covers it.</summary>
+    internal bool Packaged { get; private set; }
+
     /// <summary>The coding edit that denies the line (ENG-10): nothing is allowed, and the patient cannot be billed.</summary>
     internal Reason? Denied { get; private set; }
 
@@ -118,6 +121,7 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
         Fee = Fee,
         FeeGap = FeeGap,
         AllowedGap = AllowedGap,
+        Packaged = Packaged,
         PaysNothing = PaysNothing,
         Denied = Denied,
         Owes = Owes,
@@ -171,8 +175,13 @@ public sealed class Draft(PaymentSystem system, string? setting, LineContext lin
     }
 
     /// <summary>A verified rule says Medicare pays nothing for the line (PS-08). That is a known $0, not a missing amount.</summary>
-    public void NotPaid(Reason reason)
+    /// <param name="packaged">
+    /// Whether a facility's payment for other services covers the line: the patient's share of that payment is then the
+    /// whole of it, and the line adds nothing (42 CFR 419.2(b) and 416.164(a)).
+    /// </param>
+    public void NotPaid(Reason reason, bool packaged = false)
     {
+        Packaged = packaged;
         PaysNothing = reason;
         Running = null;
     }

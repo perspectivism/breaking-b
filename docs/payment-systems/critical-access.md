@@ -62,7 +62,7 @@ Modifiers on the line say who did, and the share of the fee schedule amount foll
 
 These have no published price, so no estimate: the line says that Medicare pays the hospital its cost.
 
-- Services with only a hospital's part, such as a clinic visit, and the technical component of a test (S1, 250.2). For a code that no fee schedule lists, this is said where the hospital outpatient list has it as a hospital's service, packaged or not.
+- Services with only a hospital's part, such as a clinic visit, and the technical component of a test (S1, 250.2). For a code that no fee schedule lists, this is said where the hospital outpatient list has it as a hospital's service, packaged or not. Drugs, imaging drugs and supplies given to its patients are the hospital's too ([42 CFR 410.42](https://www.ecfr.gov/current/title-42/section-410.42)).
 - Diabetes self-management training, `G0108` and `G0109`, under either method (S3, 120.1).
 - Outpatients' laboratory tests (S2).
 - Drugs, vaccines, and giving a vaccine when the hospital's own staff does. A vaccine a clinician gives is paid at the [locality rate](vaccine-administration.md#who-is-paid-another-way) (S3).

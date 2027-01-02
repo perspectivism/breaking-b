@@ -164,7 +164,7 @@ internal static class CostSharing
         if (draft.PaysNothing is not null)
         {
             draft.Medicare = Amount.Of(0);
-            draft.Patient = Amount.None(new Reason(ReasonCodes.PatientResponsibilityUnknown));
+            draft.Patient = draft.Packaged ? Amount.Of(0) : Amount.None(new Reason(ReasonCodes.PatientResponsibilityUnknown));
             return [];
         }
 
