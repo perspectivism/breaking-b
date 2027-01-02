@@ -32,8 +32,15 @@ concurrency:
 
 jobs:
   test:
-    name: Deploy scripts on macOS
+    name: Deploy scripts on macOS (${{ matrix.parts }})
     runs-on: macos-26
+    # A standard macOS runner has few processors: all the parts on one ran
+    # into their time limit. Every part of scripts/test-deploy.sh is in one
+    # entry; scripts/build/deploy-checks.test.mjs checks it.
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [assets ownership teardown, connect preflight, names settings]
     timeout-minutes: 20
     permissions:
       contents: read
@@ -70,6 +77,9 @@ jobs:
       - name: Run the deploy script tests with Homebrew's bash
         env:
           BB_TEST_BASH: ${{ env.BASH5 }}
+          BB_TEST_PART_SECONDS: "600"
+          PARTS: ${{ matrix.parts }}
         run: |
           "$BASH5" -c '((BASH_VERSINFO[0] >= 5))' || { "$BASH5" --version; exit 1; }
-          "$BASH5" scripts/test-deploy.sh
+          read -ra parts <<<"$PARTS"
+          "$BASH5" scripts/test-deploy.sh "${parts[@]}"

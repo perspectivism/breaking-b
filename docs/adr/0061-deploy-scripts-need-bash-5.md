@@ -24,7 +24,7 @@ Chosen: option 3, decided by the maintainer.
 
 - **Scripts:** each script checks its bash version before anything else and, if it is older than 5, stops with the install command: `brew install bash` on macOS. A checkout's scripts and the release assets must still parse in bash 3.2 up to that check.
 - **macOS tests:** `deploy-scripts-macos.yml` runs on a push or pull request that changes the deploy scripts, their library, the bundler or the tests, and on request. It runs the tests with Homebrew's bash, so macOS's BSD tools are still covered, and checks that `/bin/bash` gets the install command from each script and release asset.
-- **Time limit:** `scripts/test-deploy.sh` stops a part that runs longer than `BB_TEST_PART_SECONDS` (default 300) and names the test it was in.
+- **Time limit:** `scripts/test-deploy.sh` stops a part that runs longer than `BB_TEST_PART_SECONDS` (default 300) and names the test it was in. On macOS the parts are divided over three runners, with 600 seconds each: all seven on one ran into the limit.
 
 ### Consequences
 
