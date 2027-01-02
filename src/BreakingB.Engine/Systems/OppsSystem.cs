@@ -531,7 +531,14 @@ public sealed class OppsSystem : PaymentSystem
                 return null;
             }
 
-            national = OppsDrug340B.Reduce(line, draft, national, addOn, share, facts);
+            var fee = drug.ClottingFactor ? line.Data.Policy.Find(OppsDrug340B.FurnishingFee, line.Day) : null;
+            if (drug.ClottingFactor && fee is null)
+            {
+                draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "Clotting factor furnishing fee"), ("date", Reason.Day(line.Day))));
+                return null;
+            }
+
+            national = OppsDrug340B.Reduce(line, draft, national, addOn, share, fee, facts);
             facts = [];
         }
 

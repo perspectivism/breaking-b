@@ -1892,13 +1892,21 @@
       "id": "asc.quality-reporting",
       "system": "asc",
       "name": "Lower rates for an ASC that did not meet quality reporting",
-      "status": "not_implemented",
-      "limits": "The rates assume the ASC met the requirements.",
-      "evidence": "unverified",
+      "status": "partial",
+      "limits": "From 2026, when the worksheet or the request says the center missed the requirements; otherwise the rates assume it met them. Rates worked out from the conversion factor (payment indicators A2, D2, G2, P2, R2 and Z2, and the service part of J8) take the reduced one; CMS works from weights more exact than it publishes, so its amount can differ by a cent. The cut beside a pass-through device stays the same share of the lower rate, which no CMS source read says.",
+      "evidence": "licensed_tier",
       "sources": [
+        {
+          "document": "asc-rule-2026",
+          "section": "section XIII, the ASC conversion factor"
+        },
         {
           "document": "cfr-416-171",
           "section": "(a)(2)"
+        },
+        {
+          "document": "opps-rule-2027",
+          "section": "section XIII, the ASC conversion factor"
         }
       ]
     },
@@ -2148,12 +2156,12 @@
       "system": "opps",
       "name": "Drugs acquired under the 340B program",
       "status": "partial",
-      "limits": "From 2027. A drug with status indicator K and modifier JG is paid 28 percent less than its average sales price instead of 6 percent more. Not worked out for a biosimilar, a drug whose limit comes from the average manufacturer price, a Level I code, or a drug CMS's price file does not list: addendum B does not say what those rates come from. A new drug paid at its wholesale acquisition cost plus 3 percent is not marked either, so its 340B rate is 2.8 percent too low. A line without modifier JG, TB or ND is taken as not acquired under the program, with a label.",
+      "limits": "From 2027. A drug with status indicator K and modifier JG is paid 28 percent less than its average sales price instead of 6 percent more; a clotting factor's furnishing fee, part of its rate, is not reduced. Not worked out for a biosimilar, a drug whose limit comes from the average manufacturer price, a Level I code, or a drug CMS's price file does not list: addendum B does not say what those rates come from. A new drug paid at its wholesale acquisition cost plus 3 percent is not marked either, so its 340B rate is 2.8 percent too low. A line without modifier JG, TB or ND is taken as not acquired under the program, with a label.",
       "evidence": "unverified",
       "sources": [
         {
           "document": "opps-rule-2027",
-          "section": "section V.C"
+          "section": "sections V.B.4 and V.C"
         },
         {
           "document": "asp-files-2027"

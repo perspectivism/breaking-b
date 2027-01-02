@@ -12,6 +12,7 @@ internal static class OppsDrug340B
     internal const string Rule = "opps.drug-340b";
     internal const string AddOn = "opps-drug-add-on";
     internal const string Share = "opps-drug-340b-share";
+    internal const string FurnishingFee = "clotting-factor-furnishing-fee";
 
     private const string Reduces = "JG";
     private const string Informs = "TB";
@@ -23,10 +24,11 @@ internal static class OppsDrug340B
 
     /// <summary>What the line's 340B modifier does to its rate.</summary>
     /// <param name="Reduced">Whether the drug is paid at the 340B rate.</param>
+    /// <param name="ClottingFactor">Whether the rate includes the furnishing fee, which is paid in full.</param>
     /// <param name="Label">What the estimate took for granted.</param>
     /// <param name="Problem">Why the line has no estimate.</param>
     /// <param name="Unchecked">What could not be checked without the hospital.</param>
-    internal sealed record Decision(bool Reduced = false, Reason? Label = null, Reason? Problem = null, Reason? Unchecked = null);
+    internal sealed record Decision(bool Reduced = false, bool ClottingFactor = false, Reason? Label = null, Reason? Problem = null, Reason? Unchecked = null);
 
     /// <summary>Whether the rule covers the line: a separately paid drug (status indicator G or K) from 2027.</summary>
     internal static bool Covers(LineContext line, string? indicator) => line.Day >= Start && indicator is "G" or "K";
@@ -99,21 +101,32 @@ internal static class OppsDrug340B
             return new Decision(Problem: line.Data.Missing(line.Data.Drugs, line.Day));
         }
 
-        return Unknown(line, limit) is { } why
+        var why = Unknown(line, limit) ?? (limits.Data.ReadsClottingFactors ? null : "CMS's drug price file must be read again to tell whether it is a clotting factor, which the next check for new files does");
+        return why is not null
             ? new Decision(Problem: new Reason(ReasonCodes.Drug340BRateUnknown, ("code", line.Line.Code), ("why", why)))
-            : new Decision(Reduced: true);
+            : new Decision(Reduced: true, ClottingFactor: limit!.ClottingFactor);
     }
 
     /// <summary>
     /// The 340B rate from the rate addendum B lists. That rate is 106 percent of the average sales price or the wholesale
     /// acquisition cost, or 95 percent of the average wholesale price, and the 340B rate is 72 percent of the first two or
-    /// 64.53 percent of the third (section V.C.5): each is the listed rate without its 6 percent, times 72 percent.
+    /// 64.53 percent of the third (section V.C.5): each is the listed rate without its 6 percent, times 72 percent. A clotting
+    /// factor's rate also includes the furnishing fee, which is no part of its price and is paid beside it (section V.B.4;
+    /// section 1842(o)(5) of the Social Security Act), so the reduction leaves the fee alone.
     /// </summary>
-    internal static TraceValue Reduce(LineContext line, Draft draft, TraceValue rate, PolicyParameter addOn, PolicyParameter share, IReadOnlyList<TraceFact> facts)
+    internal static TraceValue Reduce(LineContext line, Draft draft, TraceValue rate, PolicyParameter addOn, PolicyParameter share, PolicyParameter? fee, IReadOnlyList<TraceFact> facts)
     {
-        var modifier = new TraceFact("340B modifier", Reduces, new EntrySource("modifiers"));
-        var price = draft.Trace.Add(Rule, "Rate without the 6 percent added to the drug's price", Operation.Divide, [rate, new TraceValue("Price plus 6 percent", addOn.Value, new PolicySource(addOn), ValueFormat.Number)], facts: [.. facts, modifier]);
-        return draft.Trace.Add(Rule, "Rate for a drug acquired under the 340B program", Operation.Multiply, [price, new TraceValue("Share of the price paid", share.Value, new PolicySource(share), ValueFormat.Percent)]);
+        TraceFact? modifier = new TraceFact("340B modifier", Reduces, new EntrySource("modifiers"));
+        var furnishing = fee is null ? null : new TraceValue("Furnishing fee for a clotting factor", fee.Value, new PolicySource(fee));
+        if (furnishing is not null)
+        {
+            rate = draft.Trace.Add(Rule, "Rate without the furnishing fee", Operation.Subtract, [rate, furnishing], facts: [.. facts, modifier]);
+            (facts, modifier) = ([], null);
+        }
+
+        var price = draft.Trace.Add(Rule, "Rate without the 6 percent added to the drug's price", Operation.Divide, [rate, new TraceValue("Price plus 6 percent", addOn.Value, new PolicySource(addOn), ValueFormat.Number)], facts: modifier is null ? facts : [.. facts, modifier]);
+        var reduced = draft.Trace.Add(Rule, "Rate for a drug acquired under the 340B program", Operation.Multiply, [price, new TraceValue("Share of the price paid", share.Value, new PolicySource(share), ValueFormat.Percent)]);
+        return furnishing is null ? reduced : draft.Trace.Add(Rule, "Rate with the furnishing fee", Operation.Add, [reduced, furnishing]);
     }
 
     // Addendum B does not say what a rate was worked out from. CMS's drug price file holds the limits set from a price

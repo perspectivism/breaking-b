@@ -735,7 +735,7 @@ check "the summary says when the No Admin alert cannot work for lack of its Micr
 world
 t13d() {
   deploy --yes --name breakingbsyn && [[ $(param budgetCoversNodes) == true && $(param budgetStartDate) == null ]] && grep -q 'budget alert at .600 a month, nodes included, by email to jane@example.com' "$FAKE/out" &&
-    grep -q '^   Budget alert: .500 a month, by email to jane@example.com' "$FAKE/out" || return 1
+    grep -q '^   Budget alert: .600 a month, by email to jane@example.com' "$FAKE/out" || return 1
   subscription_budget actual80_breakingbsyn RG-synthetic
   deploy --yes --name breakingbsyn && [[ $(param budgetStartDate) == '"2026-03-01"' ]] || return 1
   # The same deployment ID in another resource group of the subscription.

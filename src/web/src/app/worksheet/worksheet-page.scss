@@ -204,6 +204,43 @@ h2 {
   width: 100%;
 }
 
+// A box ticked beside its own words, across the settings' columns.
+.settings > .tick {
+  display: block;
+  grid-row: auto;
+  grid-column: 1 / -1;
+
+  .choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  // Level with the first line of its words.
+  input {
+    width: auto;
+    height: 1.5rem;
+    margin-block: 0;
+  }
+
+  // Beside its box on a phone too, where it takes more than one line.
+  label {
+    max-width: calc(100% - 2rem);
+  }
+
+  // No room beside the words, and a line kept for it would stand empty; the button says that changes are pending.
+  .marker {
+    @media (width <= 40rem) {
+      display: none;
+    }
+  }
+
+  label {
+    margin: 0;
+  }
+}
+
 .clinician {
   display: grid;
   gap: var(--space-3) var(--space-5);

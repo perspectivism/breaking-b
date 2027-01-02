@@ -567,6 +567,27 @@ public sealed class PricingApiTests(PricingApiTests.Factory api) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    // $1,000 by a conversion factor of 50, and $980 by the lower one of 49 for a center that missed quality reporting; half of it by
+    // the area's wage index of 1.1 (synthetic).
+    [Theory]
+    [Trait("Req", "API-03")]
+    [Trait("Req", "PS-06")]
+    [InlineData(null, "1050.00")]
+    [InlineData("unknown", "1050.00")]
+    [InlineData("met", "1050.00")]
+    [InlineData("notMet", "1029.00")]
+    public async Task A_surgery_center_says_whether_it_met_quality_reporting(string? said, string rate)
+    {
+        api.Use(ForSurgeryCenters);
+        var line = new { id = "1", code = Visit, dateOfService = "2026-05-01", setting = "asc", location = new { zip = Zip } };
+        var response = await _client.Post("/api/v1/price", new { lines = new[] { line }, settings = new { ascQualityReporting = said } });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync(Http.Cancel);
+        Assert.Contains($"\"{rate}\"", body, StringComparison.Ordinal);
+
+        Assert.Equal(["settings.ascQualityReporting"], await ErrorsAsync(new { lines = new[] { line }, settings = new { ascQualityReporting = "missed" } }));
+    }
+
     [Fact]
     [Trait("Req", "ADJ-07")]
     [Trait("Req", "DSN-09")]

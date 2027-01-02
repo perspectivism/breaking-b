@@ -8173,7 +8173,7 @@
           {
             "dataset": "part-b-drugs",
             "title": "Part B drug payment limits",
-            "version": 4,
+            "version": 5,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [
@@ -8695,7 +8695,7 @@
           {
             "dataset": "part-b-drugs",
             "title": "Part B drug payment limits",
-            "version": 4,
+            "version": 5,
             "origin": "built_in",
             "approvedBy": null,
             "landingPages": [

@@ -70,6 +70,8 @@ public sealed class AscTests
         Policy = new Policy(
         [
             .. Policy().Parameters.Where(p => p.Name != "screening-became-diagnostic"),
+            new PolicyParameter("asc-conversion-factor", On("2008-01-01"), null, null, 50, Source),
+            new PolicyParameter("asc-conversion-factor-reduced", On("2008-01-01"), null, null, 49, Source),
             new PolicyParameter("asc-labor-share", On("2008-01-01"), null, null, 0.5m, Source),
             new PolicyParameter("asc-multiple-procedure", On("2008-01-01"), null, null, 0.5m, Source),
             new PolicyParameter("asc-partial-device-credit", On("2022-01-01"), null, null, 0.5m, Source),
@@ -413,6 +415,37 @@ public sealed class AscTests
 
         var checks = Estimate(Done(Surgery)).Checks;
         Assert.Equal(CheckStatus.Skipped, Assert.Single(checks, c => c.Rule == "asc.quality-reporting").Status);
+    }
+
+    // 42 CFR 416.171(a)(2) and 77 FR 68500: a center that missed quality reporting is paid by the reduced conversion factor,
+    // here 49 instead of 50: 1000 x 49 / 50 = 980, x 1.1 = 1078. Of a device-intensive procedure only the service part:
+    // (2000.01 - 800.01) x 49 / 50 = 1176, + 800.01 = 1976.01, x 1.1 = 2173.61; without its device (FB), 1176 x 1.1 = 1293.60.
+    // A drug's rate does not come from the factor.
+    [Theory]
+    [Trait("Req", "ENG-03")]
+    [Trait("Rule", "asc.quality-reporting")]
+    [InlineData(Surgery, null, "1078.00")]
+    [InlineData(Implant, null, "2173.61")]
+    [InlineData(Implant, "FB", "1293.60")]
+    [InlineData(Drug, null, "50.00")]
+    public void A_center_that_missed_quality_reporting_is_paid_by_the_reduced_factor(string code, string? modifier, string expected)
+    {
+        var line = Done(code, modifiers: modifier is null ? [] : [modifier]) with { MetQualityReporting = false };
+        var estimate = Estimate(line);
+        Assert.Equal(expected, estimate.Show()[0]);
+        Assert.DoesNotContain(estimate.Facts.Labels, l => l.Code == ReasonCodes.Assumes && l.Text.Contains("quality reporting", StringComparison.Ordinal));
+        Assert.Equal(code == Drug ? 0 : 1, estimate.Checks.Count(c => c is { Rule: "asc.quality-reporting", Status: CheckStatus.Checked }));
+        Assert.Equal(Estimate(Done(code)).Show()[0], Estimate(Done(code) with { MetQualityReporting = true }).Show()[0]);
+    }
+
+    [Fact]
+    [Trait("Req", "WS-01")]
+    [Trait("Rule", "asc.quality-reporting")]
+    public void Without_the_years_factors_the_lower_rate_is_not_shown()
+    {
+        var without = World with { Policy = new Policy([.. World.Policy.Parameters.Where(p => p.Name != "asc-conversion-factor-reduced")]) };
+        var line = Done(Surgery) with { MetQualityReporting = false };
+        Assert.Equal(ReasonCodes.NoDataForDate, PricingEngine.Standard.Price(new PricingRequest { Lines = [line] }, without).Requested.Estimate().Show()[0]);
     }
 
     // Chapter 14, 40.8, and 42 CFR 416.179: a free or fully credited device takes its part off the national rate, a partial

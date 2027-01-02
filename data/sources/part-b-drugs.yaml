@@ -1,5 +1,7 @@
 dataset: part-b-drugs
-version: 4
+# Version 5 reads which drugs are clotting factors; releases read before lack it.
+version: 5
+readAgainBelow: 5
 title: Part B drug payment limits
 landingPages:
   - https://www.cms.gov/medicare/payment/part-b-drugs/asp-pricing-files
@@ -30,6 +32,9 @@ files:
     dates:
       text: 'Effective (?<from>[A-Z]+ \d{1,2}, \d{4}) through (?<to>[A-Z]+ \d{1,2}, \d{4})'
     fields:
+      # 1 for a clotting factor, whose limit includes the furnishing fee.
+      clotting_factor:
+        { column: Clotting Factor, type: text, blankIsMissing: true }
       code: { column: HCPCS Code, type: code }
       dosage: { column: HCPCS Code Dosage, type: text, blankIsMissing: true }
       payment_limit:
@@ -49,7 +54,6 @@ files:
     ignore:
       - Blood AWP%
       - Blood limit
-      - Clotting Factor
       - Short Description
       - Vaccine AWP%
       - Vaccine Limit

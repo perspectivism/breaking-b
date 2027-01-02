@@ -24,6 +24,7 @@ export type WorksheetField =
   | 'setting'
   | 'cbsa'
   | 'ccn'
+  | 'ascQuality'
   | 'deductible'
   | 'providerType'
   | 'participation'
@@ -90,6 +91,8 @@ export interface Worksheet {
   readonly cbsa: string;
   /** The hospital's CMS Certification Number, as typed or chosen (PS-06); sent only for a hospital outpatient department. */
   readonly ccn: string;
+  /** notMet when the surgical center missed Medicare's quality reporting requirements (PS-ASC), else empty; sent only for one. */
+  readonly ascQuality: string;
   /** By calendar year. */
   readonly deductible: Readonly<Record<string, Deductible>>;
   /** Who provided the services (ADJ-01): an API name, or empty for a physician. */
@@ -109,6 +112,7 @@ export const emptyWorksheet: Worksheet = {
   setting: '',
   cbsa: '',
   ccn: '',
+  ascQuality: '',
   deductible: {},
   providerType: '',
   participation: '',
@@ -119,10 +123,11 @@ export const emptyWorksheet: Worksheet = {
 
 /** A new claim at the same office: where services are given stays, unless it came with an upload; all else is empty. */
 export function nextClaim(ws: Worksheet): Worksheet {
-  const kept = (field: 'cbsa' | 'ccn' | 'setting' | 'zip') =>
+  const kept = (field: 'ascQuality' | 'cbsa' | 'ccn' | 'setting' | 'zip') =>
     ws.uploadMarked.includes(field) ? emptyWorksheet[field] : ws[field];
   return {
     ...emptyWorksheet,
+    ascQuality: kept('ascQuality'),
     cbsa: kept('cbsa'),
     ccn: kept('ccn'),
     setting: kept('setting'),
@@ -331,9 +336,9 @@ export function markers(current: Worksheet, priced: Worksheet | null): Markers {
     }
   }
   const worksheet = new Set<WorksheetField>(
-    (['zip', 'setting', 'cbsa', 'ccn', 'deductible', ...clinicianFields] as const).filter(
-      (f) => JSON.stringify(current[f]) !== JSON.stringify(priced[f]),
-    ),
+    (
+      ['zip', 'setting', 'cbsa', 'ccn', 'ascQuality', 'deductible', ...clinicianFields] as const
+    ).filter((f) => JSON.stringify(current[f]) !== JSON.stringify(priced[f])),
   );
   return { added, changed, worksheet, pending: !same(current, priced) };
 }
@@ -536,6 +541,7 @@ export function request(ws: Worksheet): Priceable {
         participation: optional(ws.participation),
         qpStatus: optional(ws.qpStatus),
         mipsPercent: optional(ws.mipsPercent),
+        ascQualityReporting: ws.setting === 'asc' ? optional(ws.ascQuality) : undefined,
       },
       // The math is shown one click away (RES-06), so every result carries its trace.
       include: ['trace'],

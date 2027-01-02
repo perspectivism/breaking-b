@@ -51,6 +51,20 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Single(await WithoutLevelOneAsync());
     }
 
+    // CMS's file writes 1 beside a clotting factor, whose limit includes the furnishing fee.
+    [Fact]
+    [Trait("Req", "ING-01")]
+    public async Task Clotting_factors_are_read_from_the_price_file()
+    {
+        Cms.File("/files/zip/october.zip", Files.DrugRelease(Files.Drugs("J0001,d,1 MG,10.5,20,,,,,1,\nJ0002,d,1 MG,11.5,20\n")));
+        Cms.Links(FakeCms.DrugPage, (October, "/files/zip/october.zip"));
+        await _bench.CheckAsync();
+        await using var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel);
+        var release = Assert.Single((await PricingData.ReadAsync(connection, await _bench.QueryAsync<long>("SELECT max(id) FROM release.bundle"))).Drugs.Releases).Data;
+        Assert.True(release.ReadsClottingFactors);
+        Assert.Equal((true, false), (release.Limits["J0001"].ClottingFactor, release.Limits["J0002"].ClottingFactor));
+    }
+
     [Fact]
     [Trait("Req", "CPT-07")]
     [Trait("Req", "CPT-09")]
@@ -133,7 +147,7 @@ public sealed class DrugAndZipTests : IAsyncLifetime
         Assert.Equal("held file", await _bench.QueryAsync<string>("SELECT status || ' ' || held_reason FROM release.release"));
         Assert.Empty(_bench.Archived);
 
-        var yaml = Repository.Source("part-b-drugs").Replace("version: 4", "version: 5", StringComparison.Ordinal)
+        var yaml = Repository.Source("part-b-drugs").Replace("version: 5", "version: 6", StringComparison.Ordinal)
             .Replace("Drugs Not Payable Under Part B.*", "(Drugs Not Payable Under Part B|Drugs Without a Rebate Agreement).*", StringComparison.Ordinal);
         await using (var connection = await _bench.Database.Source.OpenConnectionAsync(Cancel))
         {

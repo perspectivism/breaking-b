@@ -252,6 +252,13 @@
                 "string",
                 "null"
               ]
+            },
+            "ascQualityReporting": {
+              "description": "For an ambulatory surgical center, whether it met Medicare\u0027s quality reporting requirements (PS-ASC): unknown (the default, priced as met, with the assumption listed), met, or notMet, which takes the lower rates.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "default": null
@@ -1319,6 +1326,13 @@
             },
             "mipsPercent": {
               "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ascQualityReporting": {
+              "description": "For an ambulatory surgical center, whether it met Medicare\u0027s quality reporting requirements (PS-ASC): unknown (the default, priced as met, with the assumption listed), met, or notMet, which takes the lower rates.",
               "type": [
                 "string",
                 "null"
@@ -2455,6 +2469,13 @@
             },
             "mipsPercent": {
               "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ascQualityReporting": {
+              "description": "For an ambulatory surgical center, whether it met Medicare\u0027s quality reporting requirements (PS-ASC): unknown (the default, priced as met, with the assumption listed), met, or notMet, which takes the lower rates.",
               "type": [
                 "string",
                 "null"
@@ -6080,6 +6101,13 @@
             },
             "mipsPercent": {
               "description": "The clinician\u0027s Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \u0022-2.5\u0022, as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ascQualityReporting": {
+              "description": "For an ambulatory surgical center, whether it met Medicare\u0027s quality reporting requirements (PS-ASC): unknown (the default, priced as met, with the assumption listed), met, or notMet, which takes the lower rates.",
               "type": [
                 "string",
                 "null"

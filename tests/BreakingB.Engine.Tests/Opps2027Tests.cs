@@ -38,6 +38,7 @@ public sealed class Opps2027Tests
     private const string Unpriced = "J0130";
     private const string Prep = "J0739";
     private const string Lowered = "J0897";
+    private const string ClottingFactor = "J7190";
 
     private static readonly string LevelOne = new('9', 5);
     private static readonly string Mainland = new('7', 5);
@@ -64,6 +65,7 @@ public sealed class Opps2027Tests
         [Prep] = Rate("K", "9008", 106),
         [Lowered] = Rate("K", "9009", 106) with { AdjustedCopayment = 10.6m },
         [LevelOne] = Rate("K", "9010", 106),
+        [ClottingFactor] = Rate("K", "9011", 106.27m),
     };
 
     private static readonly Dictionary<string, DrugLimit> Limits = new()
@@ -77,6 +79,7 @@ public sealed class Opps2027Tests
         [Prep] = Limit("HIV PrEP drug"),
         [Lowered] = Limit(null),
         [LevelOne] = Limit(null),
+        [ClottingFactor] = Limit(null) with { ClottingFactor = true },
     };
 
     private static readonly Snapshot World = new Snapshot
@@ -108,6 +111,7 @@ public sealed class Opps2027Tests
         Policy = new Policy(
         [
             .. Policy().Parameters,
+            Parameter("clotting-factor-furnishing-fee", 0.27m),
             Parameter("opps-copayment-cap", 1776),
             Parameter("opps-drug-340b-share", 0.72m),
             Parameter("opps-drug-add-on", 1.06m),
@@ -153,6 +157,36 @@ public sealed class Opps2027Tests
         // Without the hospital, JG alone says what is paid; with JZ, which changes no rate, the same.
         Assert.Equal("72.00", Estimate(Done(Drug, ccn: null, "JG")).Show()[0]);
         Assert.Equal("72.00", Estimate(Done(Drug, Plain, "JG", "JZ")).Show()[0]);
+    }
+
+    // Section V.B.4: a clotting factor's rate includes the furnishing fee, $0.270 a unit in 2027, which is paid beside the drug
+    // and not reduced. ($106.27 - $0.27) / 1.06 x 0.72 + $0.27 = $72.27; for two units $144.54.
+    [Fact]
+    [Trait("Req", "PS-04")]
+    [Trait("Rule", "opps.drug-340b")]
+    public void A_clotting_factors_furnishing_fee_is_not_reduced()
+    {
+        var estimate = Estimate(Done(ClottingFactor, modifiers: "JG") with { Units = 2 });
+        Assert.Equal("144.54", estimate.Show()[0]);
+        Assert.Equal([106m, 100m, 72m, 72.27m], estimate.Trace.Where(s => s.Rule == "opps.drug-340b").Select(s => s.Result.Value));
+        Assert.Equal("106.27", Estimate(Done(ClottingFactor, modifiers: "ND")).Show()[0]);
+
+        var withoutFee = World with { Policy = new Policy([.. World.Policy.Parameters.Where(p => p.Name != "clotting-factor-furnishing-fee")]) };
+        Assert.Equal(ReasonCodes.NoDataForDate, Estimate(Done(ClottingFactor, modifiers: "JG"), withoutFee).Show()[0]);
+        Assert.Equal("72.00", Estimate(Done(Drug, modifiers: "JG"), withoutFee).Show()[0]);
+    }
+
+    // A file read before its clotting factor marks were cannot say which drugs are ones.
+    [Fact]
+    [Trait("Req", "WS-01")]
+    [Trait("Rule", "opps.drug-340b")]
+    public void A_price_file_read_without_its_clotting_factors_gives_no_340b_rate()
+    {
+        var older = World with { Drugs = Dataset("part-b-drugs", Release(new DrugRelease(Limits.ToFrozenDictionary(), FrozenDictionary<string, FileRow>.Empty) { ReadsClottingFactors = false })) };
+        var estimate = Estimate(Done(Drug, modifiers: "JG"), older);
+        Assert.Equal(ReasonCodes.Drug340BRateUnknown, estimate.Show()[0]);
+        Assert.Contains("read again", estimate.Amounts[AmountKind.FeeSchedule].Reason!.Text, StringComparison.Ordinal);
+        Assert.Equal("106.00", Estimate(Done(Drug, modifiers: "ND"), older).Show()[0]);
     }
 
     // Section V.C.10: every separately paid drug line says whether the drug came through the program.

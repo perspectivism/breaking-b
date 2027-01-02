@@ -101,6 +101,9 @@ public sealed record LineRequest
     /// </summary>
     public string? Cbsa { get; init; }
 
+    /// <summary>Whether the surgical center met Medicare's quality reporting requirements; null when unknown, which takes it as met and says so.</summary>
+    public bool? MetQualityReporting { get; init; }
+
     /// <summary>For a hospital outpatient department, the hospital's CMS Certification Number (CCN).</summary>
     public string? Ccn { get; init; }
 

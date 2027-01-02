@@ -730,7 +730,10 @@ export class WorksheetPage {
     this.store.edit((ws) => setLine(ws, key, change));
   }
 
-  protected setWorksheet(field: 'zip' | 'setting' | 'cbsa' | 'ccn', value: string): void {
+  protected setWorksheet(
+    field: 'zip' | 'setting' | 'cbsa' | 'ccn' | 'ascQuality',
+    value: string,
+  ): void {
     this.typing(field, null);
     this.store.edit((ws) => (field === 'zip' ? setPlace(ws, value) : { ...ws, [field]: value }));
   }

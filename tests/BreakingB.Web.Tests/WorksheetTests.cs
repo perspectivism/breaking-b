@@ -1378,6 +1378,16 @@ public sealed class WorksheetTests(WorksheetTests.App web) : IClassFixture<Works
             await Expect(rate).Not.ToContainTextAsync("county");
             await page.Locator("#price").ClickAsync();
             await Expect(Allowed(page)).ToHaveTextAsync("$1,050.00");
+
+            // A center that missed quality reporting is paid by the lower conversion factor: $1,000 / 50 x 49 = $980, half of it by
+            // the area's wage index of 1.1. The box belongs to surgery centers alone.
+            var missed = page.GetByLabel("This center missed Medicare's quality reporting");
+            await missed.CheckAsync();
+            await Expect(rate).ToContainTextAsync("$1,029.00");
+            await page.Locator("#price").ClickAsync();
+            await Expect(Allowed(page)).ToHaveTextAsync("$1,029.00");
+            await page.Locator("#setting").SelectOptionAsync("nonFacility");
+            await Expect(missed).ToHaveCountAsync(0);
         }
         finally
         {

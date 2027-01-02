@@ -276,6 +276,30 @@
           </div>
         </div>
       }
+      @if (worksheet().setting === "asc") {
+        <div class="field tick">
+          <div class="choice">
+            <input
+              type="checkbox"
+              [id]="id('ascQuality', null)"
+              [checked]="worksheet().ascQuality === 'notMet'"
+              [disabled]="locked()"
+              aria-describedby="asc-quality-hint"
+              (change)="setWorksheet('ascQuality', $any($event.target).checked ? 'notMet' : '')"
+            />
+            <label [for]="id('ascQuality', null)"
+              >This center missed Medicare's quality reporting</label
+            >
+            <app-status kind="info" class="marker" [class.unshown]="!changedWorksheet('ascQuality')"
+              >Changed</app-status
+            >
+          </div>
+          <p id="asc-quality-hint" class="hint">
+            Medicare pays these centers a little less. Left clear, the estimate assumes the center
+            met them.
+          </p>
+        </div>
+      }
       <details class="display" [open]="display()" (toggle)="display.set($any($event.target).open)">
         <summary>Display options</summary>
         <!-- Built when it is opened, not with the page (DSN-04). -->

@@ -8699,6 +8699,7 @@ When CMS data is checked, downloaded and published, and who may load it (ING-07,
 | `participation` | string |  | participating (the default), nonParticipating, or nonAssigned for a nonparticipating provider's claim that is not assigned (ADJ-02). |
 | `qpStatus` | string |  | Whether the clinician is a qualifying Alternative Payment Model (APM) participant, from 2026 (ADJ-10): unknown (the default, which shows both estimates), qp or notQp. A line can override it. |
 | `mipsPercent` | string |  | The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as "-2.5", as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified. |
+| `ascQualityReporting` | string |  | For an ambulatory surgical center, whether it met Medicare's quality reporting requirements (PS-ASC): unknown (the default, priced as met, with the assumption listed), met, or notMet, which takes the lower rates. |
 
 ### SettingsResponse
 

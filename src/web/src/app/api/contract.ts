@@ -10291,6 +10291,8 @@ export interface components {
       stillLoading?: boolean;
     };
     SettingsBody: {
+      /** @description For an ambulatory surgical center, whether it met Medicare's quality reporting requirements (PS-ASC): unknown (the default, priced as met, with the assumption listed), met, or notMet, which takes the lower rates. */
+      ascQualityReporting?: null | string;
       /** @description By calendar year, such as "2026". A year that is not listed is unknown. */
       deductible?: {
         [key: string]: components['schemas']['DeductibleBody'];

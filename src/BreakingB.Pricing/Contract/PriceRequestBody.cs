@@ -70,6 +70,9 @@ public sealed record SettingsBody
 
     [Description("The clinician's Merit-based Incentive Payment System (MIPS) payment adjustment in percent, from -9 to 27, such as \"-2.5\", as a decimal string (ADJ-04). It changes what Medicare pays, not the allowed amount. Not verified.")]
     public string? MipsPercent { get; init; }
+
+    [Description("For an ambulatory surgical center, whether it met Medicare's quality reporting requirements (PS-ASC): unknown (the default, priced as met, with the assumption listed), met, or notMet, which takes the lower rates.")]
+    public string? AscQualityReporting { get; init; }
 }
 
 public sealed record DeductibleBody
@@ -329,7 +332,7 @@ public static partial class RequestReader
     }
 
     /// <summary>The worksheet's settings about who provided the services (WS-03).</summary>
-    private sealed record ClinicianSettings(ProviderType? ProviderType, Participation? Participation, bool? Qualifying, decimal? MipsPercent);
+    private sealed record ClinicianSettings(ProviderType? ProviderType, Participation? Participation, bool? Qualifying, decimal? MipsPercent, bool? MetQualityReporting);
 
     /// <summary>How the API names each practitioner type.</summary>
     public static IReadOnlyDictionary<string, ProviderType> ProviderTypes { get; } =
@@ -347,7 +350,7 @@ public static partial class RequestReader
     {
         if (settings is null)
         {
-            return new(null, null, null, null);
+            return new(null, null, null, null, null);
         }
 
         ProviderType? type = null;
@@ -391,7 +394,13 @@ public static partial class RequestReader
             }
         }
 
-        return new(type, participation, QpStatus(settings.QpStatus, "settings.qpStatus", errors), mips);
+        bool? met = settings.AscQualityReporting switch { "met" => true, "notMet" => false, _ => null };
+        if (met is null && settings.AscQualityReporting is not (null or "unknown"))
+        {
+            errors.Add(new("settings.ascQualityReporting", "Use unknown, met or notMet."));
+        }
+
+        return new(type, participation, QpStatus(settings.QpStatus, "settings.qpStatus", errors), mips, met);
     }
 
     // unknown, qp or notQp; null when absent or wrong.
@@ -510,6 +519,7 @@ public static partial class RequestReader
             Participation = clinician.Participation,
             Qualifying = qualifying,
             MipsPercent = clinician.MipsPercent,
+            MetQualityReporting = clinician.MetQualityReporting,
         };
     }
 

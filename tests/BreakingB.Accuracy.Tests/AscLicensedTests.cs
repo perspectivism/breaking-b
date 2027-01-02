@@ -14,7 +14,8 @@ namespace BreakingB.Accuracy.Tests;
 /// maintainer's copies are not in data/licensed/, as in CI; it writes nothing, and reports counts and row positions only,
 /// never codes. Expected amounts: asc-fl-oct-2026.xlsx, from https://medicare.fcso.com/data/fees/2026/asc-fl-oct-2026.xlsx,
 /// retrieved 2026-12-12 (the Medicare contractor's published ASC amounts: column Price, and the reduced prices for a
-/// manufacturer's credit, columns FB Mod Reduced Price and FC Mod Reduced Price, zero where there is none). Inputs: the addenda from
+/// manufacturer's credit, columns FB Mod Reduced Price and FC Mod Reduced Price, zero where there is none; and the Penalty
+/// columns, the same three for a center that missed quality reporting). Inputs: the addenda from
 /// https://www.cms.gov/medicare/payment/prospective-payment-systems/ambulatory-surgical-center-asc/asc-payment-rates-addenda
 /// and the 2026 and 2027 wage indexes from the CY 2026 and CY 2027 final rule pages, all retrieved 2026-12-12. For 2027,
 /// before any contractor's amounts exist, the CY 2027 final rule's addenda are priced against the conversion factor its
@@ -43,6 +44,7 @@ public sealed class AscLicensedTests
     [Trait("Req", "TST-04")]
     [Trait("Req", "ENG-03")]
     [Trait("Rule", "asc.device-credit")]
+    [Trait("Rule", "asc.quality-reporting")]
     [Trait("Rule", "asc.rate")]
     [Trait("Rule", "asc.wage-index")]
     public async Task Every_row_prices_as_the_contractor_lists_it()
@@ -52,22 +54,23 @@ public sealed class AscLicensedTests
         var data = await LoadAsync(rows.Select(r => r.Code));
 
         var mismatched = new List<string>();
-        foreach (var (row, modifier, expected) in rows.SelectMany(r => new[] { (r, "", r.Price), (r, "FB", r.Full > 0 ? r.Full : r.Price), (r, "FC", r.Partial > 0 ? r.Partial : r.Price) }))
+        foreach (var (row, met, modifier, expected) in rows.SelectMany(r => new[] { (Met: true, Prices: r.Prices), (Met: false, Prices: r.Penalties) }.SelectMany(p => new[] { (r, p.Met, "", p.Prices.Whole), (r, p.Met, "FB", p.Prices.Full > 0 ? p.Prices.Full : p.Prices.Whole), (r, p.Met, "FC", p.Prices.Partial > 0 ? p.Prices.Partial : p.Prices.Whole) })))
         {
-            var line = new LineRequest { Id = "1", Code = row.Code, Modifiers = modifier.Length > 0 ? [modifier] : [], DateOfService = Day, Units = 1, Setting = AscSystem.Setting, Cbsa = row.Cbsa };
+            var line = new LineRequest { Id = "1", Code = row.Code, Modifiers = modifier.Length > 0 ? [modifier] : [], DateOfService = Day, Units = 1, Setting = AscSystem.Setting, Cbsa = row.Cbsa, MetQualityReporting = met };
             var result = new PricingEngine([new AscSystem()]).Price(new PricingRequest { Lines = [line] }, data);
             var estimate = result.Requested?.Lines.Single().Estimates.SingleOrDefault();
             var fee = estimate?.Amounts[AmountKind.FeeSchedule];
-            if (fee?.Value != expected)
+            // CMS works the penalty prices out from weights more exact than it publishes: of 260 lowered prices, 103 are a cent off.
+            if (fee?.Value is not { } amount || Math.Abs(amount - expected) > (met ? 0 : 0.01m))
             {
                 // Reason codes and row positions only: a reason's text could quote a code.
-                mismatched.Add($"row {row.Position} {modifier}: {fee?.Reason?.Code ?? (fee is null ? "no estimate" : "amount differs")}");
+                mismatched.Add($"row {row.Position} {modifier}{(met ? "" : " penalty")}: {fee?.Reason?.Code ?? (fee is null ? "no estimate" : "amount differs")}");
             }
         }
 
-        TestContext.Current.SendDiagnosticMessage($"ASC: {rows.Count} rows compared, {rows.Count(r => CodeShape.IsDental(r.Code))} of them dental, {rows.Count(r => r.Full > 0)} with reduced prices, {mismatched.Count} differ");
-        Assert.True(rows.Count > 400 && rows.Count(r => r.Full > 0 && r.Partial > 0) > 70, $"{rows.Count} rows compared, {rows.Count(r => r.Full > 0)} with reduced prices");
-        Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count * 3} differ, such as {string.Join(", ", mismatched.Take(20))}");
+        TestContext.Current.SendDiagnosticMessage($"ASC: {rows.Count} rows compared, {rows.Count(r => CodeShape.IsDental(r.Code))} of them dental, {rows.Count(r => r.Prices.Full > 0)} with reduced prices, {rows.Count(r => r.Penalties.Whole < r.Prices.Whole)} with a lower penalty price, {mismatched.Count} differ");
+        Assert.True(rows.Count > 400 && rows.Count(r => r.Prices.Full > 0 && r.Prices.Partial > 0) > 70 && rows.Count(r => r.Penalties.Whole < r.Prices.Whole) > 250, $"{rows.Count} rows compared, {rows.Count(r => r.Prices.Full > 0)} with reduced prices");
+        Assert.True(mismatched.Count == 0, $"{mismatched.Count} of {rows.Count * 6} differ, such as {string.Join(", ", mismatched.Take(20))}");
     }
 
     /// <summary>
@@ -219,17 +222,19 @@ public sealed class AscLicensedTests
     {
         using var file = File.OpenRead(path);
         var table = Workbook.Read(file, Contractor);
-        var header = table.Select((r, i) => (r, i)).First(x => x.r.Length > 10 && x.r[0] == "HCPCS" && x.r[4] == "Price" && x.r[10] == "CBSA").i;
+        var header = table.Select((r, i) => (r, i)).First(x => x.r.Length > 10 && x.r[0] == "HCPCS" && x.r[4] == "Price" && x.r[7] == "Penalty Price" && x.r[10] == "CBSA").i;
         foreach (var (row, index) in table.Select((r, i) => (r, i)).Skip(header + 1))
         {
             if (row.Length > 10 && row[0].Length == 5 && row[2].Length == 0)
             {
-                yield return new ContractorRow(index + 1, row[0], row[10].Length == 1 ? "0" + row[10] : row[10], Amount(row[4]), Amount(row[5]), Amount(row[6]));
+                yield return new ContractorRow(index + 1, row[0], row[10].Length == 1 ? "0" + row[10] : row[10], new(Amount(row[4]), Amount(row[5]), Amount(row[6])), new(Amount(row[7]), Amount(row[8]), Amount(row[9])));
             }
         }
     }
 
     private static decimal Amount(string text) => text.Length == 0 ? 0 : decimal.Round(decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture), 2, MidpointRounding.AwayFromZero);
 
-    private sealed record ContractorRow(int Position, string Code, string Cbsa, decimal Price, decimal Partial, decimal Full);
+    private sealed record ContractorRow(int Position, string Code, string Cbsa, Listed Prices, Listed Penalties);
+
+    private sealed record Listed(decimal Whole, decimal Partial, decimal Full);
 }

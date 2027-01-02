@@ -26,9 +26,14 @@ public sealed class AscSystem : PaymentSystem
     internal const string LaborShare = "asc-labor-share";
     internal const string DiscountShare = "asc-multiple-procedure";
     internal const string PartialCreditShare = "asc-partial-device-credit";
+    internal const string Factor = "asc-conversion-factor";
+    internal const string ReducedFactor = "asc-conversion-factor-reduced";
 
     // ASC payment indicators (addendum DD1). Wage adjusted: surgical procedures, and radiology and diagnostic services.
     private static readonly FrozenSet<string> Adjusted = FrozenSet.Create("A2", "D2", "G2", "J8", "P2", "P3", "R2", "Z2", "Z3");
+
+    // Worked out from the conversion factor, which is lower for a center that missed quality reporting (77 FR 68500).
+    private static readonly FrozenSet<string> ByFactor = FrozenSet.Create("A2", "D2", "G2", DeviceIntensive, "P2", "R2", "Z2");
 
     // Paid at the national rate everywhere: brachytherapy sources, separately paid drugs and biologicals (42 CFR
     // 416.172(c)(2), chapter 14, 40.2), and skin substitutes (CY 2026 OPPS/ASC final rule, 90 FR 53843).
@@ -165,7 +170,53 @@ public sealed class AscSystem : PaymentSystem
             return draft.Trace.Add(WageIndex, "ASC rate for one unit, not wage adjusted", Operation.Take, [national], facts: [indicator]);
         }
 
-        return AfterCredit(line, draft, release, row, national) is { } rate ? Adjust(line, draft, rate, indicator) : null;
+        return ForQuality(line, draft, release, row, national) is { } met && AfterCredit(line, draft, release, row, met) is { } rate
+            ? Adjust(line, draft, rate, indicator)
+            : null;
+    }
+
+    /// <summary>
+    /// The national rate for a center that missed quality reporting, which the addenda do not list: the rate by the reduced
+    /// conversion factor instead of the full one; of a device-intensive procedure, only the part for the service (42 CFR
+    /// 416.171(a)(2); 77 FR 68500), to the cent. CMS works from a more exact weight than it publishes, so its own amount can
+    /// differ by a cent. Null after telling the draft why it is not known.
+    /// </summary>
+    private static TraceValue? ForQuality(LineContext line, Draft draft, Served<AscRelease> release, AscRate row, TraceValue national)
+    {
+        if (line.Line.MetQualityReporting != false || !ByFactor.Contains(row.Indicator))
+        {
+            return national;
+        }
+
+        if (line.Data.Policy.Find(Factor, line.Day) is not { } full || line.Data.Policy.Find(ReducedFactor, line.Day) is not { } reduced)
+        {
+            draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "ASC conversion factors"), ("date", Reason.Day(line.Day))));
+            return null;
+        }
+
+        TraceValue? device = null;
+        if (row.Indicator == DeviceIntensive)
+        {
+            if (!release.Data.ReadsDevices)
+            {
+                draft.Unavailable(new Reason(ReasonCodes.NotImplementedInRelease, ("what", "the lower rate for missing quality reporting until CMS's surgical center files are read again for their device amounts, which the next check for new files does")));
+                return null;
+            }
+
+            if (row.Device is not { } part)
+            {
+                draft.Unavailable(new Reason(ReasonCodes.NoDataForDate, ("source", "The device's part of the ASC rate"), ("date", Reason.Day(line.Day))));
+                return null;
+            }
+
+            device = new TraceValue("Device's part of the rate", part.Amount, Source(line, release, part.Row, "amount"));
+        }
+
+        var service = device is null ? national : draft.Trace.Add(Quality, "Service part of the rate", Operation.Subtract, [national, device]);
+        var weight = draft.Trace.Add(Quality, "Relative weight", Operation.Divide, [service, new TraceValue("Conversion factor", full.Value, new PolicySource(full))]);
+        const string label = "National rate for a center that missed quality reporting";
+        var lower = draft.Trace.Add(Quality, device is null ? label : "Service part for a center that missed quality reporting", Operation.Multiply, [weight, new TraceValue("Conversion factor for missing quality reporting", reduced.Value, new PolicySource(reduced))], true);
+        return device is null ? lower : draft.Trace.Add(Quality, label, Operation.Add, [lower, device], true);
     }
 
     /// <summary>
@@ -295,9 +346,19 @@ public sealed class AscSystem : PaymentSystem
 
     public override void Check(LineContext line, Draft draft)
     {
-        // CMS's rates are for an ASC that met the quality reporting requirements; one that did not is paid lower ones
-        // (42 CFR 416.171(a)(2)(ii)), which the addenda do not list.
-        draft.Assume(Quality, "the surgical center met Medicare's quality reporting requirements. One that did not is paid less");
+        // CMS's rates are for an ASC that met the quality reporting requirements; only rates worked out from the conversion
+        // factor are lower for one that did not.
+        if (RateOf(line) is { } listed && ByFactor.Contains(listed.Indicator))
+        {
+            if (line.Line.MetQualityReporting is null)
+            {
+                draft.Assume(Quality, "the surgical center met Medicare's quality reporting requirements. One that did not is paid less");
+            }
+            else
+            {
+                draft.Check(Quality, CheckStatus.Checked);
+            }
+        }
 
         // A pass-through device is paid on its own, so the procedure's payment is cut by the share CMS's code pair file
         // gives for the two (chapter 14, 40.7): AscDeviceRule takes it, when a file for the date is loaded.

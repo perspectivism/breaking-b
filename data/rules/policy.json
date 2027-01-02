@@ -212,6 +212,34 @@
       "source": "chapter-12-anesthesia"
     },
     {
+      "name": "asc-conversion-factor",
+      "from": "2026-01-01",
+      "until": "2027-01-01",
+      "value": 56.322,
+      "source": "opps-rule-2026"
+    },
+    {
+      "name": "asc-conversion-factor",
+      "from": "2027-01-01",
+      "until": "2028-01-01",
+      "value": 57.721,
+      "source": "opps-rule-2027"
+    },
+    {
+      "name": "asc-conversion-factor-reduced",
+      "from": "2026-01-01",
+      "until": "2027-01-01",
+      "value": 55.224,
+      "source": "opps-rule-2026"
+    },
+    {
+      "name": "asc-conversion-factor-reduced",
+      "from": "2027-01-01",
+      "until": "2028-01-01",
+      "value": 56.592,
+      "source": "opps-rule-2027"
+    },
+    {
       "name": "asc-labor-share",
       "from": "2008-01-01",
       "value": 0.5,
@@ -257,6 +285,13 @@
       "published": "2026-01-08",
       "value": 1.25,
       "source": "lab-travel-2026"
+    },
+    {
+      "name": "clotting-factor-furnishing-fee",
+      "from": "2027-01-01",
+      "until": "2028-01-01",
+      "value": 0.27,
+      "source": "opps-rule-2027"
     },
     {
       "name": "coinsurance",

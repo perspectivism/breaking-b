@@ -524,15 +524,19 @@ public static class PricingData
     private static async Task<DrugRelease> ReadDrugsAsync(NpgsqlConnection connection, Guid release)
     {
         var files = new SourceFiles("rate_drug");
-        var limits = await connection.QueryAsync<(string Code, string? Dosage, decimal? Limit, decimal? Percent, string? Notes, Guid Artifact, string Member, int Number)>(
-            "SELECT code, dosage, payment_limit, coinsurance_percent, notes, artifact_id, source_member, source_row FROM ref.rate_drug WHERE release_id = @release",
+        var limits = await connection.QueryAsync<(string Code, string? Dosage, decimal? Limit, decimal? Percent, string? ClottingFactor, string? Notes, Guid Artifact, string Member, int Number)>(
+            "SELECT code, dosage, payment_limit, coinsurance_percent, clotting_factor, notes, artifact_id, source_member, source_row FROM ref.rate_drug WHERE release_id = @release",
             new { release });
         var listFiles = new SourceFiles("drug_not_payable");
         var notPayable = await connection.QueryAsync<(string Code, Guid Artifact, string Member, int Number)>(
             "SELECT code, artifact_id, source_member, source_row FROM ref.drug_not_payable WHERE release_id = @release", new { release });
         return new DrugRelease(
-            limits.ToFrozenDictionary(l => l.Code, l => new DrugLimit(l.Dosage, l.Limit, l.Percent / 100, files.Row(l.Artifact, l.Member, l.Number)) { Notes = l.Notes }),
-            notPayable.ToFrozenDictionary(d => d.Code, d => listFiles.Row(d.Artifact, d.Member, d.Number)));
+            limits.ToFrozenDictionary(l => l.Code, l => new DrugLimit(l.Dosage, l.Limit, l.Percent / 100, files.Row(l.Artifact, l.Member, l.Number)) { ClottingFactor = l.ClottingFactor is not null, Notes = l.Notes }),
+            notPayable.ToFrozenDictionary(d => d.Code, d => listFiles.Row(d.Artifact, d.Member, d.Number)))
+        {
+            // Every quarter's file has clotting factors, so one without any was loaded before they were read.
+            ReadsClottingFactors = limits.Any(l => l.ClottingFactor is not null),
+        };
     }
 
     private static async Task<AscRelease> ReadAscAsync(NpgsqlConnection connection, Guid release)

@@ -438,6 +438,7 @@ public sealed class LoadTarget
             new("dosage", ColumnKind.Text, Optional: true),
             new("payment_limit", ColumnKind.Amount, Optional: true),
             new("coinsurance_percent", ColumnKind.Number, Optional: true),
+            new("clotting_factor", ColumnKind.Text, Optional: true, OnlySome: true),
             new("notes", ColumnKind.Text, Optional: true),
         ]),
         new("rate_vaccine_administration",

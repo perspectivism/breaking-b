@@ -233,7 +233,7 @@ public static class TestWorld
     public static readonly Snapshot ForSurgeryCenters = ForZipAreas with
     {
         Asc = Dataset("asc", new AscRelease(new Dictionary<string, AscRate> { [Visit] = new(true, "G2", "none", 1000, true, null, Row("rate_asc_surgical", 1)) }.ToFrozenDictionary()), Always),
-        Policy = new Policy([.. ForZipAreas.Policy.Parameters, new("asc-labor-share", Always.From, Always.Until, null, 0.5m, Source), new("asc-multiple-procedure", Always.From, Always.Until, null, 0.5m, Source)]),
+        Policy = new Policy([.. ForZipAreas.Policy.Parameters, new("asc-conversion-factor", Always.From, Always.Until, null, 50, Source), new("asc-conversion-factor-reduced", Always.From, Always.Until, null, 49, Source), new("asc-labor-share", Always.From, Always.Until, null, 0.5m, Source), new("asc-multiple-procedure", Always.From, Always.Until, null, 0.5m, Source)]),
     };
 
     /// <summary>A therapy service the OPPS leaves to the physician fee schedule, status indicator A (synthetic).</summary>

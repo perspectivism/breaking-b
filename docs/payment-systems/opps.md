@@ -184,12 +184,14 @@ From S12, as [decision 0053](../adr/0053-opps-2027.md) applies it:
 
   | Modifier | Meaning | Breaking B |
   | --- | --- | --- |
-  | JG | Acquired under the program | SI K: the listed rate ÷ 1.06 × 0.72, which is 28 percent less than the drug's price. Not valid on a pass-through drug (G) |
+  | JG | Acquired under the program | SI K: the listed rate ÷ 1.06 × 0.72, which is 28 percent less than the drug's price; a clotting factor keeps its furnishing fee (below). Not valid on a pass-through drug (G) |
   | TB | Acquired under the program, rate not reduced | The listed rate. Valid on a pass-through drug, and on any drug at a rural sole community, children's or cancer hospital |
   | ND | Not acquired under the program | The listed rate |
   | None | Not stated | The listed rate, labeled `drug_340b_modifier_missing` |
 
   HIV prevention drugs are not reduced. The patient pays 20 percent of the reduced rate. A line with JG has no estimate (`drug_340b_rate_unknown`) where CMS's files do not show what the listed rate came from: biosimilars, limits from the average manufacturer price, Level I codes, and drugs the price file does not list. A new drug paid at its wholesale acquisition cost plus 3 percent is not marked, so its reduced rate is 2.8 percent too low.
+
+  **Clotting factors** are paid a furnishing fee beside the drug, $0.270 a unit in 2027 (section V.B.4), and the listed rate includes it, as the [drug price file's limits do](part-b-drugs.md#sources). The fee pays for supplying the drug and is no part of its price, so only the rest is reduced: (rate − $0.270) ÷ 1.06 × 0.72 + $0.270. The rule does not say outright that the fee is left whole; that is Breaking B's reading ([decision 0053](../adr/0053-opps-2027.md#decision-outcome)).
 
 - **Alaska and Hawaii** (section X.C): the hospital's cost-of-living factor, from the impact file, multiplies the 40 percent of the rate the wage index leaves alone, or the whole rate of a drug, blood product, brachytherapy source or skin substitute. A hospital there that the impact file leaves out has no estimate. An estimate by area leaves the factor out and says so.
 - **The 340B remedy offset** rises from about 0.5 to 2 percent for the hospitals in addendum R (step 6 of [Payment](#payment)).

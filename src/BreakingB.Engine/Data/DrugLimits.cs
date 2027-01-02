@@ -9,6 +9,9 @@ namespace BreakingB.Engine;
 /// <param name="Coinsurance">The patient's share, as a fraction; null when the file gives none.</param>
 public sealed record DrugLimit(string? Dosage, decimal? Limit, decimal? Coinsurance, FileRow Row)
 {
+    /// <summary>Whether it is a clotting factor, whose limit includes the furnishing fee (Medicare Claims Processing Manual, chapter 17, 80.4.1).</summary>
+    public bool ClottingFactor { get; init; }
+
     /// <summary>How CMS set the limit, where its notes say, such as "8% of reference add-on applied" for a biosimilar.</summary>
     public string? Notes { get; init; }
 
@@ -25,4 +28,11 @@ public sealed record DrugLimit(string? Dosage, decimal? Limit, decimal? Coinsura
 /// <summary>One quarter's drugs.</summary>
 /// <param name="Limits">By code.</param>
 /// <param name="NotPayable">The codes Part B does not pay for, because their manufacturers have no rebate agreement, and where CMS lists them.</param>
-public sealed record DrugRelease(FrozenDictionary<string, DrugLimit> Limits, FrozenDictionary<string, FileRow> NotPayable);
+public sealed record DrugRelease(FrozenDictionary<string, DrugLimit> Limits, FrozenDictionary<string, FileRow> NotPayable)
+{
+    /// <summary>
+    /// Whether it was read with the file's marks for clotting factors; a release loaded by an earlier version of Breaking B
+    /// is without them until it is read again.
+    /// </summary>
+    public bool ReadsClottingFactors { get; init; } = true;
+}

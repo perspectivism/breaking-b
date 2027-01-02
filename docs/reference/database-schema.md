@@ -1739,6 +1739,7 @@ Every table, as the migrations create it. The design behind it: [Database](../ar
 | `source_member` | text | yes |  |
 | `source_row` | integer | yes |  |
 | `notes` | text |  |  |
+| `clotting_factor` | text |  |  |
 
 - `EXCLUDE USING gist (release_id WITH =, code WITH =, service_dates WITH &&)`
 - `FOREIGN KEY (artifact_id) REFERENCES release.artifact(id)`

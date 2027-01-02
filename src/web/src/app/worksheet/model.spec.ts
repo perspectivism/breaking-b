@@ -6,6 +6,7 @@ import {
   inSetting,
   markers,
   money,
+  nextClaim,
   plain,
   newLine,
   nextLine,
@@ -220,6 +221,16 @@ describe('The request', () => {
     expect(request(office).body.lines?.[0].setting).toBe('nonFacility');
     expect(problems({ ...asc, cbsa: '123' }).map((p) => p.field)).toEqual(['cbsa']);
     expect(problems({ ...asc, cbsa: '98' })).toEqual([]);
+  });
+
+  it('says that a surgical center missed quality reporting only for one, and keeps it for the next claim [WS-03]', () => {
+    const asc = { ...sheet(cane), setting: 'asc', ascQuality: 'notMet' };
+    expect(request(asc).body.settings?.ascQualityReporting).toBe('notMet');
+    expect(
+      request({ ...asc, setting: 'nonFacility' }).body.settings?.ascQualityReporting,
+    ).toBeUndefined();
+    expect(request({ ...asc, ascQuality: '' }).body.settings?.ascQualityReporting).toBeUndefined();
+    expect(nextClaim(asc).ascQuality).toBe('notMet');
   });
 
   it('sends the hospital and its area fallback only for a hospital outpatient department [PS-06]', () => {
