@@ -2,8 +2,8 @@ apiVersion: v2
 name: breaking-b
 description: Medicare Part B reimbursement estimates from CMS data, with every step explained (K8S-01).
 type: application
-version: 0.1.0 # x-release-please-version
-appVersion: "0.1.0" # x-release-please-version
+version: 0.2.0 # x-release-please-version
+appVersion: "0.2.0" # x-release-please-version
 kubeVersion: ">=1.30.0-0"
 home: https://github.com/perspectivism/breaking-b
 sources:
